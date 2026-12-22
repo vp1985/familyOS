@@ -224,7 +224,7 @@ export function buildDashboardSummary(input: {
   activeConsequences: DashboardConsequence[];
   activeProjectCount: number;
   activeRuleCount: number;
-  todayOpenTaskCount: number;
+  todayOpenTaskCount?: number;
   totalPoints: number;
   recentMoneyTransactions: DashboardMoneyActivity[];
   recentPointTransactions: DashboardPointActivity[];

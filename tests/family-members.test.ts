@@ -40,7 +40,7 @@ test("parseFamilyMemberEditInput preserves profile role and applies role default
     color: "emerald",
     icon: "🧒",
   });
-  assert.equal(parseFamilyMemberEditInput({ name: " " }, "parent").success, false);
+  assert.deepEqual(parseFamilyMemberEditInput({ name: " " }, "parent"), { success: false });
 });
 
 test("isArchivableFamilyMember allows child logins but protects parent and archived profiles", () => {
@@ -50,6 +50,6 @@ test("isArchivableFamilyMember allows child logins but protects parent and archi
   assert.equal(isArchivableFamilyMember({ archivedAt: new Date(), userRoles: [] }), false);
 });
 test("parseFamilyMemberInput rejects empty names and unknown roles", () => {
-  assert.equal(parseFamilyMemberInput({ name: " ", role: "child" }).success, false);
-  assert.equal(parseFamilyMemberInput({ name: "Alex", role: "admin" }).success, false);
+  assert.deepEqual(parseFamilyMemberInput({ name: " ", role: "child" }), { success: false });
+  assert.deepEqual(parseFamilyMemberInput({ name: "Alex", role: "admin" }), { success: false });
 });

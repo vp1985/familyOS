@@ -11,7 +11,7 @@ import {
 test("rule template catalog covers age groups and required categories", () => {
   assert.deepEqual(getRuleTemplateAgeGroups().map((group) => group.id), ["3-5", "6-8", "9-12", "13-15", "16-18"]);
 
-  const categoryIds = getRuleTemplateCategories().map((category) => category.id);
+  const categoryIds: string[] = getRuleTemplateCategories().map((category) => category.id);
   for (const required of ["medien", "ordnung", "schule", "umgang", "routine", "gesundheit", "sicherheit", "haushalt", "geld"]) {
     assert.ok(categoryIds.includes(required), `missing category ${required}`);
   }
