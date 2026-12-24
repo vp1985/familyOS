@@ -6,7 +6,7 @@ import { db } from "../lib/db";
 import { listReferenceRuns, saveReferenceRun, startReferenceRun } from "../lib/task-reference-runs";
 import { applyExpectedDuration, getTemplateTimeStatistics } from "../lib/task-time-statistics";
 import { addManualTaskTime, applyTimerAction, closeOverdueTimers, correctTaskTime, reviewTaskTime, startTaskTime, TaskTimeError, type FamilyActor } from "../lib/task-time-store";
-import { importTimeMarkSession } from "../lib/timemark-import";
+import { getTimeMarkImportData, importTimeMarkSessions } from "../lib/timemark-import";
 import { decidePayout, getWorkAccountData, requestPayout } from "../lib/work-account";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL) || existsSync(".env");
@@ -47,7 +47,6 @@ after(async () => {
     await tx.taskTimeEntry.deleteMany({ where });
     await tx.$executeRawUnsafe('ALTER TABLE "TaskTimeEvent" ENABLE TRIGGER "TaskTimeEvent_append_only_guard"');
     await tx.timeMarkImportReceipt.deleteMany({ where });
-    await tx.timeMarkUserLink.deleteMany({ where });
     await tx.family.deleteMany({ where: { id: { in: [parent.familyId, stranger.familyId] } } });
     await tx.user.delete({ where: { id: parent.userId } });
   });
@@ -174,19 +173,34 @@ test("Statistik trennt Kinder und Probeläufe und ändert nichts von selbst", { 
   await assert.rejects(applyExpectedDuration(stranger, task.templateId, 5), error("invalid-task"));
 });
 
-test("TimeMark-Import: nur verknüpft, nur einmal, ohne Freigabe und Gutschrift", { skip }, async () => {
+test("TimeMark-Import: nur Eltern, pro Familie nur einmal, ohne Freigabe und Gutschrift", { skip }, async () => {
   const task = await createTask("Üben", "noah", hourly);
-  const session = { schemaVersion: 1, sessionId: "s1", ownerExternalUserId: "ext-noah", kind: "STOPWATCH", status: "COMPLETED", startedAt: "2026-03-10T10:00:00Z", endedAt: "2026-03-10T11:00:00Z", workedDurationMs: 1_800_000, timeline: [], amountCents: 99999 };
-  await assert.rejects(importTimeMarkSession(parent, task.id, session), error("timemark-owner"));
-  await db.timeMarkUserLink.create({ data: { familyId: parent.familyId, familyMemberId: id("noah"), externalUserReference: "ext-noah" } });
-  await assert.rejects(importTimeMarkSession(mia, task.id, session), error("time-forbidden"));
-  await assert.rejects(importTimeMarkSession(parent, null, session), error("invalid-task"));
-  await assert.rejects(importTimeMarkSession(parent, (await createTask("Fremd", "mia")).id, session), error("invalid-task"));
+  const session = (name: string) => ({ id: id(name), name, state: { kind: "STOPWATCH", status: "COMPLETED", elapsedMs: 1_800_000 }, createdAt: "2026-03-10T10:00:00.000Z", updatedAt: "2026-03-10T11:00:00.000Z", amountCents: 99999 });
+  const item = (name: string, taskOccurrenceId = task.id) => ({ taskOccurrenceId, session: session(name) });
+  for (const actor of [mia, viewer]) {
+    await assert.rejects(importTimeMarkSessions(actor, [item("s1")]), error("time-forbidden"));
+    await assert.rejects(getTimeMarkImportData(actor), error("time-forbidden"));
+  }
+  await assert.rejects(importTimeMarkSessions(stranger, [item("s1")]), error("invalid-task"));
+  await assert.rejects(importTimeMarkSessions(parent, []), error("timemark-empty"));
+  await assert.rejects(importTimeMarkSessions(parent, [item("s1"), { taskOccurrenceId: task.id, session: {} }]), error("timemark-invalid"));
+
+  // Alles oder nichts: Eine falsche Aufgabe nimmt auch die gültige Sitzung zurück.
+  await assert.rejects(importTimeMarkSessions(parent, [item("s1"), item("s2", "gibt-es-nicht")]), error("invalid-task"));
+  assert.deepEqual((await getTimeMarkImportData(parent)).importedIds, []);
+
   const before = await balance("noah");
-  const results = await Promise.all([1, 2, 3].map(() => importTimeMarkSession(parent, task.id, session)));
-  assert.equal(new Set(results.map((result) => result.taskTimeEntryId)).size, 1);
-  assert.equal(results.filter((result) => result.created).length, 1);
+  const other = await createTask("Andere Person", "mia");
+  const results = await Promise.allSettled([importTimeMarkSessions(parent, [item("s1"), item("s2")]), importTimeMarkSessions(parent, [item("s2", other.id), item("s1", other.id)])]);
+  assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(await importTimeMarkSessions(parent, [item("s1"), item("s3")]), 1);
+  await assert.rejects(importTimeMarkSessions(parent, [item("s3")]), error("timemark-duplicate"));
+
+  const entries = await db.taskTimeEntry.findMany({ where: { familyId: parent.familyId, source: "TIME_MARK_IMPORT" }, include: { events: true } });
+  assert.equal(entries.length, 3);
+  const third = entries.find((entry) => entry.importReference === id("s3"));
+  assert.deepEqual([third?.childId, third?.reviewStatus, third?.correctedWorkedSeconds, third?.events[0].type], [id("noah"), "PENDING", 1800, "IMPORTED"]);
   assert.equal(await balance("noah"), before);
-  const entry = await db.taskTimeEntry.findUniqueOrThrow({ where: { id: results[0].taskTimeEntryId } });
-  assert.deepEqual([entry.source, entry.reviewStatus, entry.correctedWorkedSeconds], ["TIME_MARK_IMPORT", "PENDING", 1800]);
+  await reviewTaskTime(parent, third!.id, "APPROVED");
+  assert.equal(await balance("noah"), before + 300);
 });

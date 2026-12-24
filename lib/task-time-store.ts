@@ -77,7 +77,7 @@ function logEvent(tx: Prisma.TransactionClient, entry: { id: string; familyId: s
   return tx.taskTimeEvent.create({ data: { familyId: entry.familyId, taskTimeEntryId: entry.id, type, actorUserId, occurredAt, reason: reason ?? null } });
 }
 
-async function loadOccurrence(tx: Prisma.TransactionClient, actor: FamilyActor, occurrenceId: string) {
+export async function loadOccurrence(tx: Prisma.TransactionClient, actor: FamilyActor, occurrenceId: string) {
   const scope = ownScope(actor);
   await tx.$queryRaw`SELECT "id" FROM "TaskOccurrence" WHERE "id" = ${occurrenceId} FOR UPDATE`;
   const occurrence = await tx.taskOccurrence.findFirst({
@@ -86,6 +86,23 @@ async function loadOccurrence(tx: Prisma.TransactionClient, actor: FamilyActor, 
   });
   if (!occurrence) throw new TaskTimeError("invalid-task");
   return occurrence;
+}
+
+/** Legt eine schon beendete Zeit an. Bezahlte Zeit wartet danach auf die Freigabe. */
+export async function createCompletedEntry(
+  tx: Prisma.TransactionClient,
+  actor: FamilyActor,
+  occurrence: Awaited<ReturnType<typeof loadOccurrence>>,
+  data: Pick<Prisma.TaskTimeEntryUncheckedCreateInput, "source" | "startedAt" | "endedAt" | "completionReason" | "correctedWorkedSeconds" | "timeMarkImportReceiptId" | "importReference">,
+  event: { type: TaskTimeEventType; occurredAt: Date; reason: string },
+) {
+  if (occurrence.status === "skipped" || occurrence.status === "missed") throw new TaskTimeError("time-task-closed");
+  const snapshot = entrySnapshot(occurrence);
+  const entry = await tx.taskTimeEntry.create({
+    data: { ...snapshot, ...data, createdByUserId: actor.userId, status: "COMPLETED", reviewStatus: initialReviewStatus(snapshot) },
+  });
+  await logEvent(tx, entry, event.type, actor.userId, event.occurredAt, event.reason);
+  return entry.id;
 }
 
 /** Der Lohn wird beim Start festgeschrieben. Nur Kinder werden bezahlt. */
@@ -133,13 +150,7 @@ export async function addManualTaskTime(actor: FamilyActor, occurrenceId: string
   const note = input.note?.trim().slice(0, 500) || null;
   return db.$transaction(async (tx) => {
     const occurrence = await loadOccurrence(tx, actor, occurrenceId);
-    if (occurrence.status === "skipped" || occurrence.status === "missed") throw new TaskTimeError("time-task-closed");
-    const snapshot = entrySnapshot(occurrence);
-    const entry = await tx.taskTimeEntry.create({
-      data: { ...snapshot, createdByUserId: actor.userId, source: "MANUAL", status: "COMPLETED", startedAt, endedAt, completionReason: note, reviewStatus: initialReviewStatus(snapshot) },
-    });
-    await logEvent(tx, entry, "COMPLETED", actor.userId, now, note ?? "Nachgetragen");
-    return entry.id;
+    return createCompletedEntry(tx, actor, occurrence, { source: "MANUAL", startedAt, endedAt, completionReason: note }, { type: "COMPLETED", occurredAt: now, reason: note ?? "Nachgetragen" });
   });
 }
 
