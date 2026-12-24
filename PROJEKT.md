@@ -6,6 +6,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 
 - **Reine Entwicklungsumgebung, keine echten Daten.** Keine Arbeit in Backups, Datenübernahme oder Deploys stecken. Schemaänderungen trotzdem als Migration, damit CI und frische Datenbanken laufen. Ändert sich das, zuerst diese Zeile anpassen.
 - **Antworten:** Deutsch, direkt, ohne Wiederholungen. Erst planen, dann bauen. Kritik und eigene Vorschläge sind erwünscht.
+- **Tempo:** Jede fertige Aufgabe endet mit einer klaren Empfehlung, was als Nächstes drankommt und warum.
 - **Ein Chat pro Projekt.** Absprachen zwischen FamilyOS, VeraVital und TimeMark laufen über den FamilyOS-Chat.
 
 ## Entscheidungen
