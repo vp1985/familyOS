@@ -1,7 +1,7 @@
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { parseLocalDateTime, toWallTime } from "@/lib/local-time";
 import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 
 export type MediaType = "PHONE" | "GAMING" | "WATCHING" | "TABLET" | "APP" | "OTHER";
@@ -180,15 +180,10 @@ function parseOptionalInt(value: number | null | undefined) {
   return value === undefined ? null : value;
 }
 
-function parseDateTimeLocal(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
 export async function getMediaPageData() {
   const context = await requireFamilyAdmin();
   const [children, rules, restrictions, ruleEvents] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id, role: "child" }, orderBy: { createdAt: "asc" } }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id, role: "child" }, orderBy: { createdAt: "asc" } }),
     db.mediaAllowanceRule.findMany({ where: { familyId: context.family.id }, include: { child: true }, orderBy: [{ active: "desc" }, { mediaType: "asc" }, { minAgeYears: "asc" }] }),
     db.mediaRestriction.findMany({ where: { familyId: context.family.id }, include: { child: true, linkedTaskOccurrence: true, ruleEvent: { include: { rule: true } } }, orderBy: [{ status: "asc" }, { endsAt: "asc" }] }),
     db.ruleEvent.findMany({ where: { familyId: context.family.id }, include: { rule: true, member: true }, orderBy: { occurredAt: "desc" }, take: 20 }),
@@ -201,7 +196,7 @@ export async function getKidsMediaData() {
   const context = await requireFamilyAdminOrChild();
   const childId = context.childMemberId;
   const [children, rules, restrictions] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id, role: "child", ...(childId ? { id: childId } : {}) }, orderBy: { createdAt: "asc" } }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id, role: "child", ...(childId ? { id: childId } : {}) }, orderBy: { createdAt: "asc" } }),
     db.mediaAllowanceRule.findMany({ where: { familyId: context.family.id, active: true }, orderBy: [{ mediaType: "asc" }, { minAgeYears: "asc" }] }),
     db.mediaRestriction.findMany({ where: { familyId: context.family.id, ...(childId ? { childId } : {}), status: { in: ["ACTIVE", "ENDED"] } }, include: { linkedTaskOccurrence: true }, orderBy: { endsAt: "asc" } }),
   ]);
@@ -224,7 +219,7 @@ export async function createMediaAllowanceRule(formData: FormData) {
   if (!parsed.success) redirect("/app/media?error=invalid-rule");
 
   if (parsed.data.childId) {
-    const child = await db.familyMember.findFirst({ where: { id: parsed.data.childId, familyId: context.family.id, role: "child" } });
+    const child = await db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.data.childId, familyId: context.family.id, role: "child" } });
     if (!child) redirect("/app/media?error=invalid-child");
   }
 
@@ -266,13 +261,13 @@ export async function createMediaRestriction(formData: FormData) {
   });
   if (!parsed.success) redirect("/app/media?error=invalid-restriction");
 
-  const startsAt = parseDateTimeLocal(parsed.data.startsAt);
-  const endsAt = parseDateTimeLocal(parsed.data.endsAt);
-  const remindAt = parsed.data.remindAt ? parseDateTimeLocal(parsed.data.remindAt) : null;
+  const startsAt = parseLocalDateTime(parsed.data.startsAt);
+  const endsAt = parseLocalDateTime(parsed.data.endsAt);
+  const remindAt = parsed.data.remindAt ? parseLocalDateTime(parsed.data.remindAt) : null;
   if (!startsAt || !endsAt || endsAt <= startsAt) redirect("/app/media?error=invalid-dates");
 
   const [child, ruleEvent] = await Promise.all([
-    db.familyMember.findFirst({ where: { id: parsed.data.childId, familyId: context.family.id, role: "child" } }),
+    db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.data.childId, familyId: context.family.id, role: "child" } }),
     parsed.data.ruleEventId ? db.ruleEvent.findFirst({ where: { id: parsed.data.ruleEventId, familyId: context.family.id } }) : Promise.resolve(null),
   ]);
   if (!child || (parsed.data.ruleEventId && !ruleEvent)) redirect("/app/media?error=invalid-context");
@@ -315,8 +310,8 @@ export async function createMediaRestriction(formData: FormData) {
         priority: "medium",
         requiresConfirmation: true,
         recurrenceType: "once",
-        startsAt,
-        endsAt,
+        startsAt: toWallTime(startsAt),
+        endsAt: toWallTime(endsAt),
         createdByUserId: context.user.id,
         assignments: { create: [{ familyMemberId: parsed.data.childId }] },
       },
@@ -328,7 +323,7 @@ export async function createMediaRestriction(formData: FormData) {
         taskTemplateId: taskTemplate.id,
         familyMemberId: parsed.data.childId,
         titleSnapshot: title,
-        dueAt: startsAt,
+        dueAt: toWallTime(startsAt),
         requiresConfirmation: true,
         note: neutralNote,
       },
@@ -357,10 +352,4 @@ export async function releaseMediaRestriction(restrictionId: string) {
 export async function cancelMediaRestriction(restrictionId: string) {
   const context = await requireFamilyAdmin();
   await db.mediaRestriction.updateMany({ where: { id: restrictionId, familyId: context.family.id }, data: { status: "CANCELLED" } });
-}
-
-export async function createMediaAllowanceRuleAndRevalidate(formData: FormData) {
-  await createMediaAllowanceRule(formData);
-  revalidatePath("/app/media");
-  revalidatePath("/app/kids");
 }

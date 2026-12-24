@@ -57,7 +57,7 @@ function playerName(players: ChessPlayerOption[], selectedId: string, fallback: 
   return players.find((player) => player.id === selectedId)?.name ?? fallback;
 }
 
-export function ChessClock({ players }: { players: ChessPlayerOption[] }) {
+export function ChessClock({ players, canAddGuests }: { players: ChessPlayerOption[]; canAddGuests: boolean }) {
   const [minutesInput, setMinutesInput] = useState(5);
   const [incrementInput, setIncrementInput] = useState(0);
   const [whiteTime, setWhiteTime] = useState(toMilliseconds(5));
@@ -258,9 +258,8 @@ export function ChessClock({ players }: { players: ChessPlayerOption[] }) {
       {!gameActive ? (
         <div className="space-y-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Werkzeug</p>
             <h3 id="chess-clock-title" className="text-xl font-bold text-slate-950">Schachuhr</h3>
-            <p className="mt-1 text-sm text-slate-600">Spieler auswählen, Gastnamen speichern und dann ablenkungsfrei spielen.</p>
+            <p className="mt-1 text-sm text-slate-600">Spieler und Zeit wählen, dann im Vollbild spielen.</p>
           </div>
 
           <div className="grid gap-3 overflow-hidden rounded-3xl bg-slate-50 p-3">
@@ -280,10 +279,10 @@ export function ChessClock({ players }: { players: ChessPlayerOption[] }) {
                 </select>
               </label>
             </div>
-            <form action={createCompetitionPlayerAction} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
+            {canAddGuests ? <form action={createCompetitionPlayerAction} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
               <input name="name" minLength={2} maxLength={80} placeholder="Gastnamen hinzufügen" className="min-h-11 w-full min-w-0 rounded-2xl border border-slate-200 bg-white px-3 text-base text-slate-950" />
               <button type="submit" className="rounded-2xl bg-slate-950 px-4 text-sm font-bold text-white">Speichern</button>
-            </form>
+            </form> : null}
           </div>
 
           <div>

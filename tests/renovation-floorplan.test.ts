@@ -6,7 +6,9 @@ import {
   calculatePolygonAreaM2,
   calculatePolygonPerimeterM,
   parseRenovationProjectInput,
+  roomMetricsFromMillimeters,
 } from "../lib/renovation";
+import { lShapePoints, parsePoints, pointOnWall } from "../lib/floorplan";
 
 test("parseRenovationProjectInput trims project fields and parses optional budget", () => {
   assert.deepEqual(parseRenovationProjectInput({ title: "  Kinderzimmer  ", description: "  Streichen ", budget: "1200,50" }), {
@@ -47,13 +49,32 @@ test("polygon helpers calculate L-shaped room area and perimeter", () => {
 
 test("renovation module has gated navigation, settings toggle and floorplan route", () => {
   const schema = readFileSync("prisma/schema.prisma", "utf8");
-  const bottomNav = readFileSync("components/layout/bottom-nav.tsx", "utf8");
+  const bottomNav = readFileSync("components/layout/nav-items.ts", "utf8");
   const settingsPage = readFileSync("app/app/settings/page.tsx", "utf8");
   const roomPage = readFileSync("app/app/renovation/[renovationId]/rooms/[roomId]/page.tsx", "utf8");
 
   assert.match(schema, /renovationModuleEnabled\s+Boolean\s+@default\(false\)/);
-  assert.match(bottomNav, /renovationModuleEnabled/);
+  assert.match(bottomNav, /requiresRenovation/);
   assert.match(bottomNav, /\/app\/renovation/);
   assert.match(settingsPage, /Renovierungsmodul aktivieren/);
   assert.match(roomPage, /FloorPlanSvg/);
+});
+
+test("L-Form und Öffnungen gehen in die Raumflächen ein", () => {
+  const points = lShapePoints(5.2, 4, 1.8, 1.9)!;
+  const room = { lengthMm: 5200, widthMm: 4000, heightMm: 2500 };
+  const metrics = roomMetricsFromMillimeters({ ...room, floorPlan: { pointsJson: JSON.stringify(points), markers: [{ type: "DOOR", widthM: 1 }, { type: "SOCKET", widthM: null }] } });
+  assert.equal(metrics?.floorAreaM2, 17.38);
+  assert.equal(metrics?.perimeterM, calculatePolygonPerimeterM(points));
+  assert.equal(metrics?.wallAreaM2, 44);
+  assert.equal(roomMetricsFromMillimeters(room)?.floorAreaM2, 20.8);
+  assert.equal(lShapePoints(5, 4, 5, 1), null);
+  assert.equal(parsePoints("kaputt"), null);
+});
+
+test("Markierungen bleiben auf der vorhandenen Wand", () => {
+  const points = lShapePoints(5, 4, 2, 1)!;
+  assert.deepEqual(pointOnWall(points, "BOTTOM", 4.5), { x: 3, y: 4 });
+  assert.deepEqual(pointOnWall(points, "RIGHT", 9), { x: 5, y: 3 });
+  assert.deepEqual(pointOnWall(points, "TOP", 1.2), { x: 1.2, y: 0 });
 });

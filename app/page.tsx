@@ -11,28 +11,29 @@ const features = [
   "Folgen bzw. Konsequenzen erfassen und abschließen",
   "Punkte vergeben, abziehen und Rangliste sehen",
   "Belohnungen anlegen und gegen Punkte einlösen",
-  "Badges manuell vergeben",
+  "Badges für besondere Leistungen",
+  "Eigene Zugänge für Kinder und Betreuung mit passenden Rechten",
   "Start-Dashboard mit Heute-wichtig-Übersicht",
   "Wochenplan mit Terminen von Montag bis Sonntag",
 ];
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-100 px-5 py-8">
-      <section className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-md flex-col justify-between gap-6">
-        <div className="space-y-8 pt-12 text-white">
+    <main className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-100 lg:to-slate-900 px-5 py-8">
+      <section className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-md flex-col justify-between gap-6 lg:max-w-6xl lg:flex-row lg:items-center lg:gap-16">
+        <div className="space-y-8 pt-12 text-white lg:flex-1 lg:pt-0">
           <div className="inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1 text-sm text-white/80">
             FamilyOS Beta-Variante
           </div>
           <div className="space-y-4">
-            <h1 className="text-4xl font-bold tracking-tight">FamilyOS für euren Familienalltag.</h1>
+            <h1 className="text-4xl font-bold tracking-tight lg:text-5xl">FamilyOS für euren Familienalltag.</h1>
             <p className="text-lg leading-8 text-slate-200">
-              FamilyOS ist aktuell in der Beta-Variante. Die App bündelt Geld, Regeln, Folgen, Punkte, Belohnungen und Wochenplanung in einem mobilen Familien-Cockpit.
+              FamilyOS ist aktuell in der Beta-Variante. Die App bündelt Geld, Regeln, Folgen, Punkte, Belohnungen und Wochenplanung an einem Ort, am PC und am Handy.
             </p>
           </div>
         </div>
 
-        <Card className="mb-4 border-white/50 bg-white/95 shadow-2xl">
+        <Card className="mb-4 border-white/50 bg-white/95 shadow-2xl lg:mb-0 lg:flex-1">
           <CardHeader>
             <CardTitle>Aktuell enthaltene Funktionen</CardTitle>
           </CardHeader>

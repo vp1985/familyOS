@@ -4,30 +4,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
+import { PageHeader } from "@/components/ui/page";
 import { checklistKindLabel } from "@/lib/checklists";
+import { todayKey } from "@/lib/local-time";
 import { getPlanningFormData } from "@/lib/planning";
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function errorText(error?: string) {
-  if (error === "invalid-links") return "Mindestens eine Verknüpfung gehört nicht zu dieser Familie.";
-  if (error === "invalid-planning") return "Bitte prüfe Typ, Titel, Zuständige und Zeitraum. Bei Urlaub ist ein Enddatum Pflicht.";
-  return null;
-}
-
-export default async function NewPlanningPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const [{ members, contacts, giftLists, checklistTemplates }, params] = await Promise.all([getPlanningFormData(), searchParams]);
-  const error = errorText(params.error);
+export default async function NewPlanningPage() {
+  const { members, contacts, giftLists, checklistTemplates } = await getPlanningFormData();
 
   return (
     <div className="space-y-5">
-      <section>
-        <p className="text-sm font-medium text-emerald-600">Neue Planung</p>
-        <h2 className="text-2xl font-bold text-slate-950">Anlass planen</h2>
-        <p className="mt-1 text-sm leading-6 text-slate-600">Ein Termin bündelt Gäste, Zuständigkeiten, Listen, Dokumente, Geschenke und Kosten.</p>
-      </section>
+      <PageHeader eyebrow="Planung" title="Anlass planen" description="Ein Termin bündelt Gäste, Zuständigkeiten, Listen, Dokumente, Geschenke und Kosten." />
 
       {members.length === 0 ? (
         <EmptyState
@@ -37,8 +24,7 @@ export default async function NewPlanningPage({ searchParams }: { searchParams: 
         />
       ) : (
         <form action={createPlanningAction} className="space-y-4">
-          {error ? <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{error}</p> : null}
-
+          <div className="gap-4 *:mb-4 *:break-inside-avoid lg:columns-2 2xl:columns-3">
           <Card>
             <CardHeader><CardTitle>Anlass & Termin</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -58,7 +44,7 @@ export default async function NewPlanningPage({ searchParams }: { searchParams: 
               </label>
               <FormField label="Ort optional" name="location" placeholder="z. B. Zuhause oder Nordsee" />
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <FormField label="Startdatum" name="startDate" type="date" defaultValue={todayIso()} required />
+                <FormField label="Startdatum" name="startDate" type="date" defaultValue={todayKey()} required />
                 <FormField label="Enddatum" name="endDate" type="date" hint="Bei Urlaub Pflicht; sonst optional." />
               </div>
             </CardContent>
@@ -148,7 +134,8 @@ export default async function NewPlanningPage({ searchParams }: { searchParams: 
             </CardContent>
           </Card>
 
-          <div className="grid grid-cols-2 gap-3">
+          </div>
+          <div className="flex gap-3">
             <Button asChild className="bg-white text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50"><Link href="/app/planning">Abbrechen</Link></Button>
             <Button type="submit">Planung anlegen</Button>
           </div>

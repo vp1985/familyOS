@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireFamilyAdmin } from "@/lib/family-context";
+import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 
 const consequenceInputSchema = z.object({
   title: z.string().trim().min(2),
@@ -70,16 +70,14 @@ function parseOptionalDate(value: string) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export async function getActiveConsequencesOverview() {
-  const context = await requireFamilyAdmin();
-  const consequences = await db.consequence.findMany({
-    where: { familyId: context.family.id, status: "active" },
-    include: { member: true },
+/** Aktive Folgen für den Kinderbereich: Kinder sehen nur eigene, Eltern alle. */
+export async function getKidsConsequences() {
+  const context = await requireFamilyAdminOrChild();
+  return db.consequence.findMany({
+    where: { familyId: context.family.id, status: "active", ...(context.childMemberId ? { familyMemberId: context.childMemberId } : {}) },
+    select: { id: true, title: true, description: true, endDate: true, familyMemberId: true },
     orderBy: { createdAt: "desc" },
-    take: 5,
   });
-
-  return { context, consequences };
 }
 
 export async function getConsequencesPageData() {
@@ -97,7 +95,7 @@ export async function getConsequenceFormData() {
   const context = await requireFamilyAdmin();
   const [members, ruleEvents] = await Promise.all([
     db.familyMember.findMany({
-      where: { familyId: context.family.id },
+      where: { archivedAt: null, familyId: context.family.id },
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
     }),
     db.ruleEvent.findMany({
@@ -122,16 +120,16 @@ export async function createConsequence(formData: FormData) {
     endDate: formData.get("endDate")?.toString(),
   });
 
-  if (isInvalidInput(parsed)) redirect("/app/consequences/new?error=invalid-consequence");
+  if (isInvalidInput(parsed)) redirect("/app/consequences?error=invalid-consequence");
 
   const [member, ruleEvent] = await Promise.all([
-    db.familyMember.findFirst({ where: { id: parsed.familyMemberId, familyId: context.family.id } }),
+    db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.familyMemberId, familyId: context.family.id } }),
     parsed.ruleEventId
       ? db.ruleEvent.findFirst({ where: { id: parsed.ruleEventId, familyId: context.family.id } })
       : Promise.resolve(null),
   ]);
 
-  if (!member || (parsed.ruleEventId && !ruleEvent)) redirect("/app/consequences/new?error=invalid-context");
+  if (!member || (parsed.ruleEventId && !ruleEvent)) redirect("/app/consequences?error=invalid-context");
 
   const startDate = parseOptionalDate(parsed.startDate) ?? new Date();
   const endDate = parseOptionalDate(parsed.endDate);

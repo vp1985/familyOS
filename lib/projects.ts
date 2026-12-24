@@ -240,9 +240,11 @@ export function splitEvenly(amountCents: number, familyMemberIds: string[]) {
 export function calculateProjectBalance({
   members,
   expenses,
+  settlements = [],
 }: {
   members: ProjectBalanceMember[];
   expenses: ProjectBalanceExpense[];
+  settlements?: Array<{ status: string; fromMemberId: string; toMemberId: string; amountCents: number }>;
 }) {
   const rowsByMember = new Map<string, ProjectBalanceRow>();
 
@@ -271,11 +273,19 @@ export function calculateProjectBalance({
     }
   }
 
+  // Bereits bezahlte Ausgleiche gleichen den Saldo aus, sonst würde derselbe Betrag erneut vorgeschlagen.
+  const settledByMember = new Map<string, number>();
+  for (const settlement of settlements) {
+    if (settlement.status !== "settled") continue;
+    settledByMember.set(settlement.fromMemberId, (settledByMember.get(settlement.fromMemberId) ?? 0) + settlement.amountCents);
+    settledByMember.set(settlement.toMemberId, (settledByMember.get(settlement.toMemberId) ?? 0) - settlement.amountCents);
+  }
+
   const rows = members.map((member) => {
     const row = rowsByMember.get(member.id)!;
     return {
       ...row,
-      netCents: row.paidCents - row.owedShareCents,
+      netCents: row.paidCents - row.owedShareCents + (settledByMember.get(member.id) ?? 0),
     };
   });
 
@@ -327,6 +337,7 @@ export async function getProjectList() {
     include: {
       participants: { include: { member: true } },
       expenses: { where: { status: "active" }, include: { shares: true } },
+      settlements: true,
     },
     orderBy: { createdAt: "desc" },
   });
@@ -337,7 +348,7 @@ export async function getProjectList() {
 export async function getProjectFormData() {
   const context = await requireFamilyAdmin();
   const members = await db.familyMember.findMany({
-    where: { familyId: context.family.id },
+    where: { archivedAt: null, familyId: context.family.id },
     orderBy: [{ role: "asc" }, { createdAt: "asc" }],
   });
 
@@ -381,6 +392,7 @@ export async function getProjectDetail(projectId: string) {
   }));
   const balance = calculateProjectBalance({
     members,
+    settlements: project.settlements,
     expenses: project.expenses.map((expense) => ({
       id: expense.id,
       status: expense.status,
@@ -404,12 +416,14 @@ async function getFamilyScopedProjectWithBalance(projectId: string, familyId: st
     include: {
       participants: { include: { member: true }, orderBy: { createdAt: "asc" } },
       expenses: { include: { shares: true } },
+      settlements: true,
     },
   });
 
   if (!project) return null;
 
   const balance = calculateProjectBalance({
+    settlements: project.settlements,
     members: project.participants.map((participant) => ({ id: participant.member.id, name: participant.member.name })),
     expenses: project.expenses.map((expense) => ({
       id: expense.id,
@@ -471,13 +485,13 @@ export async function createProject(formData: FormData) {
     participantIds: formData.getAll("participantIds").map(String),
   });
 
-  if (isInvalidInput(parsed)) redirect("/app/projects/new?error=invalid-project");
+  if (isInvalidInput(parsed)) redirect("/app/projects?error=invalid-project");
 
   const memberCount = await db.familyMember.count({
-    where: { familyId: context.family.id, id: { in: parsed.participantIds } },
+    where: { archivedAt: null, familyId: context.family.id, id: { in: parsed.participantIds } },
   });
 
-  if (memberCount !== parsed.participantIds.length) redirect("/app/projects/new?error=invalid-participants");
+  if (memberCount !== parsed.participantIds.length) redirect("/app/projects?error=invalid-participants");
 
   const project = await db.project.create({
     data: {
@@ -571,7 +585,7 @@ export async function createProjectExpense(projectId: string, formData: FormData
     shareMemberIds: formData.getAll("shareMemberIds").map(String),
   });
 
-  if (isInvalidInput(parsed)) redirect(`/app/projects/${projectId}/expenses/new?error=invalid-expense`);
+  if (isInvalidInput(parsed)) redirect(`/app/projects/${projectId}?error=invalid-expense`);
 
   const project = await db.project.findFirst({
     where: { id: projectId, familyId: context.family.id },
@@ -592,13 +606,13 @@ export async function createProjectExpense(projectId: string, formData: FormData
   const validParticipants = parsed.shareMemberIds.every((id) => projectParticipantIds.has(id));
 
   if (!validMembers || !validParticipants) {
-    redirect(`/app/projects/${projectId}/expenses/new?error=invalid-members`);
+    redirect(`/app/projects/${projectId}?error=invalid-members`);
   }
 
   const shares = splitEvenly(parsed.amountCents, parsed.shareMemberIds);
   const shareTotal = shares.reduce((sum, share) => sum + share.shareCents, 0);
   if (shareTotal !== parsed.amountCents) {
-    redirect(`/app/projects/${projectId}/expenses/new?error=invalid-split`);
+    redirect(`/app/projects/${projectId}?error=invalid-split`);
   }
 
   await db.projectExpense.create({

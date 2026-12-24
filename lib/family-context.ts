@@ -2,14 +2,14 @@ import { redirect } from "next/navigation";
 import type { FamilyUserRole } from "@prisma/client";
 import { requireCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { resolveFamilyAdminOrChildScope } from "@/lib/family-access-policy";
+import { isManagerRole, resolveFamilyAdminOrChildScope } from "@/lib/family-access-policy";
 
 export async function requireFamilyContext() {
   const user = await requireCurrentUser();
   const familyUser = user.familyUsers[0];
 
   if (!familyUser) {
-    redirect("/register");
+    redirect("/login?error=no-family");
   }
 
   if (familyUser.role === "child") {
@@ -39,7 +39,7 @@ export async function requireFamilyRole(allowedRoles: FamilyUserRole[]) {
   const context = await requireFamilyContext();
 
   if (!allowedRoles.includes(context.role)) {
-    throw new Error("Keine Berechtigung für diese Familienaktion.");
+    redirect("/app/no-access");
   }
 
   return context;
@@ -60,6 +60,19 @@ export async function requireChildContext() {
 }
 
 export async function requireFamilyAdminOrChild() {
-  const context = await requireFamilyContext();
+  const context = await requireFamilyRole(["owner", "admin", "child"]);
   return { ...context, ...resolveFamilyAdminOrChildScope(context.role, context.familyMemberId) };
+}
+
+/**
+ * Gemeinsamer Alltag (Kalender, Essen, Regeln, Listen, Aufgaben). Wer nicht `canManage` hat, darf nur lesen;
+ * `childMemberId` ist bei Kindern gesetzt und begrenzt persönliche Daten auf das eigene Profil.
+ */
+export async function requireEverydayContext(allowedRoles: FamilyUserRole[] = ["owner", "admin", "viewer", "child"]) {
+  const context = await requireFamilyRole(allowedRoles);
+  return {
+    ...context,
+    canManage: isManagerRole(context.role),
+    childMemberId: context.role === "child" ? resolveFamilyAdminOrChildScope(context.role, context.familyMemberId).childMemberId : null,
+  };
 }

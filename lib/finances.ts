@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import type { FinanceAccountKind, MoneyTransactionType as PrismaMoneyTransactionType } from "@prisma/client";
+import type { FinanceAccountKind, Prisma, MoneyTransactionType as PrismaMoneyTransactionType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 import { canAccessChildMember } from "@/lib/family-access-policy";
@@ -59,11 +59,6 @@ export function financeAccountKindLabel(kind: FinanceAccountKind) {
   return accountKindLabels[kind];
 }
 
-export function signedTransactionAmount(type: PrismaMoneyTransactionType, amountCents: number): number {
-  if (type === "loan") return -amountCents;
-  return amountCents;
-}
-
 export function reversalAmountCents(originalAmountCents: number): number {
   return -originalAmountCents;
 }
@@ -105,6 +100,7 @@ export async function getChildFinanceOverview() {
     where: {
       familyId: context.family.id,
       role: "child",
+      archivedAt: null,
     },
     include: { financeAccounts: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] } },
     orderBy: { createdAt: "asc" },
@@ -118,7 +114,7 @@ export async function getChildFinanceOverview() {
 
   const [accounts, transactions] = await Promise.all([
     db.financeAccount.findMany({
-      where: { familyId: context.family.id, member: { role: "child" } },
+      where: { familyId: context.family.id, member: { role: "child", archivedAt: null } },
       include: { member: true },
       orderBy: [{ member: { createdAt: "asc" } }, { isDefault: "desc" }, { createdAt: "asc" }],
     }),
@@ -155,7 +151,7 @@ export async function createFinanceAccount(formData: FormData) {
   if (openingBalanceCents === null || openingBalanceCents < 0) redirect("/app/finance?error=invalid-amount");
 
   const child = await db.familyMember.findFirst({
-    where: { id: parsed.data.familyMemberId, familyId: context.family.id, role: "child" },
+    where: { archivedAt: null, id: parsed.data.familyMemberId, familyId: context.family.id, role: "child" },
   });
   if (!child) redirect("/app/finance?error=invalid-member");
 
@@ -205,7 +201,7 @@ export async function createChildCashAccount(formData: FormData) {
   if (!canAccessChildMember(context, parsed.data.childId)) redirect("/app/kids?error=forbidden-account");
 
   const child = await db.familyMember.findFirst({
-    where: { id: parsed.data.childId, familyId: context.family.id, role: "child" },
+    where: { archivedAt: null, id: parsed.data.childId, familyId: context.family.id, role: "child" },
     include: { financeAccounts: { where: { kind: "CASH", childManaged: true } } },
   });
   if (!child) redirect("/app/kids?error=invalid-child");
@@ -228,40 +224,41 @@ export async function createChildCashAccount(formData: FormData) {
   });
 }
 
-export async function bookMoneyTransaction(input: {
+export type BookMoneyInput = {
   familyId: string;
   userId: string;
   accountId: string;
   type: PrismaMoneyTransactionType;
   title: string;
   amountCents: number;
-}) {
-  const account = await db.financeAccount.findFirst({
+};
+
+/** Bucht innerhalb einer bestehenden Transaktion. Die Kontozeile ist gesperrt, damit parallele Buchungen nichts überschreiben. */
+export async function bookMoneyWithTransaction(tx: Prisma.TransactionClient, input: BookMoneyInput) {
+  await tx.$queryRaw`SELECT "id" FROM "FinanceAccount" WHERE "id" = ${input.accountId} FOR UPDATE`;
+  const account = await tx.financeAccount.findFirst({
     where: { id: input.accountId, familyId: input.familyId, member: { role: "child" } },
   });
   if (!account) return null;
   const nextBalanceCents = applyMoneyTransaction(account.balanceCents, input.type, input.amountCents);
-  const transactionAmount = input.type === "adjustment" ? nextBalanceCents - account.balanceCents : signedTransactionAmount(input.type, input.amountCents);
 
-  const [, transaction] = await db.$transaction([
-    db.financeAccount.update({
-      where: { id: account.id },
-      data: { balanceCents: nextBalanceCents },
-    }),
-    db.moneyTransaction.create({
-      data: {
-        familyId: input.familyId,
-        familyMemberId: account.familyMemberId,
-        financeAccountId: account.id,
-        type: input.type,
-        title: input.title,
-        amountCents: transactionAmount,
-        balanceAfterCents: nextBalanceCents,
-        createdByUserId: input.userId,
-      },
-    }),
-  ]);
-  return transaction;
+  await tx.financeAccount.update({ where: { id: account.id }, data: { balanceCents: nextBalanceCents } });
+  return tx.moneyTransaction.create({
+    data: {
+      familyId: input.familyId,
+      familyMemberId: account.familyMemberId,
+      financeAccountId: account.id,
+      type: input.type,
+      title: input.title,
+      amountCents: nextBalanceCents - account.balanceCents,
+      balanceAfterCents: nextBalanceCents,
+      createdByUserId: input.userId,
+    },
+  });
+}
+
+export async function bookMoneyTransaction(input: BookMoneyInput) {
+  return db.$transaction((tx) => bookMoneyWithTransaction(tx, input));
 }
 
 export async function reverseMoneyTransaction(

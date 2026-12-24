@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ChecklistKind, ChecklistStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
+import { requireEverydayContext, requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 import { canAccessChecklist } from "@/lib/family-access-policy";
 
 export type ChecklistItemProgress = { checked: boolean; requiredSnapshot?: boolean | null };
@@ -273,7 +273,7 @@ function nonEmptyRows(formData: FormData) {
 }
 
 export async function getChecklistsPageData() {
-  const context = await requireFamilyAdmin();
+  const context = await requireEverydayContext(["owner", "admin", "viewer"]);
   const [templates, instances, members, tasks] = await Promise.all([
     db.checklistTemplate.findMany({
       where: { familyId: context.family.id, active: true },
@@ -286,7 +286,7 @@ export async function getChecklistsPageData() {
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       take: 40,
     }),
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.taskOccurrence.findMany({
       where: { familyId: context.family.id, status: { in: ["open", "in_progress", "done"] } },
       include: { member: true },
@@ -380,7 +380,7 @@ export async function createChecklistInstance(formData: FormData) {
 
   const memberId = parsed.data.assignedFamilyMemberId || task?.familyMemberId || null;
   if (memberId) {
-    const member = await db.familyMember.findFirst({ where: { id: memberId, familyId: context.family.id } });
+    const member = await db.familyMember.findFirst({ where: { archivedAt: null, id: memberId, familyId: context.family.id } });
     if (!member) redirect("/app/checklists?error=invalid-member");
   }
 
@@ -402,7 +402,7 @@ export async function createChecklistInstance(formData: FormData) {
 }
 
 export async function setChecklistItemChecked(itemId: string, checked: boolean) {
-  const context = await requireFamilyAdminOrChild();
+  const context = await requireEverydayContext();
   const item = await db.checklistItemInstance.findFirst({
     where: { id: itemId, checklistInstance: { familyId: context.family.id } },
     include: { checklistInstance: { include: { items: true, taskOccurrence: true } } },
@@ -416,17 +416,23 @@ export async function setChecklistItemChecked(itemId: string, checked: boolean) 
     redirect("/app/kids?error=forbidden-checklist-item");
   }
 
-  await db.checklistItemInstance.update({
-    where: { id: item.id },
-    data: { checked, checkedByUserId: checked ? context.user.id : null, checkedAt: checked ? new Date() : null },
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "ChecklistInstance" WHERE "id" = ${item.checklistInstanceId} FOR UPDATE`;
+    await tx.checklistItemInstance.update({
+      where: { id: item.id },
+      data: { checked, checkedByUserId: checked ? context.user.id : null, checkedAt: checked ? new Date() : null },
+    });
+    const progress = checklistProgress(await tx.checklistItemInstance.findMany({ where: { checklistInstanceId: item.checklistInstanceId } }));
+    await tx.checklistInstance.updateMany({
+      where: { id: item.checklistInstanceId, status: { not: "ARCHIVED" } },
+      data: { status: progress.complete ? "DONE" : "OPEN", completedAt: progress.complete ? new Date() : null },
+    });
   });
+}
 
-  const nextItems = item.checklistInstance.items.map((current) => current.id === item.id ? { ...current, checked } : current);
-  const progress = checklistProgress(nextItems);
-  await db.checklistInstance.update({
-    where: { id: item.checklistInstanceId },
-    data: { status: progress.complete ? "DONE" : "OPEN", completedAt: progress.complete ? new Date() : null },
-  });
+export async function deactivateChecklistTemplate(templateId: string) {
+  const context = await requireFamilyAdmin();
+  await db.checklistTemplate.updateMany({ where: { id: templateId, familyId: context.family.id }, data: { active: false } });
 }
 
 export async function archiveChecklistInstance(instanceId: string) {

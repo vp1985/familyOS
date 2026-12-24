@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireFamilyAdmin } from "@/lib/family-context";
+import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 
 const pointTransactionInputSchema = z.object({
   familyMemberId: z.string().trim().min(1),
@@ -97,45 +97,45 @@ export function shouldShowBadgeToFamily(
   return family.showPositiveBadgesToFamily && badge.visibleToFamily && badge.isPositive;
 }
 
-export async function getGamificationDashboardData() {
-  const context = await requireFamilyAdmin();
-  const [members, pointTransactions, badges] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
-    db.pointTransaction.findMany({ where: { familyId: context.family.id } }),
-    db.badgeAssignment.findMany({ where: { familyId: context.family.id }, orderBy: { createdAt: "desc" }, take: 6 }),
-  ]);
-  return {
-    context,
-    totalPoints: calculatePointBalance(pointTransactions),
-    badgeCount: badges.length,
-    topMembers: members.map((member) => ({
-      member,
-      points: calculatePointBalance(pointTransactions.filter((transaction) => transaction.familyMemberId === member.id)),
-    })).slice(0, 4),
-  };
+async function getPointBalances(familyId: string) {
+  const sums = await db.pointTransaction.groupBy({ by: ["familyMemberId"], where: { familyId }, _sum: { points: true } });
+  return new Map(sums.map((row) => [row.familyMemberId, row._sum.points ?? 0]));
 }
 
 export async function getGamificationPageData() {
-  const context = await requireFamilyAdmin();
-  const [members, pointTransactions, rewards, redemptions, badges] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
-    db.pointTransaction.findMany({ where: { familyId: context.family.id }, include: { member: true }, orderBy: { createdAt: "desc" }, take: 30 }),
-    db.reward.findMany({ where: { familyId: context.family.id, isActive: true }, orderBy: { createdAt: "desc" } }),
-    db.rewardRedemption.findMany({ where: { familyId: context.family.id }, include: { member: true, reward: true }, orderBy: { createdAt: "desc" }, take: 20 }),
-    db.badgeAssignment.findMany({ where: { familyId: context.family.id }, include: { member: true }, orderBy: { createdAt: "desc" }, take: 30 }),
+  const context = await requireEverydayContext(["owner", "admin", "child"]);
+  const ownId = context.childMemberId;
+  const familyId = context.family.id;
+  const [members, pointBalances, xpSums, pointTransactions, rewards, redemptions, allBadges] = await Promise.all([
+    db.familyMember.findMany({ where: { archivedAt: null, familyId, role: "child" }, orderBy: { createdAt: "asc" } }),
+    getPointBalances(familyId),
+    db.xpTransaction.groupBy({ by: ["familyMemberId"], where: { familyId }, _sum: { xp: true } }),
+    db.pointTransaction.findMany({ where: { familyId, member: { archivedAt: null }, ...(ownId ? { familyMemberId: ownId } : {}) }, include: { member: true }, orderBy: { createdAt: "desc" }, take: 30 }),
+    db.reward.findMany({ where: { familyId, isActive: true }, orderBy: { costPoints: "asc" } }),
+    db.rewardRedemption.findMany({ where: { familyId, ...(ownId ? { familyMemberId: ownId } : {}) }, include: { member: true, reward: true }, orderBy: { createdAt: "desc" }, take: 20 }),
+    db.badgeAssignment.findMany({ where: { familyId, member: { archivedAt: null } }, include: { member: true }, orderBy: { createdAt: "desc" } }),
   ]);
+  // Kinder sehen von Geschwistern nur Badges, die für die Familie freigegeben sind.
+  const badges = ownId
+    ? allBadges.filter((badge) => badge.familyMemberId === ownId || shouldShowBadgeToFamily(context.family, badge))
+    : allBadges;
+  const xpByMember = new Map(xpSums.map((row) => [row.familyMemberId, row._sum.xp ?? 0]));
 
-  const balances = members.map((member) => ({
-    member,
-    points: calculatePointBalance(pointTransactions.filter((transaction) => transaction.familyMemberId === member.id)),
-    badges: badges.filter((badge) => badge.familyMemberId === member.id),
-  }));
+  const balances = members
+    .map((member) => ({
+      member,
+      points: pointBalances.get(member.id) ?? 0,
+      // XP gehören nicht zu dem, was Geschwister voneinander sehen.
+      xp: !ownId || ownId === member.id ? xpByMember.get(member.id) ?? 0 : null,
+      badges: badges.filter((badge) => badge.familyMemberId === member.id),
+    }))
+    .sort((a, b) => b.points - a.points || a.member.name.localeCompare(b.member.name, "de"));
 
-  return { context, members, balances, pointTransactions, rewards, redemptions, badges };
+  return { context, members, balances, pointTransactions, rewards, redemptions };
 }
 
 async function requireMember(familyId: string, familyMemberId: string) {
-  return db.familyMember.findFirst({ where: { id: familyMemberId, familyId } });
+  return db.familyMember.findFirst({ where: { archivedAt: null, role: "child", id: familyMemberId, familyId } });
 }
 
 export async function createPointTransaction(formData: FormData) {
@@ -176,18 +176,27 @@ export async function redeemReward(formData: FormData) {
   });
   if (isInvalidInput(parsed)) redirect("/app/rewards?error=invalid-redemption");
 
-  const [member, reward, transactions] = await Promise.all([
+  const [member, reward] = await Promise.all([
     requireMember(context.family.id, parsed.familyMemberId),
     db.reward.findFirst({ where: { id: parsed.rewardId, familyId: context.family.id, isActive: true } }),
-    db.pointTransaction.findMany({ where: { familyId: context.family.id, familyMemberId: parsed.familyMemberId } }),
   ]);
   if (!member || !reward) redirect("/app/rewards?error=invalid-redemption-context");
-  if (calculatePointBalance(transactions) < reward.costPoints) redirect("/app/rewards?error=not-enough-points");
 
-  await db.$transaction([
-    db.rewardRedemption.create({ data: { familyId: context.family.id, rewardId: parsed.rewardId, familyMemberId: parsed.familyMemberId, costPoints: reward.costPoints, createdByUserId: context.user.id } }),
-    db.pointTransaction.create({ data: { familyId: context.family.id, familyMemberId: parsed.familyMemberId, points: -reward.costPoints, reason: `Belohnung eingelöst: ${reward.title}`, createdByUserId: context.user.id } }),
-  ]);
+  const redeemed = await db.$transaction(async (tx) => {
+    // Profil sperren, damit zwei gleichzeitige Einlösungen nicht dieselben Punkte ausgeben.
+    await tx.$queryRaw`SELECT "id" FROM "FamilyMember" WHERE "id" = ${member.id} FOR UPDATE`;
+    const balance = await tx.pointTransaction.aggregate({ where: { familyId: context.family.id, familyMemberId: member.id }, _sum: { points: true } });
+    if ((balance._sum.points ?? 0) < reward.costPoints) return false;
+    await tx.rewardRedemption.create({ data: { familyId: context.family.id, rewardId: reward.id, familyMemberId: member.id, costPoints: reward.costPoints, createdByUserId: context.user.id } });
+    await tx.pointTransaction.create({ data: { familyId: context.family.id, familyMemberId: member.id, points: -reward.costPoints, reason: `Belohnung eingelöst: ${reward.title}`, createdByUserId: context.user.id } });
+    return true;
+  });
+  if (!redeemed) redirect("/app/rewards?error=not-enough-points");
+}
+
+export async function deactivateReward(rewardId: string) {
+  const context = await requireFamilyAdmin();
+  await db.reward.updateMany({ where: { id: rewardId, familyId: context.family.id }, data: { isActive: false } });
 }
 
 export async function assignBadge(formData: FormData) {
@@ -211,7 +220,7 @@ export async function assignBadge(formData: FormData) {
       icon: parsed.icon,
       description: parsed.description || null,
       isPositive: true,
-      visibleToFamily: shouldShowBadgeToFamily(context.family, { visibleToFamily: parsed.visibility === "family", isPositive: true }),
+      visibleToFamily: parsed.visibility === "family",
       createdByUserId: context.user.id,
     },
   });

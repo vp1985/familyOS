@@ -45,7 +45,7 @@ export function budgetMonthKey(date = new Date()) {
 }
 
 export function parseBudgetMonth(value: string | undefined | null) {
-  if (!value || !/^\d{4}-\d{2}$/.test(value)) return budgetMonthKey();
+  if (!value || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return budgetMonthKey();
   return value;
 }
 
@@ -88,6 +88,23 @@ export function summarizeHouseholdBudget(input: {
     actualBalanceCents: actualIncomeCents - actualExpenseCents,
     remainingExpenseBudgetCents: plannedExpenseCents - actualExpenseCents,
   };
+}
+
+/** Ausgaben je Kategorie, größte zuerst: geplant gegen tatsächlich. */
+export function summarizeBudgetCategories(
+  planItems: Array<{ category: string; amountCents: number; direction: HouseholdBudgetDirection }>,
+  entries: Array<{ category: string; amountCents: number; direction: HouseholdBudgetDirection }>,
+) {
+  const categories = new Map<string, { category: string; plannedCents: number; actualCents: number }>();
+  const add = (category: string, key: "plannedCents" | "actualCents", cents: number) => {
+    const id = category.trim().toLowerCase();
+    const row = categories.get(id) ?? { category: category.trim(), plannedCents: 0, actualCents: 0 };
+    row[key] += cents;
+    categories.set(id, row);
+  };
+  for (const item of planItems) if (item.direction === "EXPENSE") add(item.category, "plannedCents", item.amountCents);
+  for (const entry of entries) if (entry.direction === "EXPENSE") add(entry.category, "actualCents", entry.amountCents);
+  return [...categories.values()].sort((a, b) => Math.max(b.plannedCents, b.actualCents) - Math.max(a.plannedCents, a.actualCents));
 }
 
 export async function getHouseholdBudgetData(month?: string) {
@@ -183,4 +200,9 @@ export async function createHouseholdBudgetEntry(formData: FormData) {
       createdByUserId: context.user.id,
     },
   });
+}
+
+export async function deleteHouseholdBudgetEntry(entryId: string) {
+  const context = await requireFamilyAdmin();
+  await db.householdBudgetEntry.deleteMany({ where: { id: entryId, familyId: context.family.id } });
 }

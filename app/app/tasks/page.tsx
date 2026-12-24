@@ -1,110 +1,117 @@
 import Link from "next/link";
+import { DraggableTask, TaskColumn } from "@/components/tasks/task-board";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { getTasksPageData, taskStatusLabels, type TaskStatus } from "@/lib/tasks";
+import { Badge, PageHeader } from "@/components/ui/page";
 import { checklistProgressLabel } from "@/lib/checklists";
-import { confirmTaskOccurrenceAction, doneTaskOccurrenceAction, skipTaskOccurrenceAction, startTaskOccurrenceAction } from "./actions";
+import { formatDue } from "@/lib/local-time";
+import { formatCents } from "@/lib/money";
+import { getTasksPageData } from "@/lib/tasks";
+import { confirmTaskOccurrenceAction, deleteTaskOccurrenceAction, doneTaskOccurrenceAction, endTaskSeriesAction, moveTaskAction } from "./actions";
 
-function formatDate(date: Date | null) {
-  if (!date) return "ohne Datum";
-  return new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(date);
+type TasksPageData = Awaited<ReturnType<typeof getTasksPageData>>;
+type Task = TasksPageData["groups"][number]["items"][number];
+
+function rewardLine(task: Task) {
+  return [
+    task.drachmenReward ? `${task.drachmenReward} Drachmen` : null,
+    task.xpReward ? `${task.xpReward} XP` : null,
+    task.moneyRewardCents ? formatCents(task.moneyRewardCents) : null,
+    task.badgeRewardTitle ? `Badge: ${task.badgeRewardTitle}` : null,
+  ].filter(Boolean).join(" · ");
 }
 
-function rewardLine(task: { drachmenReward: number | null; xpReward: number | null; moneyRewardCents: number | null; badgeRewardTitle: string | null }) {
-  const parts = [];
-  if (task.drachmenReward) parts.push(`${task.drachmenReward} Drachmen`);
-  if (task.xpReward) parts.push(`${task.xpReward} XP`);
-  if (task.moneyRewardCents) parts.push(`${(task.moneyRewardCents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" })}`);
-  if (task.badgeRewardTitle) parts.push(`Badge: ${task.badgeRewardTitle}`);
-  return parts.join(" · ");
-}
-
-function TaskCard({ task }: { task: Awaited<ReturnType<typeof getTasksPageData>>["groups"][number]["items"][number] }) {
-  const startAction = startTaskOccurrenceAction.bind(null, task.id);
-  const doneAction = doneTaskOccurrenceAction.bind(null, task.id);
-  const confirmAction = confirmTaskOccurrenceAction.bind(null, task.id);
-  const skipAction = skipTaskOccurrenceAction.bind(null, task.id);
+function TaskCard({ task, today, canManage }: { task: Task; today: Date; canManage: boolean }) {
   const rewards = rewardLine(task);
+  const isOpen = task.status === "open" || task.status === "in_progress";
+  const overdue = isOpen && task.dueAt !== null && task.dueAt.getTime() <= today.getTime() - 24 * 60 * 60 * 1000;
+  const isSeries = task.taskTemplate.recurrenceType !== "once" && task.taskTemplate.isActive;
 
   return (
-    <article className="rounded-3xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h4 className="font-semibold text-slate-950">{task.titleSnapshot}</h4>
-          <p className="mt-1 text-xs text-slate-500">{task.member.icon ?? "👤"} {task.member.name} · {formatDate(task.dueAt)}</p>
-        </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{taskStatusLabels[task.status as TaskStatus]}</span>
-      </div>
-      {task.subtasks.length > 0 ? (
-        <ul className="mt-3 grid gap-1 text-xs text-slate-600">
-          {task.subtasks.map((subtask) => <li key={subtask.id}>• {subtask.titleSnapshot}</li>)}
+    <article className="rounded-2xl border border-slate-200 bg-white p-3 text-sm shadow-sm">
+      <h4 className="font-semibold break-words text-slate-950">{task.titleSnapshot}</h4>
+      <p className="mt-0.5 text-xs text-slate-500">
+        {task.member.icon ?? "👤"} {task.member.name} · <span className={overdue ? "font-semibold text-rose-700" : undefined}>{overdue ? "überfällig seit " : ""}{formatDue(task.dueAt)}</span>
+        {isSeries ? <span title="Wiederkehrende Aufgabe"> · 🔁</span> : null}
+      </p>
+      {task.taskTemplate.description && isOpen ? <p className="mt-2 text-xs break-words text-slate-600">{task.taskTemplate.description}</p> : null}
+      {task.subtasks.length > 0 && isOpen ? (
+        <ul className="mt-2 list-disc pl-4 text-xs text-slate-600">
+          {task.subtasks.map((subtask) => <li key={subtask.id}>{subtask.titleSnapshot}</li>)}
         </ul>
       ) : null}
-      {task.checklistInstances.length > 0 ? (
-        <div className="mt-3 grid gap-2">
-          {task.checklistInstances.map((list) => (
-            <p key={list.id} className="rounded-2xl bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800">☑ {list.titleSnapshot}: {checklistProgressLabel(list.items)}</p>
-          ))}
-        </div>
-      ) : null}
-      {rewards ? <p className="mt-3 rounded-2xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">{rewards}</p> : null}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {task.status === "open" ? <form action={startAction}><Button type="submit" className="min-h-9 bg-slate-100 px-3 text-xs text-slate-950 hover:bg-slate-200">Starten</Button></form> : null}
-        {task.status === "open" || task.status === "in_progress" ? <form action={doneAction}><Button type="submit" className="min-h-9 px-3 text-xs">Erledigt</Button></form> : null}
-        {task.status === "done" ? <form action={confirmAction}><Button type="submit" className="min-h-9 px-3 text-xs">Bestätigen</Button></form> : null}
-        {task.status !== "confirmed" ? <form action={skipAction}><Button type="submit" className="min-h-9 bg-transparent px-3 text-xs text-slate-600 shadow-none hover:bg-slate-100">Überspringen</Button></form> : null}
+      {task.checklistInstances.map((list) => (
+        <Link key={list.id} href="/app/checklists" className="mt-2 block text-xs font-semibold text-teal-800 hover:underline">☑ {list.titleSnapshot}: {checklistProgressLabel(list.items)}</Link>
+      ))}
+      {rewards ? <p className="mt-2 text-xs font-semibold text-emerald-800">{rewards}</p> : null}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {isOpen ? <form action={doneTaskOccurrenceAction.bind(null, task.id)}><Button type="submit" size="sm">Erledigt</Button></form> : null}
+        {canManage && task.status === "open" ? <form action={moveTaskAction.bind(null, task.id, "in_progress")}><Button type="submit" size="sm" variant="secondary">Starten</Button></form> : null}
+        {canManage && task.status === "done" ? <form action={confirmTaskOccurrenceAction.bind(null, task.id)}><Button type="submit" size="sm">Bestätigen</Button></form> : null}
+        {canManage && task.status === "done" ? <form action={moveTaskAction.bind(null, task.id, "open")}><Button type="submit" size="sm" variant="secondary">Zurückgeben</Button></form> : null}
+        {canManage && task.status !== "confirmed" ? (
+          <details className="min-w-0">
+            <summary className="cursor-pointer list-none rounded-xl px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100" aria-label={`Weitere Aktionen für ${task.titleSnapshot}`}>•••</summary>
+            <div className="mt-1 flex flex-wrap gap-1">
+              <form action={moveTaskAction.bind(null, task.id, "skipped")}><Button type="submit" size="sm" variant="ghost">Überspringen</Button></form>
+              <form action={deleteTaskOccurrenceAction.bind(null, task.id)}><ConfirmButton question={`„${task.titleSnapshot}“ löschen?`}>Löschen</ConfirmButton></form>
+              {isSeries ? <form action={endTaskSeriesAction.bind(null, task.id)}><ConfirmButton question="Serie beenden? Künftige offene Termine werden entfernt.">Serie beenden</ConfirmButton></form> : null}
+            </div>
+          </details>
+        ) : null}
       </div>
     </article>
   );
 }
 
-const kanbanColumnLabels = "Offen · In Arbeit · Erledigt · Bestätigt";
-
-export default async function TasksPage() {
-  const { todayOpen, groups } = await getTasksPageData();
+export default async function TasksPage({ searchParams }: { searchParams: Promise<{ person?: string; alle?: string }> }) {
+  const params = await searchParams;
+  const { context, members, groups, today, hiddenUpcomingCount } = await getTasksPageData({ memberId: params.person, showAll: params.alle === "1" });
+  const { canManage } = context;
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const allHref = `/app/tasks?${new URLSearchParams({ ...(params.person ? { person: params.person } : {}), alle: "1" })}`;
 
   return (
     <div className="space-y-5">
-      <section className="rounded-[2rem] bg-gradient-to-br from-emerald-950 via-slate-900 to-indigo-950 p-5 text-white shadow-sm">
-        <p className="text-sm text-emerald-200">Aufgaben</p>
-        <h2 className="mt-2 text-2xl font-bold">Heute offen</h2>
-        <p className="mt-3 text-sm leading-6 text-slate-300">Wiederkehrende Aufgaben, Unteraufgaben und Belohnungen ruhig an einem Ort.</p>
-        <Button asChild className="mt-4 bg-white text-slate-950 hover:bg-slate-100">
-          <Link href="/app/tasks/new">Aufgabe anlegen</Link>
-        </Button>
-      </section>
+      <PageHeader
+        title="Aufgaben"
+        description={canManage ? "Am PC lassen sich Karten zwischen den Spalten ziehen. Bestätigen bucht die Belohnung." : "Hake ab, was erledigt ist. Eltern bestätigen danach."}
+        actions={canManage ? <Button asChild><Link href="/app/tasks/new">Aufgabe anlegen</Link></Button> : null}
+      />
 
-      {todayOpen.length > 0 ? (
-        <section className="space-y-3">
-          <h3 className="text-lg font-semibold text-slate-950">Heute offene Aufgaben</h3>
-          <div className="grid gap-3">{todayOpen.map((task) => <TaskCard key={task.id} task={task} />)}</div>
-        </section>
-      ) : <EmptyState title="Heute nichts offen" description="Neue Aufgaben kannst du mit Wiederholung und Belohnungen anlegen." />}
+      {members.length > 1 ? (
+        <nav aria-label="Nach Person filtern" className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant={params.person ? "secondary" : "primary"}><Link href="/app/tasks">Alle</Link></Button>
+          {members.map((member) => (
+            <Button key={member.id} asChild size="sm" variant={params.person === member.id ? "primary" : "secondary"}>
+              <Link href={`/app/tasks?person=${member.id}`}>{member.icon ?? "👤"} {member.name}</Link>
+            </Button>
+          ))}
+        </nav>
+      ) : null}
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-slate-950">Kanban</h3>
-          <span className="sr-only">{kanbanColumnLabels}</span>
-          <Link href="/app/tasks/new" className="text-sm font-semibold text-emerald-700">Neu</Link>
-        </div>
-        <div className="grid gap-3">
+      {total === 0 ? (
+        <EmptyState title="Keine Aufgaben" description={canManage ? "Lege Aufgaben an, auf Wunsch mit Wiederholung und Belohnung." : "Für die nächsten Tage ist nichts geplant."} />
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-4">
           {groups.map((group) => (
-            <Card key={group.status}>
-              <CardHeader>
-                <div className="flex items-center justify-between gap-3">
-                  <CardTitle>{group.label}</CardTitle>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{group.items.length}</span>
-                </div>
-              </CardHeader>
-              <CardContent className="grid gap-3">
-                {group.items.length === 0 ? <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-500">Keine Aufgaben.</p> : null}
-                {group.items.map((task) => <TaskCard key={task.id} task={task} />)}
-              </CardContent>
-            </Card>
+            <TaskColumn key={group.status} move={canManage ? async (id) => { "use server"; await moveTaskAction(id, group.status); } : undefined}>
+              <h3 className="flex items-center justify-between px-1 text-sm font-semibold text-slate-700">{group.label}<Badge>{group.items.length}</Badge></h3>
+              {group.items.length === 0 ? <p className="px-1 text-sm text-slate-500">Leer</p> : null}
+              {group.items.map((task) => (
+                <DraggableTask key={task.id} id={task.id} enabled={canManage && task.status !== "confirmed"}>
+                  <TaskCard task={task} today={today} canManage={canManage} />
+                </DraggableTask>
+              ))}
+            </TaskColumn>
           ))}
         </div>
-      </section>
+      )}
+
+      {hiddenUpcomingCount > 0 ? (
+        <p className="text-sm text-slate-600">{hiddenUpcomingCount} weitere Termine liegen mehr als 7 Tage in der Zukunft. <Link className="font-semibold text-emerald-700 hover:underline" href={allHref}>Alle zeigen</Link></p>
+      ) : null}
     </div>
   );
 }

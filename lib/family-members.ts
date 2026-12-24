@@ -90,6 +90,13 @@ export function isArchivableFamilyMember(input: { archivedAt: Date | null; userR
   return input.archivedAt === null && input.userRoles.every((role) => role === "child");
 }
 
+function parseBirthday(value: FormDataEntryValue | null): Date | null {
+  const text = value?.toString() ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const date = new Date(`${text}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) || date > new Date() ? null : date;
+}
+
 export async function getFamilyMembers() {
   const context = await requireFamilyAdmin();
 
@@ -129,6 +136,7 @@ export async function createFamilyMemberAction(formData: FormData) {
         role: parsed.role,
         color: parsed.color,
         icon: parsed.icon,
+        birthday: parseBirthday(formData.get("birthday")),
       },
     });
 
@@ -173,7 +181,7 @@ export async function updateFamilyMemberAction(formData: FormData) {
 
   await db.familyMember.update({
     where: { id: memberId },
-    data: parsed,
+    data: { ...parsed, birthday: parseBirthday(formData.get("birthday")) },
   });
 
   revalidatePath("/app");

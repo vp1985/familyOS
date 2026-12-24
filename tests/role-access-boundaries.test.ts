@@ -49,5 +49,5 @@ test("child-facing reads and writes derive their profile from the authenticated 
   assert.match(finances, /canAccessChildMember/);
   assert.match(checklists, /canAccessChecklist/);
   assert.match(tasks, /familyMemberId: context\.childMemberId/);
-  assert.match(kidsActions, /markOwnTaskOccurrenceDone/);
+  assert.match(kidsActions, /completeTaskOccurrence/);
 });

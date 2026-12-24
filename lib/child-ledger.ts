@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireFamilyAdminOrChild } from "@/lib/family-context";
 import { canAccessChildMember } from "@/lib/family-access-policy";
 import { parseEuroToCents } from "@/lib/money";
-import { bookMoneyTransaction } from "@/lib/finances";
+import { bookMoneyWithTransaction } from "@/lib/finances";
 import type { ChildMoneyDirection } from "./child-money";
 
 export type ChildLedgerVisibilityValue = "PARENT_VISIBLE" | "CHILD_PRIVATE";
@@ -71,7 +71,7 @@ export async function createChildLedgerEntry(formData: FormData) {
   if (amountCents === null || amountCents <= 0) redirect("/app/kids?error=invalid-amount");
 
   const child = await db.familyMember.findFirst({
-    where: { id: parsed.data.childId, familyId: context.family.id, role: "child" },
+    where: { archivedAt: null, id: parsed.data.childId, familyId: context.family.id, role: "child" },
   });
   if (!child) redirect("/app/kids?error=invalid-child");
 
@@ -80,32 +80,35 @@ export async function createChildLedgerEntry(formData: FormData) {
     : null;
   if (parsed.data.financeAccountId && !account) redirect("/app/kids?error=invalid-account");
 
-  await db.childLedgerEntry.create({
-    data: {
-      familyId: context.family.id,
-      childId: child.id,
-      financeAccountId: account?.id ?? null,
-      amountCents,
-      direction: parsed.data.direction as MoneyDirection,
-      title: parsed.data.title,
-      note: parsed.data.note || null,
-      categoryLabel: parsed.data.categoryLabel || null,
-      visibility: parsed.data.visibility as ChildLedgerVisibility,
-      createdByUserId: context.user.id,
-      createdByChildId: child.id,
-    },
-  });
-
-  if (account) {
-    await bookMoneyTransaction({
-      familyId: context.family.id,
-      userId: context.user.id,
-      accountId: account.id,
-      type: parsed.data.direction === "EXPENSE" ? "loan" : "allowance",
-      title: parsed.data.title,
-      amountCents,
+  await db.$transaction(async (tx) => {
+    await tx.childLedgerEntry.create({
+      data: {
+        familyId: context.family.id,
+        childId: child.id,
+        financeAccountId: account?.id ?? null,
+        amountCents,
+        direction: parsed.data.direction as MoneyDirection,
+        title: parsed.data.title,
+        note: parsed.data.note || null,
+        categoryLabel: parsed.data.categoryLabel || null,
+        visibility: parsed.data.visibility as ChildLedgerVisibility,
+        createdByUserId: context.user.id,
+        createdByChildId: child.id,
+      },
     });
-  }
+
+    if (account) {
+      await bookMoneyWithTransaction(tx, {
+        familyId: context.family.id,
+        userId: context.user.id,
+        accountId: account.id,
+        type: parsed.data.direction === "EXPENSE" ? "loan" : "allowance",
+        // Der Kontostand ist für Eltern sichtbar, der private Zweck nicht.
+        title: parsed.data.visibility === "CHILD_PRIVATE" ? "Privater Eintrag" : parsed.data.title,
+        amountCents,
+      });
+    }
+  });
 
   revalidatePath("/app/kids");
   revalidatePath("/app/finance");
@@ -123,7 +126,7 @@ export async function deleteChildLedgerEntry(formData: FormData) {
   });
   if (!entry || !canDeleteChildLedgerEntry(entry, childId)) redirect("/app/kids?error=forbidden-ledger-delete");
 
-  await db.childLedgerEntry.delete({ where: { id: entry.id } });
+  await db.childLedgerEntry.deleteMany({ where: { id: entry.id } });
   revalidatePath("/app/kids");
   revalidatePath("/app/finance");
 }
