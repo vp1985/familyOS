@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "calendar:sync": "tsx scripts/sync-calendar-sources.ts",
+    "timers:close": "tsx scripts/close-overdue-timers.ts",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {

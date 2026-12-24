@@ -37,7 +37,7 @@ test("task time persistence schema keeps compensation snapshots and auditable ac
 
   assert.match(schema, /model WorkAccountEntry\s*\{/);
   assert.match(schema, /balanceAfterCents\s+Int/);
-  assert.match(schema, /taskTimeEntryId\s+String\?\s+@unique/);
+  assert.match(schema, /taskTimeEntryId\s+String\?/);
   assert.match(schema, /payoutRequestId\s+String\?\s+@unique/);
   assert.match(schema, /reversedEntryId\s+String\?\s+@unique/);
   assert.match(schema, /model WorkPayoutRequest\s*\{/);

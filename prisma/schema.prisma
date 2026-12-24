@@ -110,6 +110,16 @@ enum TaskTimeEventType {
   CANCELLED
   REVIEWED
   IMPORTED
+  CORRECTED
+  MIDNIGHT_STOP
+}
+
+enum TaskTimeReviewStatus {
+  NOT_REQUIRED
+  PENDING
+  APPROVED
+  REJECTED
+  RETURNED
 }
 
 enum WorkAccountEntrySource {
@@ -368,6 +378,7 @@ model User {
   createdMealPlanEntries          MealPlanEntry[]           @relation("MealPlanEntryCreatedBy")
   createdRelationshipContacts     RelationshipContact[]     @relation("RelationshipContactCreatedBy")
   createdRelationshipGiftIdeas    RelationshipGiftIdea[]    @relation("RelationshipGiftIdeaCreatedBy")
+  taskReferenceRuns               TaskReferenceRun[]        @relation("TaskReferenceRunCreatedBy")
 }
 
 model Session {
@@ -442,6 +453,7 @@ model Family {
   workPayoutRequests         WorkPayoutRequest[]
   timeMarkUserLinks          TimeMarkUserLink[]
   timeMarkImportReceipts     TimeMarkImportReceipt[]
+  taskReferenceRuns          TaskReferenceRun[]
 }
 
 model FamilyUser {
@@ -1352,6 +1364,7 @@ model TaskTemplate {
   subtasks           TaskSubTask[]
   occurrences        TaskOccurrence[]
   checklistInstances ChecklistInstance[]
+  referenceRuns      TaskReferenceRun[]
 
   @@index([familyId, isActive])
   @@index([planningEventId])
@@ -1429,32 +1442,56 @@ model TaskOccurrence {
   @@index([status])
 }
 
+/// Von Erwachsenen selbst gestoppter Probelauf: Vorlage für Dauer und Schritte, ohne Vergütung.
+model TaskReferenceRun {
+  id              String    @id @default(cuid())
+  familyId        String
+  title           String
+  note            String?
+  steps           String[]  @default([])
+  startedAt       DateTime
+  endedAt         DateTime?
+  taskTemplateId  String?
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  family       Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  taskTemplate TaskTemplate? @relation(fields: [taskTemplateId], references: [id], onDelete: SetNull)
+  createdBy    User?         @relation("TaskReferenceRunCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([familyId, startedAt])
+  @@index([taskTemplateId])
+}
+
 model TaskTimeEntry {
-  id                           String         @id @default(cuid())
+  id                           String               @id @default(cuid())
   familyId                     String
   taskOccurrenceId             String
   childId                      String
   createdByUserId              String?
-  source                       TaskTimeSource @default(TIMER)
-  status                       TaskTimeStatus @default(RUNNING)
+  source                       TaskTimeSource       @default(TIMER)
+  status                       TaskTimeStatus       @default(RUNNING)
   startedAt                    DateTime
   endedAt                      DateTime?
-  accumulatedPauseSeconds      Int            @default(0)
-  payMode                      TaskPayMode    @default(NONE)
+  accumulatedPauseSeconds      Int                  @default(0)
+  payMode                      TaskPayMode          @default(NONE)
   fixedAmountCents             Int?
   hourlyRateCents              Int?
   expectedChildDurationMinutes Int?
   timerWarningMinutes          Int?
-  unpaidTimeRequiresApproval   Boolean        @default(false)
+  unpaidTimeRequiresApproval   Boolean              @default(false)
   completionReason             String?
+  correctedWorkedSeconds       Int?
+  reviewStatus                 TaskTimeReviewStatus @default(NOT_REQUIRED)
   cancellationReason           String?
   reviewedAt                   DateTime?
   reviewedByUserId             String?
   reviewReason                 String?
   timeMarkImportReceiptId      String?
   importReference              String?
-  createdAt                    DateTime       @default(now())
-  updatedAt                    DateTime       @updatedAt
+  createdAt                    DateTime             @default(now())
+  updatedAt                    DateTime             @updatedAt
 
   family                Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)
   taskOccurrence        TaskOccurrence         @relation(fields: [taskOccurrenceId], references: [id], onDelete: Restrict)
@@ -1509,7 +1546,7 @@ model WorkAccountEntry {
   amountCents       Int
   balanceAfterCents Int
   source            WorkAccountEntrySource
-  taskTimeEntryId   String?                @unique
+  taskTimeEntryId   String?
   payoutRequestId   String?                @unique
   reversedEntryId   String?                @unique
   createdByUserId   String?
@@ -1525,6 +1562,7 @@ model WorkAccountEntry {
   createdBy     User?              @relation("WorkAccountEntryCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@index([familyId, childId, createdAt])
+  @@index([taskTimeEntryId])
 }
 
 model WorkPayoutRequest {

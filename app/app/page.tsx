@@ -71,7 +71,7 @@ async function CaregiverDashboard() {
 }
 
 async function ParentDashboard() {
-  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals } = await getDashboardData();
+  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, workReviews } = await getDashboardData();
 
   return (
     <div className="space-y-5">
@@ -90,7 +90,7 @@ async function ParentDashboard() {
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Heute offene Aufgaben" value={summary.stats.todayOpenTasks ?? 0} />
-        <Stat label="Zu bestätigen" value={agenda.pendingConfirmations.length} />
+        <Stat label="Zu bestätigen" value={agenda.pendingConfirmations.length + workReviews.times + workReviews.payouts} />
         <Stat label="Aktive Folgen" value={summary.stats.activeConsequences} />
         <Stat label="Guthaben der Kinder" value={formatCents(summary.stats.totalFinanceCents)} />
       </section>
@@ -101,8 +101,10 @@ async function ParentDashboard() {
           {agenda.todayTasks.map((task) => <Row key={task.id} title={task.title} detail={task.memberName} end={<DoneButton occurrenceId={task.id} />} />)}
         </Panel>
 
-        {agenda.pendingConfirmations.length > 0 ? (
+        {agenda.pendingConfirmations.length + workReviews.times + workReviews.payouts > 0 ? (
           <Panel title="Zu bestätigen">
+            {workReviews.times > 0 ? <Row className="bg-amber-50" title={`${workReviews.times} Arbeitszeit${workReviews.times === 1 ? "" : "en"} prüfen`} end={<MoreLink href="/app/work-account" />} /> : null}
+            {workReviews.payouts > 0 ? <Row className="bg-amber-50" title={`${workReviews.payouts} Auszahlung${workReviews.payouts === 1 ? "" : "en"} offen`} end={<MoreLink href="/app/work-account" />} /> : null}
             {agenda.pendingConfirmations.map((item) => (
               <Row
                 key={item.id}

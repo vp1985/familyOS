@@ -18,6 +18,8 @@ function rewardLine(task: Task) {
     task.drachmenReward ? `${task.drachmenReward} Drachmen` : null,
     task.xpReward ? `${task.xpReward} XP` : null,
     task.moneyRewardCents ? formatCents(task.moneyRewardCents) : null,
+    task.fixedAmountCents ? `${formatCents(task.fixedAmountCents)} Lohn` : null,
+    task.hourlyRateCents ? `${formatCents(task.hourlyRateCents)}/Std.` : null,
     task.badgeRewardTitle ? `Badge: ${task.badgeRewardTitle}` : null,
   ].filter(Boolean).join(" · ");
 }
@@ -48,6 +50,7 @@ function TaskCard({ task, today, canManage }: { task: Task; today: Date; canMana
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {isOpen ? <form action={doneTaskOccurrenceAction.bind(null, task.id)}><Button type="submit" size="sm">Erledigt</Button></form> : null}
         {canManage && task.status === "open" ? <form action={moveTaskAction.bind(null, task.id, "in_progress")}><Button type="submit" size="sm" variant="secondary">Starten</Button></form> : null}
+        {canManage ? <Button asChild size="sm" variant="ghost"><Link href={`/app/tasks/${task.id}/time`}>{task.timeEntries.length > 0 ? "⏱ läuft" : "⏱ Zeit"}</Link></Button> : null}
         {canManage && task.status === "done" ? <form action={confirmTaskOccurrenceAction.bind(null, task.id)}><Button type="submit" size="sm">Bestätigen</Button></form> : null}
         {canManage && task.status === "done" ? <form action={moveTaskAction.bind(null, task.id, "open")}><Button type="submit" size="sm" variant="secondary">Zurückgeben</Button></form> : null}
         {canManage && task.status !== "confirmed" ? (
@@ -77,7 +80,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       <PageHeader
         title="Aufgaben"
         description={canManage ? "Am PC lassen sich Karten zwischen den Spalten ziehen. Bestätigen bucht die Belohnung." : "Hake ab, was erledigt ist. Eltern bestätigen danach."}
-        actions={canManage ? <Button asChild><Link href="/app/tasks/new">Aufgabe anlegen</Link></Button> : null}
+        actions={canManage ? <><Button asChild><Link href="/app/tasks/new">Aufgabe anlegen</Link></Button><Button asChild variant="secondary"><Link href="/app/tasks/reference-run">Probelauf</Link></Button></> : null}
       />
 
       {members.length > 1 ? (

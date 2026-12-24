@@ -3,6 +3,7 @@ import { requireEverydayContext, requireFamilyAdmin, requireFamilyAdminOrChild }
 import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
 import { mealKindLabel } from "@/lib/meal-planner";
 import { refreshTaskSeries } from "@/lib/tasks";
+import { countOpenWorkReviews } from "@/lib/work-account";
 import { formatCents } from "@/lib/money";
 
 export type DashboardConsequence = {
@@ -71,6 +72,9 @@ export type KidsTaskInput = {
   moneyRewardCents: number | null;
   badgeRewardTitle: string | null;
   subtasks?: string[];
+  fixedAmountCents?: number | null;
+  hourlyRateCents?: number | null;
+  timerRunning?: boolean;
 };
 
 export type KidsMemberInput = {
@@ -96,6 +100,8 @@ export function buildKidsTaskView(input: { members: KidsMemberInput[]; tasks: Ki
           task.drachmenReward ? `${task.drachmenReward} Drachmen` : null,
           task.xpReward ? `${task.xpReward} XP` : null,
           task.moneyRewardCents ? formatCents(task.moneyRewardCents) : null,
+          task.fixedAmountCents ? `${formatCents(task.fixedAmountCents)} Lohn` : null,
+          task.hourlyRateCents ? `${formatCents(task.hourlyRateCents)} pro Stunde` : null,
           task.badgeRewardTitle ? `Badge ${task.badgeRewardTitle}` : null,
         ].filter((label): label is string => Boolean(label)),
       })),
@@ -117,7 +123,7 @@ export async function getKidsTaskData() {
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id, role: "child", ...(childId ? { id: childId } : {}) }, orderBy: [{ createdAt: "asc" }] }),
     db.taskOccurrence.findMany({
       where: { familyId: context.family.id, ...(childId ? { familyMemberId: childId } : {}), member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, OR: [{ dueAt: null }, { dueAt: { lte: endOfWallDay(now) } }] },
-      include: { subtasks: { orderBy: { position: "asc" } } },
+      include: { subtasks: { orderBy: { position: "asc" } }, timeEntries: { where: { status: { in: ["RUNNING", "PAUSED"] } }, select: { id: true } } },
       orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
     }),
   ]);
@@ -137,6 +143,9 @@ export async function getKidsTaskData() {
         moneyRewardCents: task.moneyRewardCents,
         badgeRewardTitle: task.badgeRewardTitle,
         subtasks: task.subtasks.map((subtask) => subtask.titleSnapshot),
+        fixedAmountCents: task.fixedAmountCents,
+        hourlyRateCents: task.hourlyRateCents,
+        timerRunning: task.timeEntries.length > 0,
       })),
       now,
     }),
@@ -373,6 +382,7 @@ export async function getDashboardData() {
     summary,
     agenda,
     meals: await getTodayMeals(context.family.id, now),
+    workReviews: await countOpenWorkReviews(context.family.id),
   };
 }
 

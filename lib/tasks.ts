@@ -7,11 +7,20 @@ import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context
 import { bookMoneyWithTransaction } from "@/lib/finances";
 import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
 import { parseEuroToCents } from "@/lib/money";
+import { parseTaskCompensationConfig } from "@/lib/task-time";
 
 export type TaskStatus = "open" | "in_progress" | "done" | "confirmed" | "skipped" | "missed";
 export type TaskRecurrenceType = "once" | "daily" | "weekly" | "monthly" | "weekdays";
 
 type InvalidInput = { success: false };
+type PayFields = {
+  payMode: "NONE" | "FIXED_AMOUNT" | "HOURLY_RATE";
+  fixedAmountCents: number | null;
+  hourlyRateCents: number | null;
+  expectedChildDurationMinutes: number | null;
+  timerWarningMinutes: number | null;
+  unpaidTimeRequiresApproval: boolean;
+};
 type RewardFields = {
   drachmenReward?: number | null;
   xpReward?: number | null;
@@ -81,6 +90,30 @@ function normalizeOptionalText(value: FormDataEntryValue | null) {
   return text || undefined;
 }
 
+/** Lohnmodell und Zeitangaben. Zwei Beträge gleichzeitig oder ein Betrag ohne Modell sind ungültig. */
+function parsePayFields(formData: FormData): PayFields | null {
+  const cents = (name: string) => {
+    const text = formData.get(name)?.toString().trim() ?? "";
+    return text ? parseEuroToCents(text) ?? "ungültig" : null;
+  };
+  const config = parseTaskCompensationConfig({
+    mode: formData.get("payMode")?.toString() || "NONE",
+    fixedAmountCents: cents("fixedAmountEuro"),
+    hourlyRateCents: cents("hourlyRateEuro"),
+    expectedChildDurationMinutes: formData.get("expectedChildDurationMinutes")?.toString(),
+    timerWarningMinutes: formData.get("timerWarningMinutes")?.toString(),
+  });
+  if ("success" in config) return null;
+  return {
+    payMode: config.mode,
+    fixedAmountCents: config.mode === "FIXED_AMOUNT" ? config.fixedAmountCents : null,
+    hourlyRateCents: config.mode === "HOURLY_RATE" ? config.hourlyRateCents : null,
+    expectedChildDurationMinutes: config.expectedChildDurationMinutes,
+    timerWarningMinutes: config.timerWarningMinutes,
+    unpaidTimeRequiresApproval: config.mode === "NONE" && formData.get("unpaidTimeRequiresApproval") === "on",
+  };
+}
+
 export function parseTaskTemplateInput(formData: FormData) {
   const startsAt = parseDateInput(formData.get("startsAt"));
   const endsAt = parseDateInput(formData.get("endsAt"));
@@ -89,6 +122,9 @@ export function parseTaskTemplateInput(formData: FormData) {
 
   if (!startsAt || moneyRewardCents === null) return invalid();
   if (endsAt && endsAt < startsAt) return invalid();
+  const pay = parsePayFields(formData);
+  // Lohn über die Zeit und Geldbonus fürs Abhaken würden dieselbe Arbeit doppelt bezahlen.
+  if (!pay || (pay.payMode !== "NONE" && moneyRewardCents)) return invalid();
 
   const parsed = taskTemplateSchema.safeParse({
     title: formData.get("title")?.toString(),
@@ -123,6 +159,7 @@ export function parseTaskTemplateInput(formData: FormData) {
     moneyRewardCents: parsed.data.moneyRewardCents ?? 0,
     badgeRewardTitle: parsed.data.badgeRewardTitle ?? "",
     badgeRewardIcon: parsed.data.badgeRewardIcon ?? "🏅",
+    ...pay,
   };
 }
 
@@ -175,6 +212,7 @@ export function generateTaskOccurrences(input: {
   from?: Date;
   until?: Date;
   rewards?: RewardFields;
+  pay?: PayFields;
   requiresConfirmation?: boolean;
 }) {
   const dates = occurrenceDates({
@@ -197,6 +235,14 @@ export function generateTaskOccurrences(input: {
     moneyRewardCents: input.rewards?.moneyRewardCents ?? 0,
     badgeRewardTitle: input.rewards?.badgeRewardTitle ?? "",
     badgeRewardIcon: input.rewards?.badgeRewardIcon ?? "🏅",
+    ...(input.pay ? {
+      payMode: input.pay.payMode,
+      fixedAmountCents: input.pay.fixedAmountCents,
+      hourlyRateCents: input.pay.hourlyRateCents,
+      expectedChildDurationMinutes: input.pay.expectedChildDurationMinutes,
+      timerWarningMinutes: input.pay.timerWarningMinutes,
+      unpaidTimeRequiresApproval: input.pay.unpaidTimeRequiresApproval,
+    } : {}),
   })));
 }
 
@@ -252,6 +298,7 @@ function buildOccurrenceRows(template: TaskSeries, familyMemberIds: string[], fr
     endsAt: template.endsAt,
     dueTime: template.dueTime,
     rewards: template,
+    pay: template,
     requiresConfirmation: template.requiresConfirmation,
     from,
     until,
@@ -331,6 +378,7 @@ export async function getTasksPageData(filter: { memberId?: string; showAll?: bo
     taskTemplate: { select: { recurrenceType: true, isActive: true, description: true } },
     subtasks: { orderBy: { position: "asc" as const } },
     checklistInstances: { include: { items: true }, orderBy: { createdAt: "desc" as const } },
+    timeEntries: { where: { status: { in: ["RUNNING" as const, "PAUSED" as const] } }, select: { id: true } },
   };
   const [members, active, finished, hiddenUpcomingCount] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
@@ -366,10 +414,11 @@ export async function getTasksPageData(filter: { memberId?: string; showAll?: bo
   };
 }
 
-export async function getNewTaskPageData() {
+export async function getNewTaskPageData(referenceRunId?: string) {
   const context = await requireFamilyAdmin();
+  const referenceRun = referenceRunId ? await db.taskReferenceRun.findFirst({ where: { id: referenceRunId, familyId: context.family.id, endedAt: { not: null } } }) : null;
   const members = await db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
-  return { context, members };
+  return { context, members, referenceRun };
 }
 
 export async function createTaskTemplate(formData: FormData) {
@@ -378,6 +427,7 @@ export async function createTaskTemplate(formData: FormData) {
   if (isInvalidInput(parsed)) redirect("/app/tasks/new?error=invalid-task");
   const members = await ensureMembers(context.family.id, parsed.familyMemberIds);
   if (!members) redirect("/app/tasks/new?error=invalid-member");
+  if (parsed.payMode !== "NONE" && members.some((member) => member.role !== "child")) redirect("/app/tasks/new?error=pay-only-children");
 
   const today = startOfWallDay(wallNow());
   // Eine Serie mit Start in der Vergangenheit erzeugt keine rückwirkenden Aufgaben.
@@ -403,6 +453,12 @@ export async function createTaskTemplate(formData: FormData) {
         moneyRewardCents: parsed.moneyRewardCents || null,
         badgeRewardTitle: parsed.badgeRewardTitle || null,
         badgeRewardIcon: parsed.badgeRewardIcon || null,
+        payMode: parsed.payMode,
+        fixedAmountCents: parsed.fixedAmountCents,
+        hourlyRateCents: parsed.hourlyRateCents,
+        expectedChildDurationMinutes: parsed.expectedChildDurationMinutes,
+        timerWarningMinutes: parsed.timerWarningMinutes,
+        unpaidTimeRequiresApproval: parsed.unpaidTimeRequiresApproval,
         generatedUntil: until,
         createdByUserId: context.user.id,
         assignments: { create: parsed.familyMemberIds.map((familyMemberId) => ({ familyMemberId })) },
@@ -414,6 +470,8 @@ export async function createTaskTemplate(formData: FormData) {
     for (const data of buildOccurrenceRows(template, parsed.familyMemberIds, from, until)) {
       await tx.taskOccurrence.create({ data });
     }
+    const referenceRunId = formData.get("referenceRunId")?.toString();
+    if (referenceRunId) await tx.taskReferenceRun.updateMany({ where: { id: referenceRunId, familyId: context.family.id }, data: { taskTemplateId: template.id } });
     return template.id;
   });
 }

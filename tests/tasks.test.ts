@@ -63,6 +63,12 @@ test("parseTaskTemplateInput normalizes assignments, recurrence, subtasks and op
     badgeRewardTitle: "Gartenhelfer",
     badgeRewardIcon: "🌱",
     requiresConfirmation: true,
+    payMode: "NONE",
+    fixedAmountCents: null,
+    hourlyRateCents: null,
+    expectedChildDurationMinutes: null,
+    timerWarningMinutes: null,
+    unpaidTimeRequiresApproval: false,
   });
 });
 
