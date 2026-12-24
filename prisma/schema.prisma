@@ -362,7 +362,6 @@ model User {
   createdWorkAccountEntries       WorkAccountEntry[]        @relation("WorkAccountEntryCreatedBy")
   requestedWorkPayouts            WorkPayoutRequest[]       @relation("WorkPayoutRequestRequestedBy")
   reviewedWorkPayouts             WorkPayoutRequest[]       @relation("WorkPayoutRequestReviewedBy")
-  createdTimeMarkUserLinks        TimeMarkUserLink[]        @relation("TimeMarkUserLinkCreatedBy")
   createdTimeMarkImportReceipts   TimeMarkImportReceipt[]   @relation("TimeMarkImportReceiptCreatedBy")
   createdMediaAllowanceRules      MediaAllowanceRule[]      @relation("MediaAllowanceRuleCreatedBy")
   createdMediaRestrictions        MediaRestriction[]        @relation("MediaRestrictionCreatedBy")
@@ -451,7 +450,6 @@ model Family {
   taskTimeEvents             TaskTimeEvent[]
   workAccountEntries         WorkAccountEntry[]
   workPayoutRequests         WorkPayoutRequest[]
-  timeMarkUserLinks          TimeMarkUserLink[]
   timeMarkImportReceipts     TimeMarkImportReceipt[]
   taskReferenceRuns          TaskReferenceRun[]
 }
@@ -525,7 +523,6 @@ model FamilyMember {
   taskTimeEntries        TaskTimeEntry[]       @relation("TaskTimeEntryChild")
   workAccountEntries     WorkAccountEntry[]    @relation("WorkAccountEntryChild")
   workPayoutRequests     WorkPayoutRequest[]   @relation("WorkPayoutRequestChild")
-  timeMarkUserLinks      TimeMarkUserLink[]
 
   @@index([familyId])
 }
@@ -1594,40 +1591,19 @@ model WorkPayoutRequest {
   @@index([childId, status, requestedAt])
 }
 
-model TimeMarkUserLink {
-  id                    String   @id @default(cuid())
-  familyId              String
-  familyMemberId        String
-  externalUserReference String
-  createdByUserId       String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-
-  family         Family                  @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  familyMember   FamilyMember            @relation(fields: [familyMemberId], references: [id], onDelete: Restrict)
-  createdBy      User?                   @relation("TimeMarkUserLinkCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  importReceipts TimeMarkImportReceipt[]
-
-  @@unique([familyId, familyMemberId])
-  @@unique([familyId, externalUserReference])
-  @@index([familyMemberId])
-}
-
 model TimeMarkImportReceipt {
   id                      String   @id @default(cuid())
   familyId                String
-  timeMarkUserLinkId      String
   externalImportReference String
   importedByUserId        String?
   importedAt              DateTime @default(now())
   createdAt               DateTime @default(now())
 
-  family           Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  timeMarkUserLink TimeMarkUserLink @relation(fields: [timeMarkUserLinkId], references: [id], onDelete: Restrict)
-  importedBy       User?            @relation("TimeMarkImportReceiptCreatedBy", fields: [importedByUserId], references: [id], onDelete: SetNull)
-  taskTimeEntries  TaskTimeEntry[]
+  family          Family          @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  importedBy      User?           @relation("TimeMarkImportReceiptCreatedBy", fields: [importedByUserId], references: [id], onDelete: SetNull)
+  taskTimeEntries TaskTimeEntry[]
 
-  @@unique([timeMarkUserLinkId, externalImportReference])
+  @@unique([familyId, externalImportReference])
   @@index([familyId, importedAt])
 }
 

@@ -1,0 +1,33 @@
+# FamilyOS: Entscheidungen und Arbeitsregeln
+
+Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README.md), hier nur, was dort nicht steht. Bei neuen Entscheidungen mitpflegen und kurz halten. Das Repo ist öffentlich: keine persönlichen Angaben eintragen.
+
+## Rahmen
+
+- **Reine Entwicklungsumgebung, keine echten Daten.** Keine Arbeit in Backups, Datenübernahme oder Deploys stecken. Schemaänderungen trotzdem als Migration, damit CI und frische Datenbanken laufen. Ändert sich das, zuerst diese Zeile anpassen.
+- **Antworten:** Deutsch, direkt, ohne Wiederholungen. Erst planen, dann bauen. Kritik und eigene Vorschläge sind erwünscht.
+- **Ein Chat pro Projekt.** Absprachen zwischen FamilyOS, VeraVital und TimeMark laufen über den FamilyOS-Chat.
+
+## Entscheidungen
+
+- **PC und Handy:** Ab 1024 px volle Breite mit Seitenleiste, darunter Handy-Ansicht. Keine feste Mindestbreite.
+- **Betreuung** (Rolle `viewer`): sieht den Alltag und darf abhaken. Kein Geld, keine Zeiten, keine Einstellungen.
+- **Kinder:** sehen von Geschwistern nur Punkte und Badges, sonst nur Eigenes und Gemeinsames.
+- **Geld:** Buchungen werden storniert oder korrigiert, nie überschrieben. Lohn entsteht erst durch die Freigabe der Eltern.
+- **TimeMark:** Import nur von Hand durch Eltern, ohne Zugriff auf TimeMark und ohne Verknüpfung von Nutzern. [Regeln](.hermes/plans/references/timemark-familyos-import-contract-v1.md)
+- **Fitness und gemeinsames Training** gehören in VeraVital, nicht hierher.
+- **Prisma bleibt auf 6:** Version 7.10 hatte im Dezember 2026 selbst hohe Sicherheitsmeldungen. Die `overrides` in `package.json` beheben die Lücken der CLI und können weg, sobald Prisma nachzieht.
+
+## Arbeitsweise
+
+- Pro Thema ein Branch und ein PR. Gemergt wird nach grünen Tests, Lint, Typprüfung, Build und CI.
+- Rechte gehören immer in die Datenfunktion, nicht nur in die Oberfläche. Neue Aktionen mit Eltern, Betreuung, Kind und fremder Familie prüfen, auch direkt am Server.
+- Neue Oberflächen bei 360 px und 1440 px ansehen.
+- Nach neuen oder gelöschten Seiten: `rm -rf .next && npx next typegen`, sonst meldet `tsc` alte Typen.
+
+## Offen
+
+- Hintergrundbilder für Grundrisse: brauchen einen Datei-Upload. Erst bauen, wenn die Renovierung wirklich genutzt wird.
+- Mahlzeiten aus VeraVital im Essensplan: VeraVital braucht dafür zuerst eine abgesicherte Schnittstelle.
+- Die Skizze `sketches/025-familyos-veravital-board` hängt an derselben Schnittstelle.
+- `.hermes/plans/2026-08-08_…` ist umgesetzt und nur noch Historie. Beim TimeMark-Import gilt der Vertrag oben, nicht der Plan.

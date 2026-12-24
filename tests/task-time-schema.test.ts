@@ -43,8 +43,7 @@ test("task time persistence schema keeps compensation snapshots and auditable ac
   assert.match(schema, /model WorkPayoutRequest\s*\{/);
   assert.match(schema, /paidAt\s+DateTime\?/);
 
-  assert.match(schema, /model TimeMarkUserLink\s*\{/);
   assert.match(schema, /model TimeMarkImportReceipt\s*\{/);
-  assert.match(schema, /externalImportReference\s+String/);
-  assert.doesNotMatch(schema, /TimeMark(?:UserLink|ImportReceipt)[\s\S]{0,1200}(?:token|secret|password|credential)/i);
+  assert.match(schema, /@@unique\(\[familyId, externalImportReference\]\)/);
+  assert.doesNotMatch(schema, /TimeMarkImportReceipt[\s\S]{0,1200}(?:token|secret|password|credential)/i);
 });

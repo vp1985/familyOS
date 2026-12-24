@@ -49,7 +49,9 @@ Eltern ändern Einträge über „Bearbeiten“ im selben Formular wie beim Anle
 - Ein Auszahlungsantrag reserviert das Guthaben. Bar geht nur in Schritten von 10 €, Überweisungen auf den Cent. Bankdaten werden nicht gespeichert.
 - Probeläufe der Eltern liefern Schritte und Dauer für neue Aufgaben und werden nicht bezahlt.
 
-Der Import aus TimeMark ist vorbereitet und getestet, aber abgeschaltet: [Vertrag](.hermes/plans/references/timemark-familyos-import-contract-v1.md).
+### Zeiten aus TimeMark
+
+Unter **Arbeitskonto → Aus TimeMark übernehmen** laden Eltern abgeschlossene Sitzungen als JSON hoch und ordnen sie Aufgaben zu. Die Datei liefert TimeMark selbst unter `/api/time-tools/sessions?status=COMPLETED`. Jede Sitzung wird pro Familie nur einmal übernommen, Geld entsteht dabei nie. Eine falsch zugeordnete Zeit lehnst du ab und trägst sie bei der richtigen Aufgabe nach. Regeln: [Vertrag](.hermes/plans/references/timemark-familyos-import-contract-v1.md).
 
 ## Lokaler Start
 

@@ -3,7 +3,7 @@ import test from "node:test";
 import { parsePayoutInput } from "../lib/work-account";
 import { groupWorkedMs, summarizeDurations } from "../lib/task-time-statistics";
 import { generateTaskOccurrences, isInvalidInput, parseTaskTemplateInput } from "../lib/tasks";
-import { parseTimeMarkSession, TIME_MARK_IMPORT_ENABLED } from "../lib/timemark-import";
+import { parseTimeMarkSession, readTimeMarkExport, timeMarkPeriod } from "../lib/timemark-format";
 
 function parse(fields: Record<string, string>) {
   const form = new FormData();
@@ -45,13 +45,36 @@ test("Bar wird nur in 10-Euro-Schritten ausgezahlt, überwiesen auf den Cent", (
   for (const amount of ["0", "-5", ""]) assert.deepEqual(parsePayoutInput({ amount, method: "CASH" }), { error: "payout-invalid" });
 });
 
-test("TimeMark-Sitzungen müssen abgeschlossen und plausibel sein, der Import ist aus", () => {
-  assert.equal(TIME_MARK_IMPORT_ENABLED, false);
-  const session = { schemaVersion: 1, sessionId: "s", ownerExternalUserId: "u", kind: "STOPWATCH", status: "COMPLETED", startedAt: "2026-03-10T10:00:00+01:00", endedAt: "2026-03-10T11:00:00+01:00", workedDurationMs: 3_600_000, timeline: [], amountCents: 500 };
-  const parsed = parseTimeMarkSession(session);
-  assert.equal(parsed?.startedAt.toISOString(), "2026-03-10T09:00:00.000Z");
+const timeMarkSession = {
+  id: "s1", name: "Rasen", config: { kind: "STOPWATCH" }, laps: [], amountCents: 500,
+  state: { kind: "STOPWATCH", status: "COMPLETED", elapsedMs: 1_800_000 },
+  createdAt: "2026-03-10T09:00:00.000Z", updatedAt: "2026-03-10T10:00:00.000Z",
+};
+
+test("TimeMark-Sitzungen müssen abgeschlossen und plausibel sein", () => {
+  const parsed = parseTimeMarkSession(timeMarkSession);
   assert.ok(parsed && !("amountCents" in parsed));
-  for (const change of [{ status: "CANCELLED" }, { status: "RUNNING" }, { schemaVersion: 2 }, { workedDurationMs: 3_600_001 }, { workedDurationMs: -1 }, { endedAt: "2026-03-10T09:00:00+01:00" }, { endedAt: "2099-03-10T09:00:00Z" }, { startedAt: "gestern" }]) {
-    assert.equal(parseTimeMarkSession({ ...session, ...change }), null, JSON.stringify(change));
+  assert.equal(timeMarkPeriod(parsed).endedAt.toISOString(), "2026-03-10T10:00:00.000Z");
+  const state = (change: object) => ({ state: { ...timeMarkSession.state, ...change } });
+  for (const change of [state({ status: "CANCELLED" }), state({ status: "RUNNING" }), state({ kind: "CHESS" }), state({ elapsedMs: 999 }), state({ elapsedMs: 86_400_001 }), { updatedAt: "2026-03-10T08:00:00.000Z" }, { updatedAt: "2099-03-10T09:00:00Z" }, { createdAt: "gestern" }, { id: "" }]) {
+    assert.equal(parseTimeMarkSession({ ...timeMarkSession, ...change }), null, JSON.stringify(change));
   }
+});
+
+test("Ein von selbst abgelaufener TimeMark-Countdown endet nach seiner Dauer, nicht beim alten Zeitstempel", () => {
+  const countdown = { ...timeMarkSession, updatedAt: timeMarkSession.createdAt, state: { kind: "COUNTDOWN", status: "COMPLETED", durationMs: 600_000, elapsedMs: 600_000 } };
+  const parsed = parseTimeMarkSession(countdown);
+  assert.ok(parsed);
+  assert.equal(timeMarkPeriod(parsed).endedAt.toISOString(), "2026-03-10T09:10:00.000Z");
+  assert.equal(parseTimeMarkSession(countdown, new Date("2026-03-10T09:05:00.000Z")), null);
+});
+
+test("Der TimeMark-Export wird als Liste, einzelne Sitzung oder ganze Datei gelesen", () => {
+  const other = { ...timeMarkSession, id: "s2", createdAt: "2026-03-10T09:30:00.000Z" };
+  const running = { ...timeMarkSession, id: "s3", state: { kind: "STOPWATCH", status: "RUNNING", elapsedMs: 0, runningSince: 1 } };
+  const list = readTimeMarkExport(JSON.stringify([timeMarkSession, other, running, timeMarkSession]));
+  assert.deepEqual([list?.sessions.map((session) => session.id), list?.skipped], [["s2", "s1"], 1]);
+  assert.equal(readTimeMarkExport(JSON.stringify(timeMarkSession))?.sessions.length, 1);
+  assert.equal(readTimeMarkExport(JSON.stringify({ counters: [], events: [], timerSessions: [other] }))?.sessions.length, 1);
+  for (const text of ["", "hallo", "null", "7", "{}", "<html>"]) assert.equal(readTimeMarkExport(text), null, text);
 });

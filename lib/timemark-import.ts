@@ -1,94 +1,68 @@
-import { Prisma } from "@prisma/client";
-import { z } from "zod";
 import { db } from "@/lib/db";
 import { isManagerRole } from "@/lib/family-access-policy";
-import { compensationOf, initialReviewStatus, TaskTimeError, type FamilyActor } from "@/lib/task-time-store";
+import { addWallDays, startOfWallDay, toWallTime } from "@/lib/local-time";
+import { createCompletedEntry, loadOccurrence, TaskTimeError, type FamilyActor } from "@/lib/task-time-store";
+import { MAX_TIMEMARK_SESSIONS, parseTimeMarkSession, timeMarkPeriod } from "@/lib/timemark-format";
 
 /**
- * Vorbereiteter Import abgeschlossener TimeMark-Sitzungen, Vertrag Version 1
- * (.hermes/plans/references/timemark-familyos-import-contract-v1.md).
- * Abgeschaltet, bis TimeMark Anmeldung und Export anbietet. Es gibt keinen Netzwerkzugriff und keine Zugangsdaten.
+ * Übernimmt abgeschlossene TimeMark-Sitzungen als Aufgabenzeit. Eltern laden sie selbst hoch;
+ * FamilyOS greift nicht auf TimeMark zu und speichert keine Zugangsdaten.
+ * TimeMark erzeugt nie Geld: Lohn und Freigabe laufen wie bei jeder anderen Zeit.
  */
-export const TIME_MARK_IMPORT_ENABLED = false;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const TASK_DAYS_BACK = 60;
 
-const sessionSchema = z.object({
-  schemaVersion: z.literal(1),
-  sessionId: z.string().trim().min(1).max(200),
-  ownerExternalUserId: z.string().trim().min(1).max(200),
-  kind: z.enum(["STOPWATCH", "COUNTDOWN", "INTERVAL", "CHESS"]),
-  status: z.literal("COMPLETED"),
-  startedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
-  endedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
-  workedDurationMs: z.number().int().min(0),
-  label: z.string().trim().max(200).optional(),
-  timeline: z.array(z.unknown()).max(5000),
-});
-
-export type TimeMarkCompletedSessionV1 = z.infer<typeof sessionSchema>;
-
-/** Gibt null zurück, wenn die Sitzung nicht abgeschlossen oder nicht plausibel ist. Unbekannte Felder (z. B. Geld) werden verworfen. */
-export function parseTimeMarkSession(input: unknown, now = new Date()): TimeMarkCompletedSessionV1 | null {
-  const parsed = sessionSchema.safeParse(input);
-  if (!parsed.success) return null;
-  const span = parsed.data.endedAt.getTime() - parsed.data.startedAt.getTime();
-  if (span < 0 || span > DAY_MS || parsed.data.workedDurationMs > span || parsed.data.endedAt > now) return null;
-  return parsed.data;
+export async function getTimeMarkImportData(actor: FamilyActor) {
+  if (!isManagerRole(actor.role)) throw new TaskTimeError("time-forbidden");
+  const today = startOfWallDay(toWallTime(new Date()));
+  const [occurrences, receipts] = await Promise.all([
+    db.taskOccurrence.findMany({
+      where: {
+        familyId: actor.familyId,
+        status: { notIn: ["skipped", "missed"] },
+        member: { archivedAt: null },
+        OR: [{ dueAt: null }, { dueAt: { gte: addWallDays(today, -TASK_DAYS_BACK), lt: addWallDays(today, 8) } }],
+      },
+      select: { id: true, titleSnapshot: true, dueAt: true, member: { select: { name: true } } },
+      orderBy: [{ dueAt: { sort: "desc", nulls: "first" } }, { titleSnapshot: "asc" }],
+    }),
+    db.timeMarkImportReceipt.findMany({ where: { familyId: actor.familyId }, select: { externalImportReference: true } }),
+  ]);
+  return { occurrences, importedIds: receipts.map((receipt) => receipt.externalImportReference) };
 }
 
-/** Legt eine zu prüfende Zeit an. Freigabe und Gutschrift bleiben beim normalen Ablauf der Eltern. */
-export async function importTimeMarkSession(actor: FamilyActor, taskOccurrenceId: string | null, input: unknown) {
+/** Übernimmt alles oder nichts. Schon bekannte Sitzungen werden übersprungen; gibt die Zahl der neuen Zeiten zurück. */
+export async function importTimeMarkSessions(actor: FamilyActor, items: Array<{ taskOccurrenceId: string; session: unknown }>, now = new Date()) {
   if (!isManagerRole(actor.role)) throw new TaskTimeError("time-forbidden");
-  const session = parseTimeMarkSession(input);
-  if (!session) throw new TaskTimeError("timemark-invalid");
-  if (!taskOccurrenceId) throw new TaskTimeError("invalid-task");
+  if (items.length === 0) throw new TaskTimeError("timemark-empty");
+  if (items.length > MAX_TIMEMARK_SESSIONS) throw new TaskTimeError("timemark-invalid");
+  const sessions = items.map(({ taskOccurrenceId, session }) => {
+    const parsed = parseTimeMarkSession(session, now);
+    if (!parsed) throw new TaskTimeError("timemark-invalid");
+    return { taskOccurrenceId, session: parsed };
+  }).sort((a, b) => a.session.id.localeCompare(b.session.id)); // feste Reihenfolge gegen Verklemmungen
 
-  const link = await db.timeMarkUserLink.findUnique({ where: { familyId_externalUserReference: { familyId: actor.familyId, externalUserReference: session.ownerExternalUserId } } });
-  if (!link) throw new TaskTimeError("timemark-owner");
-  const occurrence = await db.taskOccurrence.findFirst({ where: { id: taskOccurrenceId, familyId: actor.familyId, familyMemberId: link.familyMemberId }, include: { member: { select: { role: true } } } });
-  if (!occurrence) throw new TaskTimeError("invalid-task");
-
-  const receiptKey = { timeMarkUserLinkId_externalImportReference: { timeMarkUserLinkId: link.id, externalImportReference: session.sessionId } };
-  const findImported = async () => (await db.timeMarkImportReceipt.findUnique({ where: receiptKey, include: { taskTimeEntries: true } }))?.taskTimeEntries[0];
-  const existing = await findImported();
-  if (existing) return { taskTimeEntryId: existing.id, created: false };
-
-  const paid = occurrence.member.role === "child";
-  const compensation = compensationOf(occurrence);
-  try {
-    return await db.$transaction(async (tx) => {
-      const receipt = await tx.timeMarkImportReceipt.create({ data: { familyId: actor.familyId, timeMarkUserLinkId: link.id, externalImportReference: session.sessionId, importedByUserId: actor.userId } });
-      const snapshot = { payMode: paid ? compensation.mode : "NONE" as const, unpaidTimeRequiresApproval: true };
-      const entry = await tx.taskTimeEntry.create({
-        data: {
-          familyId: actor.familyId,
-          taskOccurrenceId: occurrence.id,
-          childId: occurrence.familyMemberId,
-          createdByUserId: actor.userId,
-          source: "TIME_MARK_IMPORT",
-          status: "COMPLETED",
-          startedAt: session.startedAt,
-          endedAt: session.endedAt,
-          correctedWorkedSeconds: Math.round(session.workedDurationMs / 1000),
-          ...snapshot,
-          fixedAmountCents: paid ? occurrence.fixedAmountCents : null,
-          hourlyRateCents: paid ? occurrence.hourlyRateCents : null,
-          expectedChildDurationMinutes: occurrence.expectedChildDurationMinutes,
-          timerWarningMinutes: occurrence.timerWarningMinutes,
-          reviewStatus: initialReviewStatus(snapshot),
-          completionReason: session.label || null,
-          timeMarkImportReceiptId: receipt.id,
-          importReference: session.sessionId,
-        },
+  return db.$transaction(async (tx) => {
+    const created = [];
+    for (const { session, taskOccurrenceId } of sessions) {
+      const [receipt] = await tx.timeMarkImportReceipt.createManyAndReturn({
+        data: [{ familyId: actor.familyId, externalImportReference: session.id, importedByUserId: actor.userId }],
+        skipDuplicates: true,
       });
-      await tx.taskTimeEvent.create({ data: { familyId: actor.familyId, taskTimeEntryId: entry.id, type: "IMPORTED", actorUserId: actor.userId, reason: session.label || null } });
-      return { taskTimeEntryId: entry.id, created: true };
-    });
-  } catch (error) {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
-    const imported = await findImported();
-    if (!imported) throw error;
-    return { taskTimeEntryId: imported.id, created: false };
-  }
+      if (receipt) created.push({ receipt, session, taskOccurrenceId });
+    }
+    for (const { receipt, session, taskOccurrenceId } of created.sort((a, b) => a.taskOccurrenceId.localeCompare(b.taskOccurrenceId))) {
+      const occurrence = await loadOccurrence(tx, actor, taskOccurrenceId);
+      await createCompletedEntry(tx, actor, occurrence, {
+        source: "TIME_MARK_IMPORT",
+        ...timeMarkPeriod(session),
+        correctedWorkedSeconds: Math.round(session.state.elapsedMs / 1000),
+        completionReason: session.name,
+        timeMarkImportReceiptId: receipt.id,
+        importReference: session.id,
+      }, { type: "IMPORTED", occurredAt: now, reason: session.name });
+    }
+    if (created.length === 0) throw new TaskTimeError("timemark-duplicate");
+    return created.length;
+  });
 }

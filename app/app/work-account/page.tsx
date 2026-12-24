@@ -44,22 +44,25 @@ export default async function WorkAccountPage() {
         title="Arbeitskonto"
         description={canManage ? "Lohn aus freigegebenen Aufgabenzeiten, getrennt von den Kinderkonten." : "Dein Lohn aus bezahlten Aufgaben."}
         actions={accounts.length > 0 ? (
-          <Drawer label={canManage ? "Auszahlung anlegen" : "Auszahlung beantragen"} title={canManage ? "Auszahlung anlegen" : "Auszahlung beantragen"}>
-            <form action={requestPayoutAction} className="grid gap-4">
-              {canManage ? (
-                <SelectField label="Kind" name="childId" defaultValue={accounts[0].child.id}>
-                  {accounts.map((account) => <option key={account.child.id} value={account.child.id}>{account.child.name} ({formatCents(account.availableCents)} verfügbar)</option>)}
+          <>
+            <Drawer label={canManage ? "Auszahlung anlegen" : "Auszahlung beantragen"} title={canManage ? "Auszahlung anlegen" : "Auszahlung beantragen"}>
+              <form action={requestPayoutAction} className="grid gap-4">
+                {canManage ? (
+                  <SelectField label="Kind" name="childId" defaultValue={accounts[0].child.id}>
+                    {accounts.map((account) => <option key={account.child.id} value={account.child.id}>{account.child.name} ({formatCents(account.availableCents)} verfügbar)</option>)}
+                  </SelectField>
+                ) : <p className="text-sm text-slate-600">Verfügbar: <strong>{formatCents(accounts[0].availableCents)}</strong></p>}
+                <SelectField label="Wie?" name="method" defaultValue="CASH" hint="Bar geht nur in Schritten von 10 €. Bankdaten werden nicht gespeichert.">
+                  <option value="CASH">Bar</option>
+                  <option value="TRANSFER">Überweisung</option>
                 </SelectField>
-              ) : <p className="text-sm text-slate-600">Verfügbar: <strong>{formatCents(accounts[0].availableCents)}</strong></p>}
-              <SelectField label="Wie?" name="method" defaultValue="CASH" hint="Bar geht nur in Schritten von 10 €. Bankdaten werden nicht gespeichert.">
-                <option value="CASH">Bar</option>
-                <option value="TRANSFER">Überweisung</option>
-              </SelectField>
-              <FormField label="Betrag in €" name="amount" inputMode="decimal" placeholder="10,00" required />
-              <FormField label="Notiz (optional)" name="note" />
-              <Button type="submit">Speichern</Button>
-            </form>
-          </Drawer>
+                <FormField label="Betrag in €" name="amount" inputMode="decimal" placeholder="10,00" required />
+                <FormField label="Notiz (optional)" name="note" />
+                <Button type="submit">Speichern</Button>
+              </form>
+            </Drawer>
+            {canManage ? <Button asChild variant="secondary"><Link href="/app/work-account/timemark">Aus TimeMark übernehmen</Link></Button> : null}
+          </>
         ) : null}
       />
 

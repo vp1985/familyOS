@@ -1,46 +1,29 @@
-# Vertrag: TimeMark → FamilyOS, Version 1
+# TimeMark → FamilyOS
 
-Stand: vorbereitet und getestet, aber abgeschaltet (`TIME_MARK_IMPORT_ENABLED = false` in `lib/timemark-import.ts`).
+Stand: aktiv unter **Arbeitskonto → Aus TimeMark übernehmen**. Code: `lib/timemark-format.ts` (lesen, prüfen) und `lib/timemark-import.ts` (speichern).
 
 ## Daten
 
+FamilyOS liest das Format, das TimeMark unter `/api/time-tools/sessions` ohnehin ausgibt. Auch eine einzelne Sitzung oder die ganze Datei mit `timerSessions` geht. Genutzt werden nur:
+
 ```ts
-type TimeMarkCompletedSessionV1 = {
-  schemaVersion: 1;
-  sessionId: string;            // Schlüssel gegen doppelten Import
-  ownerExternalUserId: string;  // Nutzer in TimeMark
-  kind: "STOPWATCH" | "COUNTDOWN" | "INTERVAL" | "CHESS";
-  status: "COMPLETED" | "CANCELLED"; // FamilyOS nimmt nur COMPLETED an
-  startedAt: string;            // ISO 8601 mit Zeitzone
-  endedAt: string;
-  workedDurationMs: number;     // ohne Pausen, höchstens endedAt − startedAt
-  label?: string;
-  timeline: unknown[];
-};
+{
+  id: string;           // Schlüssel gegen doppelten Import
+  name: string;
+  state: { kind: "STOPWATCH" | "COUNTDOWN" | "INTERVAL"; status: "COMPLETED"; elapsedMs: number }; // ohne Pausen
+  createdAt: string;    // Beginn
+  updatedAt: string;    // letzte Aktion
+}
 ```
 
-## Ablauf
+Läuft ein Countdown von selbst ab, bleibt `updatedAt` stehen. Das Ende ist deshalb das Spätere aus `updatedAt` und Beginn plus Dauer.
 
-1. Eltern verknüpfen ein Familienprofil mit einem TimeMark-Nutzer. Dafür braucht es die Zustimmung in TimeMark.
-2. Die Sitzung kommt von Hand oder als signierter Export. FamilyOS fragt TimeMark nicht selbst ab und speichert keine Zugangsdaten.
-3. Ein Elternteil sieht Bezeichnung, Zeitraum und Dauer und wählt die passende Aufgabe des verknüpften Profils.
-4. Es entsteht eine Aufgabenzeit mit Quelle `TIME_MARK_IMPORT`, die auf Freigabe wartet.
+## Regeln
 
-Dieselbe `sessionId` wird pro Verknüpfung nur einmal übernommen; ein zweiter Import liefert die vorhandene Zeit.
+- Nur Eltern importieren. Sie wählen je Sitzung eine Aufgabe, daraus ergibt sich die Person. TimeMark kennt keine einzelnen Nutzer, daher gibt es keine Verknüpfung.
+- Jede Sitzung wird pro Familie höchstens einmal übernommen, auch bei gleichzeitigen Versuchen. Ein Import gelingt ganz oder gar nicht.
+- Übersprungen werden laufende und abgebrochene Sitzungen, Schachuhren sowie Zeiten unter 1 Sekunde oder über 24 Stunden.
+- TimeMark erzeugt nie Geld, eine laufende Zeit, eine Freigabe oder eine Auszahlung. Bezahlte Zeit wartet auf die Freigabe.
+- FamilyOS greift nicht auf TimeMark zu und speichert keine Zugangsdaten.
 
-## Fehlercodes
-
-| Code | Bedeutung |
-|---|---|
-| `timemark-invalid` | Form, Status, Zeitraum oder Dauer passen nicht |
-| `timemark-owner` | keine Verknüpfung für diesen TimeMark-Nutzer |
-| `invalid-task` | keine Aufgabe gewählt oder sie gehört einer anderen Person |
-| `time-forbidden` | nur Eltern dürfen importieren |
-
-## Feste Regel
-
-TimeMark darf in FamilyOS nie Geld, eine laufende Zeit, eine Freigabe oder eine Auszahlung erzeugen. Mitgelieferte Beträge werden verworfen.
-
-## Was in TimeMark noch fehlt
-
-Anmeldung bzw. Zustimmung zur Verknüpfung und ein Export in diesem Format.
+Ändert TimeMark dieses Format, muss `sessionSchema` in `lib/timemark-format.ts` mitziehen.
