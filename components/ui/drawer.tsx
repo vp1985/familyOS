@@ -35,7 +35,7 @@ export function Drawer({ label, title, variant, size, className, disabled, ariaL
           <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
           <button type="button" aria-label="Schließen" className="min-h-10 min-w-10 rounded-xl text-xl text-slate-500 hover:bg-slate-100" onClick={() => dialog.current?.close()}>×</button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
       </dialog>
     </>
   );

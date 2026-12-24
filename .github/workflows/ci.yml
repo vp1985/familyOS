@@ -44,3 +44,21 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      POSTGRES_PASSWORD: nur-fuer-ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: NAS-Paket bauen
+        run: docker compose -f compose.nas.yml build
+      - name: NAS-Paket startet und antwortet
+        run: |
+          docker compose -f compose.nas.yml up -d --no-build --wait --wait-timeout 120
+          curl -fsS http://127.0.0.1:3000/login > /dev/null
+          curl -fsS http://127.0.0.1:3000/manifest.webmanifest > /dev/null
+      - name: Protokoll bei Fehlern
+        if: failure()
+        run: docker compose -f compose.nas.yml logs
