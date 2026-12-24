@@ -35,6 +35,6 @@ test("parseFamilyMemberInput accepts parent profile metadata", () => {
 });
 
 test("parseFamilyMemberInput rejects empty names and unknown roles", () => {
-  assert.equal(parseFamilyMemberInput({ name: " ", role: "child" }).success, false);
-  assert.equal(parseFamilyMemberInput({ name: "Alex", role: "admin" }).success, false);
+  assert.deepEqual(parseFamilyMemberInput({ name: " ", role: "child" }), { success: false });
+  assert.deepEqual(parseFamilyMemberInput({ name: "Alex", role: "admin" }), { success: false });
 });
