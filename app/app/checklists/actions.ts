@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { archiveChecklistInstance, createChecklistInstance, createChecklistTemplate, importChecklistCatalogTemplate, setChecklistItemChecked } from "@/lib/checklists";
+import { deactivateChecklistTemplate, archiveChecklistInstance, createChecklistInstance, createChecklistTemplate, importChecklistCatalogTemplate, setChecklistItemChecked } from "@/lib/checklists";
 
 export async function createChecklistTemplateAction(formData: FormData) {
   await createChecklistTemplate(formData);
@@ -44,4 +44,9 @@ export async function archiveChecklistInstanceAction(instanceId: string) {
   revalidatePath("/app/tasks");
   revalidatePath("/app/kids");
   redirect("/app/checklists");
+}
+
+export async function deactivateChecklistTemplateAction(templateId: string) {
+  await deactivateChecklistTemplate(templateId);
+  revalidatePath("/app/checklists");
 }

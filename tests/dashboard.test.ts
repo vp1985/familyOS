@@ -9,7 +9,7 @@ import {
   sortPointLeaders,
 } from "../lib/dashboard";
 
-test("buildDashboardSummary counts today-important items and limits recent activity", () => {
+test("buildDashboardSummary collects stats and limits recent activity", () => {
   const summary = buildDashboardSummary({
     childCount: 2,
     familyMemberCount: 3,
@@ -33,7 +33,6 @@ test("buildDashboardSummary counts today-important items and limits recent activ
     ],
   });
 
-  assert.equal(summary.todayImportantCount, 11);
   assert.deepEqual(summary.stats, {
     children: 2,
     familyMembers: 3,
@@ -111,7 +110,7 @@ test("kids route exposes a child-only action surface", () => {
 
 test("dashboard and bottom nav link to kids mode", () => {
   const dashboardSource = readFileSync("app/app/page.tsx", "utf8");
-  const navSource = readFileSync("components/layout/bottom-nav.tsx", "utf8");
+  const navSource = readFileSync("components/layout/nav-items.ts", "utf8");
 
   assert.match(dashboardSource, /\/app\/kids/);
   assert.match(navSource, /\/app\/kids/);

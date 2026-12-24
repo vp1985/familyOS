@@ -1,12 +1,32 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
+import { isActivePath, mobilePrimaryItems, navGroupsForRole } from "../components/layout/nav-items";
+import type { FamilyAccessRole } from "../lib/family-access-policy";
 
-test("bottom nav remains usable with many mobile items", () => {
-  const source = readFileSync("components/layout/bottom-nav.tsx", "utf8");
+const hrefs = (role: FamilyAccessRole, renovation = false) => navGroupsForRole(role, renovation).flatMap((group) => group.items.map((item) => item.href));
 
-  assert.match(source, /overflow-x-auto/);
-  assert.match(source, /min-w-\[4\.25rem\]/);
-  assert.match(source, /aria-label=\{item\.label\}/);
-  assert.doesNotMatch(source, /grid-cols-8/);
+test("jede Rolle sieht in der Navigation nur ihre Bereiche", () => {
+  assert.deepEqual(hrefs("viewer"), ["/app", "/app/calendar", "/app/tasks", "/app/checklists", "/app/meals", "/app/rules", "/app/tools", "/app/account"]);
+  assert.deepEqual(hrefs("child"), ["/app/calendar", "/app/meals", "/app/kids", "/app/rules", "/app/rewards", "/app/tools"]);
+  for (const href of ["/app/finance", "/app/budget", "/app/relationships", "/app/settings", "/app/family"]) {
+    assert.ok(hrefs("owner").includes(href));
+    assert.ok(hrefs("admin").includes(href));
+  }
+});
+
+test("Renovierung erscheint nur, wenn das Modul aktiv ist", () => {
+  assert.ok(!hrefs("owner").includes("/app/renovation"));
+  assert.ok(hrefs("owner", true).includes("/app/renovation"));
+  assert.ok(!hrefs("viewer", true).includes("/app/renovation"));
+});
+
+test("die Handy-Leiste hat für jede Rolle vier erlaubte Ziele", () => {
+  for (const role of ["owner", "admin", "viewer", "child"] as const) {
+    assert.equal(mobilePrimaryItems(role, navGroupsForRole(role, false)).length, 4);
+  }
+});
+
+test("die Startseite ist nicht auf allen Unterseiten aktiv", () => {
+  assert.equal(isActivePath("/app/tasks", "/app"), false);
+  assert.equal(isActivePath("/app/tasks/new", "/app/tasks"), true);
 });

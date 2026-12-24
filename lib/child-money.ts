@@ -1,11 +1,12 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { MoneyDirection, MoneyOccurrenceStatus } from "@prisma/client";
+import type { MoneyDirection, MoneyOccurrenceStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 import { parseEuroToCents } from "@/lib/money";
-import { bookMoneyTransaction, reverseMoneyTransaction } from "@/lib/finances";
+import { todayKey } from "@/lib/local-time";
+import { bookMoneyWithTransaction, reverseMoneyTransaction } from "@/lib/finances";
 
 export type ChildMoneyDirection = "INCOME" | "EXPENSE";
 export type ChildMoneyOccurrenceStatus = "OPEN" | "PAID_CASH" | "TRANSFERRED" | "SAVED" | "SKIPPED" | "REVERSED";
@@ -60,9 +61,7 @@ const occurrenceStatusSchema = z.object({
 });
 
 export function monthKey(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
+  return todayKey(date).slice(0, 7);
 }
 
 export function signedRuleAmount(rule: Pick<ChildMoneyRuleInput, "amountCents" | "direction">): number {
@@ -108,30 +107,33 @@ export function canReverseMoneyOccurrence(input: {
 }
 
 async function bookOccurrenceIfNeeded(occurrenceId: string, userId: string) {
-  const occurrence = await db.moneyOccurrence.findUnique({
-    where: { id: occurrenceId },
-    include: { rule: true },
-  });
-  if (!occurrence || occurrence.bookedTransactionId || !occurrence.financeAccountIdSnapshot || occurrence.status === "OPEN" || occurrence.status === "SKIPPED") return;
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "MoneyOccurrence" WHERE "id" = ${occurrenceId} FOR UPDATE`;
+    const occurrence = await tx.moneyOccurrence.findUnique({
+      where: { id: occurrenceId },
+      include: { rule: true },
+    });
+    if (!occurrence || occurrence.bookedTransactionId || !occurrence.financeAccountIdSnapshot || ["OPEN", "SKIPPED", "REVERSED"].includes(occurrence.status)) return;
 
-  const transaction = await bookMoneyTransaction({
-    familyId: occurrence.familyId,
-    userId,
-    accountId: occurrence.financeAccountIdSnapshot,
-    type: occurrence.rule.direction === "EXPENSE" ? "loan" : "allowance",
-    title: occurrence.titleSnapshot,
-    amountCents: occurrence.amountCentsSnapshot,
-  });
-  if (!transaction) return;
-  await db.moneyOccurrence.update({
-    where: { id: occurrence.id },
-    data: { bookedTransactionId: transaction.id },
+    const transaction = await bookMoneyWithTransaction(tx, {
+      familyId: occurrence.familyId,
+      userId,
+      accountId: occurrence.financeAccountIdSnapshot,
+      type: occurrence.rule.direction === "EXPENSE" ? "loan" : "allowance",
+      title: occurrence.titleSnapshot,
+      amountCents: occurrence.amountCentsSnapshot,
+    });
+    if (!transaction) return;
+    await tx.moneyOccurrence.update({
+      where: { id: occurrence.id },
+      data: { bookedTransactionId: transaction.id },
+    });
   });
 }
 
 export async function ensureMoneyOccurrencesForMonth(familyId: string, dueMonth = monthKey()) {
   const rules = await db.moneyRule.findMany({
-    where: { familyId, active: true },
+    where: { familyId, active: true, child: { archivedAt: null } },
     orderBy: { createdAt: "asc" },
   });
 
@@ -158,6 +160,21 @@ export async function ensureMoneyOccurrencesForMonth(familyId: string, dueMonth 
   }
 }
 
+/** Haushaltsbuch-Saldo über alle Einträge, nicht nur über die zuletzt angezeigten. */
+async function getLedgerBalances(familyId: string, filter: Prisma.ChildLedgerEntryWhereInput) {
+  const sums = await db.childLedgerEntry.groupBy({
+    by: ["childId", "direction"],
+    where: { familyId, ...filter },
+    _sum: { amountCents: true },
+  });
+  const balances = new Map<string, number>();
+  for (const row of sums) {
+    const amount = row._sum.amountCents ?? 0;
+    balances.set(row.childId, (balances.get(row.childId) ?? 0) + (row.direction === "EXPENSE" ? -amount : amount));
+  }
+  return balances;
+}
+
 export async function getChildMoneyOverview() {
   const context = await requireFamilyAdmin();
   const dueMonth = monthKey();
@@ -165,7 +182,7 @@ export async function getChildMoneyOverview() {
 
   const [children, rules, occurrences, accounts] = await Promise.all([
     db.familyMember.findMany({
-      where: { familyId: context.family.id, role: "child" },
+      where: { archivedAt: null, familyId: context.family.id, role: "child" },
       include: {
         childLedgerEntries: {
           where: { visibility: "PARENT_VISIBLE" },
@@ -187,13 +204,14 @@ export async function getChildMoneyOverview() {
       orderBy: { createdAt: "asc" },
     }),
     db.financeAccount.findMany({
-      where: { familyId: context.family.id, member: { role: "child" } },
+      where: { familyId: context.family.id, member: { role: "child", archivedAt: null } },
       include: { member: true },
       orderBy: [{ member: { createdAt: "asc" } }, { isDefault: "desc" }, { createdAt: "asc" }],
     }),
   ]);
 
-  return { context, dueMonth, children, rules, occurrences, accounts };
+  const ledgerBalances = await getLedgerBalances(context.family.id, { visibility: "PARENT_VISIBLE" });
+  return { context, dueMonth, children, rules, occurrences, accounts, ledgerBalances };
 }
 
 export async function getKidsMoneyData() {
@@ -203,7 +221,7 @@ export async function getKidsMoneyData() {
   await ensureMoneyOccurrencesForMonth(context.family.id, dueMonth);
 
   const children = await db.familyMember.findMany({
-    where: { familyId: context.family.id, role: "child", ...(childId ? { id: childId } : {}) },
+    where: { archivedAt: null, familyId: context.family.id, role: "child", ...(childId ? { id: childId } : {}) },
     include: {
       financeAccounts: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
       moneyRules: { where: { active: true, visibleToChild: true }, include: { account: true }, orderBy: { createdAt: "asc" } },
@@ -212,12 +230,19 @@ export async function getKidsMoneyData() {
         include: { rule: true, bookedTransaction: true },
         orderBy: { createdAt: "asc" },
       },
-      childLedgerEntries: { include: { account: true }, orderBy: { occurredAt: "desc" }, take: 6 },
+      childLedgerEntries: {
+        // Private Einträge gehören nur dem Kind selbst, auch wenn Eltern den Kinder-Modus öffnen.
+        where: childId ? {} : { visibility: "PARENT_VISIBLE" },
+        include: { account: true },
+        orderBy: { occurredAt: "desc" },
+        take: 6,
+      },
     },
     orderBy: { createdAt: "asc" },
   });
 
-  return { dueMonth, children };
+  const ledgerBalances = await getLedgerBalances(context.family.id, childId ? { childId } : { visibility: "PARENT_VISIBLE" });
+  return { dueMonth, children, ledgerBalances };
 }
 
 export async function createMoneyRule(formData: FormData) {
@@ -238,7 +263,7 @@ export async function createMoneyRule(formData: FormData) {
   if (amountCents === null || amountCents <= 0) redirect("/app/finance?error=invalid-amount");
 
   const child = await db.familyMember.findFirst({
-    where: { id: parsed.data.childId, familyId: context.family.id, role: "child" },
+    where: { archivedAt: null, id: parsed.data.childId, familyId: context.family.id, role: "child" },
   });
   if (!child) redirect("/app/finance?error=invalid-member");
 

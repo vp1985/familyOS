@@ -1,5 +1,8 @@
 import { db } from "@/lib/db";
-import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
+import { requireEverydayContext, requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
+import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
+import { mealKindLabel } from "@/lib/meal-planner";
+import { refreshTaskSeries } from "@/lib/tasks";
 import { formatCents } from "@/lib/money";
 
 export type DashboardConsequence = {
@@ -53,6 +56,8 @@ export type DashboardCalendarItem = {
   title: string;
   memberName: string;
   startsAt: Date;
+  allDay?: boolean;
+  endsAt?: Date | null;
 };
 
 export type KidsTaskInput = {
@@ -65,6 +70,7 @@ export type KidsTaskInput = {
   xpReward: number | null;
   moneyRewardCents: number | null;
   badgeRewardTitle: string | null;
+  subtasks?: string[];
 };
 
 export type KidsMemberInput = {
@@ -104,13 +110,14 @@ export function buildKidsTaskView(input: { members: KidsMemberInput[]; tasks: Ki
 export async function getKidsTaskData() {
   const context = await requireFamilyAdminOrChild();
   const childId = context.childMemberId;
-  const today = new Date();
-  today.setUTCHours(23, 59, 59, 999);
+  const now = wallNow();
+  await refreshTaskSeries(context.family.id);
 
   const [members, tasks] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id, role: "child", ...(childId ? { id: childId } : {}) }, orderBy: [{ createdAt: "asc" }] }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id, role: "child", ...(childId ? { id: childId } : {}) }, orderBy: [{ createdAt: "asc" }] }),
     db.taskOccurrence.findMany({
-      where: { familyId: context.family.id, ...(childId ? { familyMemberId: childId } : {}), status: { in: ["open", "in_progress"] }, dueAt: { lte: today } },
+      where: { familyId: context.family.id, ...(childId ? { familyMemberId: childId } : {}), member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, OR: [{ dueAt: null }, { dueAt: { lte: endOfWallDay(now) } }] },
+      include: { subtasks: { orderBy: { position: "asc" } } },
       orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
     }),
   ]);
@@ -129,8 +136,9 @@ export async function getKidsTaskData() {
         xpReward: task.xpReward,
         moneyRewardCents: task.moneyRewardCents,
         badgeRewardTitle: task.badgeRewardTitle,
+        subtasks: task.subtasks.map((subtask) => subtask.titleSnapshot),
       })),
-      now: new Date(),
+      now,
     }),
   };
 }
@@ -159,7 +167,7 @@ export function buildTodayAgenda(input: {
     .slice(0, 5);
 
   const upcomingEvents = [...input.upcomingEvents]
-    .filter((event) => event.startsAt >= input.now)
+    .filter((event) => event.allDay || (event.endsAt ?? event.startsAt) >= input.now)
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
     .slice(0, 5);
 
@@ -167,7 +175,7 @@ export function buildTodayAgenda(input: {
     todayTasks,
     pendingConfirmations,
     upcomingEvents,
-    nextEvent: upcomingEvents[0] ?? null,
+    nextEvent: upcomingEvents.find((event) => event.startsAt >= input.now) ?? upcomingEvents[0] ?? null,
     totalActionCount: todayTasks.length + pendingConfirmations.length,
   };
 }
@@ -229,10 +237,7 @@ export function buildDashboardSummary(input: {
   recentMoneyTransactions: DashboardMoneyActivity[];
   recentPointTransactions: DashboardPointActivity[];
 }) {
-  const todayImportantCount = input.activeConsequences.length + input.activeProjectCount + input.activeRuleCount + (input.todayOpenTaskCount ?? 0);
-
   return {
-    todayImportantCount,
     stats: {
       children: input.childCount,
       familyMembers: input.familyMemberCount,
@@ -254,12 +259,9 @@ export function buildDashboardSummary(input: {
 export async function getDashboardData() {
   const context = await requireFamilyAdmin();
 
-  const today = new Date();
-  today.setUTCHours(23, 59, 59, 999);
-
-  const tomorrow = new Date(today);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  tomorrow.setUTCHours(0, 0, 0, 0);
+  await refreshTaskSeries(context.family.id);
+  const now = wallNow();
+  const today = endOfWallDay(now);
 
   const [
     members,
@@ -276,36 +278,31 @@ export async function getDashboardData() {
     recentPointTransactions,
     badges,
   ] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
-    db.financeAccount.findMany({ where: { familyId: context.family.id } }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+    db.financeAccount.findMany({ where: { familyId: context.family.id, member: { archivedAt: null } } }),
     db.consequence.findMany({
-      where: { familyId: context.family.id, status: "active" },
+      where: { familyId: context.family.id, status: "active", member: { archivedAt: null } },
       include: { member: true },
       orderBy: { createdAt: "desc" },
       take: 3,
     }),
     db.project.count({ where: { familyId: context.family.id, status: "active" } }),
     db.rule.count({ where: { familyId: context.family.id, isActive: true } }),
-    db.taskOccurrence.count({ where: { familyId: context.family.id, status: { in: ["open", "in_progress"] }, dueAt: { lte: today } } }),
+    db.taskOccurrence.count({ where: { familyId: context.family.id, member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, dueAt: { lte: today } } }),
     db.taskOccurrence.findMany({
-      where: { familyId: context.family.id, status: { in: ["open", "in_progress"] }, dueAt: { lte: today } },
+      where: { familyId: context.family.id, member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, dueAt: { lte: today } },
       include: { member: true },
       orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
       take: 5,
     }),
     db.taskOccurrence.findMany({
-      where: { familyId: context.family.id, status: "done", confirmedAt: null },
+      where: { familyId: context.family.id, status: "done", member: { archivedAt: null } },
       include: { member: true },
       orderBy: [{ doneAt: "desc" }, { updatedAt: "desc" }],
       take: 5,
     }),
-    db.calendarEvent.findMany({
-      where: { familyId: context.family.id, startsAt: { gte: new Date(), lt: tomorrow } },
-      include: { member: true },
-      orderBy: { startsAt: "asc" },
-      take: 5,
-    }),
-    db.pointTransaction.findMany({ where: { familyId: context.family.id } }),
+    getTodayEvents(context.family.id, now),
+    db.pointTransaction.groupBy({ by: ["familyMemberId"], where: { familyId: context.family.id, member: { archivedAt: null } }, _sum: { points: true } }),
     db.moneyTransaction.findMany({
       where: { familyId: context.family.id },
       include: { member: true },
@@ -326,15 +323,14 @@ export async function getDashboardData() {
     }),
   ]);
 
-  const totalPoints = pointTransactions.reduce((sum, transaction) => sum + transaction.points, 0);
+  const pointsByMember = new Map(pointTransactions.map((row) => [row.familyMemberId, row._sum.points ?? 0]));
+  const totalPoints = [...pointsByMember.values()].reduce((sum, points) => sum + points, 0);
   const pointLeaders = sortPointLeaders(
     members
       .filter((member) => member.role === "child")
       .map((member) => ({
         member,
-        points: pointTransactions
-          .filter((transaction) => transaction.familyMemberId === member.id)
-          .reduce((sum, transaction) => sum + transaction.points, 0),
+        points: pointsByMember.get(member.id) ?? 0,
       })),
   ).slice(0, 3);
 
@@ -362,10 +358,10 @@ export async function getDashboardData() {
   });
 
   const agenda = buildTodayAgenda({
-    now: new Date(),
+    now,
     openTasks: openTasks.map((task) => ({ id: task.id, title: task.titleSnapshot, memberName: task.member.name, dueAt: task.dueAt })),
     pendingConfirmations: pendingConfirmations.map((task) => ({ id: task.id, title: task.titleSnapshot, memberName: task.member.name, doneAt: task.doneAt })),
-    upcomingEvents: upcomingEvents.map((event) => ({ id: event.id, title: event.title, memberName: event.member?.name ?? "Familie", startsAt: event.startsAt })),
+    upcomingEvents: upcomingEvents.map((event) => ({ id: event.id, title: event.title, memberName: event.member?.name ?? "Familie", startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay })),
   });
 
   return {
@@ -376,5 +372,41 @@ export async function getDashboardData() {
     pointLeaders,
     summary,
     agenda,
+    meals: await getTodayMeals(context.family.id, now),
   };
+}
+
+function getTodayEvents(familyId: string, now: Date) {
+  const start = startOfWallDay(now);
+  return db.calendarEvent.findMany({
+    where: { familyId, startsAt: { lt: addWallDays(start, 1) }, OR: [{ startsAt: { gte: start } }, { endsAt: { gt: start } }] },
+    include: { member: true },
+    orderBy: { startsAt: "asc" },
+  });
+}
+
+async function getTodayMeals(familyId: string, now: Date) {
+  const start = startOfWallDay(now);
+  const meals = await db.mealPlanEntry.findMany({
+    where: { familyId, plannedDate: { gte: start, lt: addWallDays(start, 1) } },
+    orderBy: { mealKind: "asc" },
+  });
+  return meals.map((meal) => ({ id: meal.id, dishName: meal.dishName, kind: mealKindLabel(meal.mealKind) }));
+}
+
+/** Startseite für Betreuer: nur der heutige Alltag, ohne Geld, Punkte und Folgen. */
+export async function getCaregiverDashboardData() {
+  const context = await requireEverydayContext(["owner", "admin", "viewer"]);
+  await refreshTaskSeries(context.family.id);
+  const now = wallNow();
+  const [tasks, events, meals] = await Promise.all([
+    db.taskOccurrence.findMany({
+      where: { familyId: context.family.id, member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, dueAt: { lte: endOfWallDay(now) } },
+      select: { id: true, titleSnapshot: true, dueAt: true, member: { select: { name: true, icon: true } } },
+      orderBy: { dueAt: "asc" },
+    }),
+    getTodayEvents(context.family.id, now),
+    getTodayMeals(context.family.id, now),
+  ]);
+  return { context, tasks, events, meals };
 }

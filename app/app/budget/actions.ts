@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createHouseholdBudgetEntry, createHouseholdBudgetPlanItem, deactivateHouseholdBudgetPlanItem } from "@/lib/household-budget";
+import { createHouseholdBudgetEntry, createHouseholdBudgetPlanItem, deactivateHouseholdBudgetPlanItem, deleteHouseholdBudgetEntry } from "@/lib/household-budget";
 
 export async function createHouseholdBudgetPlanItemAction(formData: FormData) {
   await createHouseholdBudgetPlanItem(formData);
@@ -22,4 +22,9 @@ export async function deactivateHouseholdBudgetPlanItemAction(formData: FormData
   await deactivateHouseholdBudgetPlanItem(itemId);
   revalidatePath("/app/budget");
   redirect("/app/budget");
+}
+
+export async function deleteHouseholdBudgetEntryAction(entryId: string) {
+  await deleteHouseholdBudgetEntry(entryId);
+  revalidatePath("/app/budget");
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page";
 import {
   buildPlanningProgress,
   formatPlanningDateRange,
@@ -22,7 +23,7 @@ function PlanningCard({ plan }: { plan: Awaited<ReturnType<typeof getPlanningLis
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">{planningTypeIcon(plan.type)} {planningTypeLabel(plan.type)} · {planningStatusLabel(plan.status)}</p>
+              <p className="text-xs font-semibold text-emerald-700">{planningTypeIcon(plan.type)} {planningTypeLabel(plan.type)} · {planningStatusLabel(plan.status)}</p>
               <CardTitle className="mt-1 truncate">{appointment.title}</CardTitle>
               <p className="mt-1 text-sm text-slate-500">{formatPlanningDateRange(appointment.startsAt, appointment.endsAt ?? appointment.startsAt)}{appointment.location ? ` · ${appointment.location}` : ""}</p>
             </div>
@@ -53,21 +54,7 @@ export default async function PlanningPage() {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-[2rem] bg-gradient-to-br from-slate-950 via-emerald-950 to-teal-900 p-5 text-white shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-emerald-200">Planung</p>
-            <h2 className="mt-2 text-2xl font-bold">Alles für den Anlass</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-200">Geburtstage, Urlaube, Besuche & Ausflüge</p>
-          </div>
-          <Button asChild className="shrink-0 bg-white text-slate-950 hover:bg-emerald-50"><Link href="/app/planning/new">Neu</Link></Button>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
-          <Link href="/app/calendar" className="rounded-full bg-white/10 px-3 py-2 hover:bg-white/20">🗓️ Kalender</Link>
-          <Link href="/app/relationships" className="rounded-full bg-white/10 px-3 py-2 hover:bg-white/20">🤝 Beziehungen</Link>
-          <Link href="/app/projects" className="rounded-full bg-white/10 px-3 py-2 hover:bg-white/20">💶 Kostenprojekte</Link>
-        </div>
-      </section>
+      <PageHeader title="Planung" description="Geburtstage, Urlaube, Besuche & Ausflüge" actions={<Button asChild><Link href="/app/planning/new">Anlass planen</Link></Button>} />
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -81,14 +68,14 @@ export default async function PlanningPage() {
             action={<Link href="/app/planning/new" className="font-semibold text-emerald-700">Erste Planung anlegen</Link>}
           />
         ) : (
-          <div className="grid gap-3">{activePlans.map((plan) => <PlanningCard key={plan.id} plan={plan} />)}</div>
+          <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">{activePlans.map((plan) => <PlanningCard key={plan.id} plan={plan} />)}</div>
         )}
       </section>
 
       {completedPlans.length > 0 ? (
         <details className="rounded-3xl border border-slate-200 bg-white p-4">
           <summary className="cursor-pointer text-sm font-semibold text-slate-800">Abgeschlossen & archiviert ({completedPlans.length})</summary>
-          <div className="mt-4 grid gap-3">{completedPlans.map((plan) => <PlanningCard key={plan.id} plan={plan} />)}</div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">{completedPlans.map((plan) => <PlanningCard key={plan.id} plan={plan} />)}</div>
         </details>
       ) : null}
     </div>

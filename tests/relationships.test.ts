@@ -85,7 +85,7 @@ test("buildPreferenceChips sortiert Sicherheits-Hinweise vor normalen Vorlieben"
 test("Beziehungen-Route, Actions und Navigation sind verdrahtet", () => {
   const page = readFileSync("app/app/relationships/page.tsx", "utf8");
   const actions = readFileSync("app/app/relationships/actions.ts", "utf8");
-  const nav = readFileSync("components/layout/bottom-nav.tsx", "utf8");
+  const nav = readFileSync("components/layout/nav-items.ts", "utf8");
 
   assert.match(page, /Beziehungen/);
   assert.match(page, /Geschenklisten/);

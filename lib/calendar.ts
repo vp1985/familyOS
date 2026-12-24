@@ -1,13 +1,21 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireFamilyAdmin } from "@/lib/family-context";
+import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
+import { parseIcsCalendarEvents, type ImportedCalendarEvent } from "@/lib/ics";
+import { addWallDays, wallNow } from "@/lib/local-time";
+import { fetchPublicText } from "@/lib/safe-fetch";
+
+export { parseIcsCalendarEvents, type ImportedCalendarEvent };
 
 const calendarEventInputSchema = z.object({
   title: z.string().trim().min(2),
   description: z.string().trim().optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal("")),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal("")),
+  location: z.string().trim().optional(),
   familyMemberId: z.string().trim().optional(),
 });
 
@@ -23,16 +31,8 @@ export type CalendarEventLike = {
   id: string;
   title: string;
   startsAt: Date;
-};
-
-export type ImportedCalendarEvent = {
-  externalEventId: string;
-  title: string;
-  description: string;
-  location: string;
-  startsAt: Date;
-  endsAt: Date | null;
-  allDay: boolean;
+  endsAt?: Date | null;
+  allDay?: boolean;
 };
 
 function invalid(): InvalidInput {
@@ -60,6 +60,9 @@ export function parseCalendarEventInput(input: {
   description?: string;
   date?: string;
   time?: string;
+  endDate?: string;
+  endTime?: string;
+  location?: string;
   familyMemberId?: string;
 }) {
   const parsed = calendarEventInputSchema.safeParse(input);
@@ -68,12 +71,29 @@ export function parseCalendarEventInput(input: {
   const startsAt = parseUtcDateTime(parsed.data.date, parsed.data.time);
   if (!startsAt) return invalid();
 
+  const allDay = !parsed.data.time;
+  let endsAt: Date | null = null;
+  if (allDay) {
+    if (parsed.data.endDate) {
+      const lastDay = parseUtcDateTime(parsed.data.endDate);
+      if (!lastDay || lastDay < startsAt) return invalid();
+      // Wie bei iCal endet ein ganztägiger Termin am Beginn des Folgetags.
+      endsAt = addWallDays(lastDay, 1);
+    }
+  } else if (parsed.data.endDate || parsed.data.endTime) {
+    endsAt = parseUtcDateTime(parsed.data.endDate || parsed.data.date, parsed.data.endTime || parsed.data.time);
+    if (!endsAt || endsAt < startsAt) return invalid();
+  }
+
   const familyMemberId = parsed.data.familyMemberId?.trim() || null;
 
   return {
     title: parsed.data.title,
     description: parsed.data.description ?? "",
+    location: parsed.data.location ?? "",
     startsAt,
+    endsAt,
+    allDay,
     familyMemberId,
   };
 }
@@ -100,83 +120,6 @@ export function buildCalendarSyncPlan<T extends { syncEnabled: boolean; lastSync
 }) {
   const staleBefore = input.now.getTime() - input.intervalMinutes * 60 * 1000;
   return input.sources.filter((source) => source.syncEnabled && (!source.lastSyncedAt || source.lastSyncedAt.getTime() <= staleBefore));
-}
-
-function unfoldIcsLines(ics: string) {
-  return ics
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .reduce<string[]>((lines, line) => {
-      if ((line.startsWith(" ") || line.startsWith("\t")) && lines.length > 0) {
-        lines[lines.length - 1] += line.slice(1);
-      } else {
-        lines.push(line);
-      }
-      return lines;
-    }, []);
-}
-
-function unescapeIcsText(value = "") {
-  return value.replace(/\\n/g, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim();
-}
-
-function parseIcsDate(value: string, allDay: boolean) {
-  if (allDay) {
-    const year = Number(value.slice(0, 4));
-    const month = Number(value.slice(4, 6));
-    const day = Number(value.slice(6, 8));
-    return new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
-  }
-
-  const match = value.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/);
-  if (!match) return null;
-  const [, year, month, day, hours, minutes, seconds] = match;
-  return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hours), Number(minutes), Number(seconds), 0));
-}
-
-export function parseIcsCalendarEvents(ics: string): ImportedCalendarEvent[] {
-  const lines = unfoldIcsLines(ics);
-  const events: Record<string, string>[] = [];
-  let current: Record<string, string> | null = null;
-
-  for (const line of lines) {
-    if (line === "BEGIN:VEVENT") {
-      current = {};
-      continue;
-    }
-    if (line === "END:VEVENT") {
-      if (current) events.push(current);
-      current = null;
-      continue;
-    }
-    if (!current) continue;
-
-    const separator = line.indexOf(":");
-    if (separator === -1) continue;
-    const rawKey = line.slice(0, separator);
-    const value = line.slice(separator + 1);
-    current[rawKey] = value;
-  }
-
-  return events.flatMap((event) => {
-    const startKey = Object.keys(event).find((key) => key.startsWith("DTSTART"));
-    if (!startKey) return [];
-    const endKey = Object.keys(event).find((key) => key.startsWith("DTEND"));
-    const allDay = startKey.includes("VALUE=DATE");
-    const startsAt = parseIcsDate(event[startKey], allDay);
-    if (!startsAt) return [];
-    const endsAt = endKey ? parseIcsDate(event[endKey], allDay) : null;
-
-    return [{
-      externalEventId: event.UID || `${event[startKey]}-${event.SUMMARY || "event"}`,
-      title: unescapeIcsText(event.SUMMARY || "Ohne Titel"),
-      description: unescapeIcsText(event.DESCRIPTION || ""),
-      location: unescapeIcsText(event.LOCATION || ""),
-      startsAt,
-      endsAt,
-      allDay,
-    }];
-  });
 }
 
 export function buildCalendarEventUpserts(input: {
@@ -225,6 +168,28 @@ export function getWeekRange(referenceDate = new Date()) {
   return { start, end };
 }
 
+/** Liest ?week=YYYY-MM-DD; ohne oder mit ungültigem Wert gilt die aktuelle Woche. */
+export function parseWeekParam(value?: string) {
+  const date = value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseUtcDateTime(value) : null;
+  return getWeekRange(date ?? wallNow());
+}
+
+export function eventCoversDay(event: CalendarEventLike, dayStart: Date) {
+  const dayEnd = addWallDays(dayStart, 1);
+  if (event.startsAt >= dayEnd) return false;
+  return event.startsAt >= dayStart || Boolean(event.endsAt && event.endsAt > dayStart);
+}
+
+export function eventTimeLabel(event: CalendarEventLike, dayStart?: Date) {
+  if (event.allDay) return "ganztägig";
+  const startsToday = !dayStart || event.startsAt >= dayStart;
+  const endsToday = !dayStart || !event.endsAt || event.endsAt <= addWallDays(dayStart, 1);
+  if (!startsToday && !endsToday) return "ganztägig";
+  if (!startsToday) return `bis ${formatTime(event.endsAt!)}`;
+  if (!event.endsAt || event.endsAt.getTime() === event.startsAt.getTime()) return formatTime(event.startsAt);
+  return endsToday ? `${formatTime(event.startsAt)}–${formatTime(event.endsAt)}` : `ab ${formatTime(event.startsAt)}`;
+}
+
 export function formatDayLabel(date: Date) {
   const weekdays = ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."];
   const day = String(date.getUTCDate()).padStart(2, "0");
@@ -251,31 +216,31 @@ export function groupEventsByDay<T extends CalendarEventLike>(events: T[], weekS
       key,
       label: formatDayLabel(date),
       events: events
-        .filter((event) => dayKey(event.startsAt) === key)
-        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()),
+        .filter((event) => eventCoversDay(event, date))
+        .sort((a, b) => Number(b.allDay ?? false) - Number(a.allDay ?? false) || a.startsAt.getTime() - b.startsAt.getTime()),
     };
   });
 }
 
-export async function getCalendarPageData(referenceDate = new Date()) {
-  const context = await requireFamilyAdmin();
-  const week = getWeekRange(referenceDate);
+export async function getCalendarPageData(weekParam?: string) {
+  const context = await requireEverydayContext();
+  const week = parseWeekParam(weekParam);
 
   const [members, events, sources] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.calendarEvent.findMany({
       where: {
         familyId: context.family.id,
-        startsAt: { gte: week.start, lt: week.end },
+        startsAt: { lt: week.end },
+        OR: [{ startsAt: { gte: week.start } }, { endsAt: { gt: week.start } }],
       },
-      include: { member: true, source: true, planningEvent: { select: { id: true } } },
+      include: { member: true, source: { select: { name: true } }, planningEvent: { select: { id: true } } },
       orderBy: { startsAt: "asc" },
     }),
-    db.calendarSource.findMany({
-      where: { familyId: context.family.id },
-      include: { member: true },
-      orderBy: { createdAt: "desc" },
-    }),
+    // Kalenderadressen enthalten geheime Schlüssel und sind nur für Eltern.
+    context.canManage
+      ? db.calendarSource.findMany({ where: { familyId: context.family.id }, include: { member: true }, orderBy: { createdAt: "desc" } })
+      : Promise.resolve([]),
   ]);
 
   return {
@@ -283,44 +248,64 @@ export async function getCalendarPageData(referenceDate = new Date()) {
     members,
     sources,
     week,
+    todayKey: dayKey(wallNow()),
     days: groupEventsByDay(events, week.start),
   };
 }
 
-export async function createCalendarEvent(formData: FormData) {
-  const context = await requireFamilyAdmin();
+async function readCalendarEventForm(formData: FormData, familyId: string) {
   const parsed = parseCalendarEventInput({
     title: formData.get("title")?.toString(),
     description: formData.get("description")?.toString(),
+    location: formData.get("location")?.toString(),
     date: formData.get("date")?.toString(),
     time: formData.get("time")?.toString(),
+    endDate: formData.get("endDate")?.toString(),
+    endTime: formData.get("endTime")?.toString(),
     familyMemberId: formData.get("familyMemberId")?.toString(),
   });
-
   if (isInvalidInput(parsed)) redirect("/app/calendar?error=invalid-event");
 
   if (parsed.familyMemberId) {
-    const member = await db.familyMember.findFirst({ where: { id: parsed.familyMemberId, familyId: context.family.id } });
+    const member = await db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.familyMemberId, familyId } });
     if (!member) redirect("/app/calendar?error=invalid-member");
   }
+  return { ...parsed, description: parsed.description || null, location: parsed.location || null };
+}
 
-  await db.calendarEvent.create({
-    data: {
-      familyId: context.family.id,
-      familyMemberId: parsed.familyMemberId,
-      title: parsed.title,
-      description: parsed.description || null,
-      startsAt: parsed.startsAt,
-      createdByUserId: context.user.id,
-    },
-  });
+export async function createCalendarEvent(formData: FormData) {
+  const context = await requireFamilyAdmin();
+  const data = await readCalendarEventForm(formData, context.family.id);
+  await db.calendarEvent.create({ data: { familyId: context.family.id, ...data, createdByUserId: context.user.id } });
+  return data.startsAt;
+}
+
+// Importierte Termine und Planungen werden an ihrer Quelle geändert, nicht hier.
+const ownEvent = { sourceId: null, planningEvent: { is: null } };
+
+export async function updateCalendarEvent(eventId: string, formData: FormData) {
+  const context = await requireFamilyAdmin();
+  const data = await readCalendarEventForm(formData, context.family.id);
+  const event = await db.calendarEvent.findFirst({ where: { id: eventId, familyId: context.family.id, ...ownEvent }, select: { id: true } });
+  if (!event) redirect("/app/calendar?error=invalid-event");
+  await db.calendarEvent.update({ where: { id: event.id }, data });
+  return data.startsAt;
+}
+
+export async function deleteCalendarEvent(eventId: string) {
+  const context = await requireFamilyAdmin();
+  await db.calendarEvent.deleteMany({ where: { id: eventId, familyId: context.family.id, ...ownEvent } });
+}
+
+/** Entfernt einen Kalender samt importierten Terminen. */
+export async function deleteCalendarSource(sourceId: string) {
+  const context = await requireFamilyAdmin();
+  await db.calendarSource.deleteMany({ where: { id: sourceId, familyId: context.family.id } });
 }
 
 export async function syncCalendarSource(source: { id: string; familyId: string; familyMemberId: string | null; url: string; createdByUserId: string }) {
-  const response = await fetch(source.url, { cache: "no-store", headers: { "User-Agent": "FamilyOS Calendar Import" } });
-  if (!response.ok) throw new Error(`Kalender konnte nicht geladen werden (${response.status})`);
-
-  const ics = await response.text();
+  const ics = await fetchPublicText(source.url);
+  if (!ics.includes("BEGIN:VCALENDAR")) throw new Error("Die Adresse liefert keinen iCal-Kalender.");
   const importedEvents = parseIcsCalendarEvents(ics);
   const upserts = buildCalendarEventUpserts({
     familyId: source.familyId,
@@ -331,6 +316,10 @@ export async function syncCalendarSource(source: { id: string; familyId: string;
   });
 
   await db.$transaction([
+    // Im Quellkalender gelöschte Termine verschwinden auch hier.
+    db.calendarEvent.deleteMany({
+      where: { sourceId: source.id, externalEventId: { notIn: importedEvents.map((event) => event.externalEventId) } },
+    }),
     ...upserts.map((upsert) => db.calendarEvent.upsert(upsert)),
     db.calendarSource.update({ where: { id: source.id }, data: { lastSyncedAt: new Date(), lastSyncError: null } }),
   ]);
@@ -368,7 +357,7 @@ export async function createCalendarSource(formData: FormData) {
   if (isInvalidInput(parsed)) redirect("/app/calendar?error=invalid-source");
 
   if (parsed.familyMemberId) {
-    const member = await db.familyMember.findFirst({ where: { id: parsed.familyMemberId, familyId: context.family.id } });
+    const member = await db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.familyMemberId, familyId: context.family.id } });
     if (!member) redirect("/app/calendar?error=invalid-member");
   }
 

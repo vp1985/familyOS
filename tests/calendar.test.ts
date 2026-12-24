@@ -23,7 +23,10 @@ test("parseCalendarEventInput normalizes event fields and optional member", () =
     {
       title: "Fußballtraining",
       description: "Turnhalle",
+      location: "",
       startsAt: new Date("2026-05-11T16:30:00.000Z"),
+      endsAt: null,
+      allDay: false,
       familyMemberId: "mia",
     },
   );
@@ -31,7 +34,10 @@ test("parseCalendarEventInput normalizes event fields and optional member", () =
   assert.deepEqual(parseCalendarEventInput({ title: "  Müll raus ", date: "2026-05-12", time: "" }), {
     title: "Müll raus",
     description: "",
+    location: "",
     startsAt: new Date("2026-05-12T00:00:00.000Z"),
+    endsAt: null,
+    allDay: true,
     familyMemberId: null,
   });
 });
@@ -108,7 +114,7 @@ test("buildCalendarSyncPlan selects enabled sources that were never synced or ar
 });
 
 test("parseIcsCalendarEvents reads timed and all-day Google calendar events", () => {
-  const events = parseIcsCalendarEvents(`BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:math-1@example\nSUMMARY:Mathe\nDESCRIPTION:Raum 101\nLOCATION:Aula\nDTSTART:20260511T073000Z\nDTEND:20260511T081500Z\nEND:VEVENT\nBEGIN:VEVENT\nUID:holiday@example\nSUMMARY:Ferientag\nDTSTART;VALUE=DATE:20260512\nDTEND;VALUE=DATE:20260513\nEND:VEVENT\nEND:VCALENDAR`);
+  const events = parseIcsCalendarEvents(`BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:math-1@example\nSUMMARY:Mathe\nDESCRIPTION:Raum 101\nLOCATION:Aula\nDTSTART:20260511T073000Z\nDTEND:20260511T081500Z\nEND:VEVENT\nBEGIN:VEVENT\nUID:holiday@example\nSUMMARY:Ferientag\nDTSTART;VALUE=DATE:20260512\nDTEND;VALUE=DATE:20260513\nEND:VEVENT\nEND:VCALENDAR`, new Date("2026-05-10T00:00:00.000Z"));
 
   assert.equal(events.length, 2);
   assert.deepEqual(events[0], {
@@ -116,8 +122,8 @@ test("parseIcsCalendarEvents reads timed and all-day Google calendar events", ()
     title: "Mathe",
     description: "Raum 101",
     location: "Aula",
-    startsAt: new Date("2026-05-11T07:30:00.000Z"),
-    endsAt: new Date("2026-05-11T08:15:00.000Z"),
+    startsAt: new Date("2026-05-11T09:30:00.000Z"),
+    endsAt: new Date("2026-05-11T10:15:00.000Z"),
     allDay: false,
   });
   assert.equal(events[1].allDay, true);

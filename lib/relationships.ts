@@ -296,7 +296,7 @@ export function giftListVisibilityLabel(visibility: GiftListVisibilityValue | st
 export async function getRelationshipsPageData() {
   const context = await requireFamilyAdmin();
   const [members, contacts] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.relationshipContact.findMany({
       where: { familyId: context.family.id },
       include: {
@@ -323,7 +323,7 @@ export async function createRelationshipContact(formData: FormData) {
   if (isInvalidInput(parsed)) redirect("/app/relationships?error=invalid-contact");
 
   if (parsed.relatedFamilyMemberId) {
-    const member = await db.familyMember.findFirst({ where: { id: parsed.relatedFamilyMemberId, familyId: context.family.id } });
+    const member = await db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.relatedFamilyMemberId, familyId: context.family.id } });
     if (!member) redirect("/app/relationships?error=invalid-member");
   }
 
@@ -427,4 +427,26 @@ export async function createRelationshipGiftIdea(formData: FormData) {
       createdByUserId: context.user.id,
     },
   });
+}
+
+export async function deleteRelationshipPreference(preferenceId: string) {
+  const context = await requireFamilyAdmin();
+  await db.relationshipPreference.deleteMany({ where: { id: preferenceId, contact: { familyId: context.family.id } } });
+}
+
+export async function deleteRelationshipContact(contactId: string) {
+  const context = await requireFamilyAdmin();
+  await db.relationshipContact.deleteMany({ where: { id: contactId, familyId: context.family.id } });
+}
+
+export async function deleteRelationshipGiftIdea(ideaId: string) {
+  const context = await requireFamilyAdmin();
+  await db.relationshipGiftIdea.deleteMany({ where: { id: ideaId, giftList: { familyId: context.family.id } } });
+}
+
+export async function updateRelationshipGiftIdeaStatus(ideaId: string, status: string) {
+  const context = await requireFamilyAdmin();
+  const parsed = z.enum(["IDEA", "WANTED", "RESERVED", "BOUGHT", "DONE"]).safeParse(status);
+  if (!parsed.success) redirect("/app/relationships?error=invalid-gift-idea");
+  await db.relationshipGiftIdea.updateMany({ where: { id: ideaId, giftList: { familyId: context.family.id } }, data: { status: parsed.data } });
 }

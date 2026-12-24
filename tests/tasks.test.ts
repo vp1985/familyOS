@@ -173,7 +173,7 @@ test("resolveTaskCompletionStatus auto-confirms tasks that need no parent approv
 test("new task form exposes manual and automatic approval choices", () => {
   const source = readFileSync("app/app/tasks/new/page.tsx", "utf8");
   assert.match(source, /approvalMode/);
-  assert.match(source, /Eltern manuell bestätigen/);
+  assert.match(source, /Eltern bestätigen/);
   assert.match(source, /Automatisch bestätigen/);
 });
 

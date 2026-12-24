@@ -388,7 +388,7 @@ model Family {
   id                         String                    @id @default(cuid())
   name                       String
   loginSlug                  String?                   @unique
-  showPositiveBadgesToFamily Boolean                   @default(false)
+  showPositiveBadgesToFamily Boolean                   @default(true)
   renovationModuleEnabled    Boolean                   @default(false)
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
@@ -597,8 +597,8 @@ model RelationshipGiftList {
   createdAt  DateTime                       @default(now())
   updatedAt  DateTime                       @updatedAt
 
-  family    Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  contact   RelationshipContact    @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  family        Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  contact       RelationshipContact    @relation(fields: [contactId], references: [id], onDelete: Cascade)
   giftIdeas     RelationshipGiftIdea[]
   planningLinks PlanningGiftList[]
 
@@ -697,12 +697,12 @@ model FinanceAccount {
 }
 
 model MoneyTransaction {
-  id                String               @id @default(cuid())
-  familyId          String
-  familyMemberId    String
-  financeAccountId  String?
-  type              MoneyTransactionType
-  title             String
+  id                    String               @id @default(cuid())
+  familyId              String
+  familyMemberId        String
+  financeAccountId      String?
+  type                  MoneyTransactionType
+  title                 String
   amountCents           Int
   balanceAfterCents     Int
   createdByUserId       String
@@ -1337,6 +1337,7 @@ model TaskTemplate {
   expectedChildDurationMinutes Int?
   timerWarningMinutes          Int?
   unpaidTimeRequiresApproval   Boolean            @default(false)
+  generatedUntil               DateTime?
   badgeRewardTitle             String?
   badgeRewardIcon              String?
   isActive                     Boolean            @default(true)
@@ -1708,9 +1709,9 @@ model CalendarEvent {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  family    Family          @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  member    FamilyMember?   @relation(fields: [familyMemberId], references: [id], onDelete: SetNull)
-  source    CalendarSource? @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  family        Family          @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  member        FamilyMember?   @relation(fields: [familyMemberId], references: [id], onDelete: SetNull)
+  source        CalendarSource? @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   createdBy     User            @relation(fields: [createdByUserId], references: [id])
   planningEvent PlanningEvent?
 
@@ -1803,7 +1804,7 @@ model PlanningGiftList {
 }
 
 model PlanningDocument {
-  id                        String                  @id @default(cuid())
+  id                        String                 @id @default(cuid())
   familyId                  String
   planningEventId           String
   responsibleFamilyMemberId String?
@@ -1811,13 +1812,13 @@ model PlanningDocument {
   note                      String?
   status                    PlanningDocumentStatus @default(OPEN)
   createdByUserId           String
-  createdAt                 DateTime                @default(now())
-  updatedAt                 DateTime                @updatedAt
+  createdAt                 DateTime               @default(now())
+  updatedAt                 DateTime               @updatedAt
 
-  family            Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  planningEvent     PlanningEvent  @relation(fields: [planningEventId], references: [id], onDelete: Cascade)
-  responsibleMember FamilyMember?  @relation("PlanningDocumentResponsible", fields: [responsibleFamilyMemberId], references: [id], onDelete: SetNull)
-  createdBy         User           @relation("PlanningDocumentCreatedBy", fields: [createdByUserId], references: [id])
+  family            Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  planningEvent     PlanningEvent @relation(fields: [planningEventId], references: [id], onDelete: Cascade)
+  responsibleMember FamilyMember? @relation("PlanningDocumentResponsible", fields: [responsibleFamilyMemberId], references: [id], onDelete: SetNull)
+  createdBy         User          @relation("PlanningDocumentCreatedBy", fields: [createdByUserId], references: [id])
 
   @@index([familyId, planningEventId])
   @@index([responsibleFamilyMemberId, status])

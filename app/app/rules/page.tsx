@@ -1,7 +1,9 @@
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
+import { Badge, PageHeader, Panel } from "@/components/ui/page";
+import { formatInstant } from "@/lib/local-time";
 import {
   getRuleTemplateAgeGroups,
   getRuleTemplateCategories,
@@ -11,159 +13,109 @@ import {
   type RuleTemplateAgeGroupId,
 } from "@/lib/rule-templates";
 import { getRulesPageData } from "@/lib/rules";
-import { importRuleTemplatesAction, toggleRuleAction } from "./actions";
+import { createRuleAction, createRuleEventAction, importRuleTemplatesAction, toggleRuleAction } from "./actions";
+
+type PageData = Awaited<ReturnType<typeof getRulesPageData>>;
 
 function categoryLabel(category: string) {
-  const labels: Record<string, string> = Object.fromEntries(getRuleTemplateCategories().map((item) => [item.id, item.label]));
-  return labels[category] ?? category;
+  return getRuleTemplateCategories().find((item) => item.id === category)?.label ?? category;
 }
 
-type RulesPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-};
-
-function firstSearchParam(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
+function RuleCard({ rule, members, canManage }: { rule: PageData["rules"][number]; members: PageData["members"]; canManage: boolean }) {
+  return (
+    <Panel title={rule.title} action={<div className="flex gap-1"><Badge tone="green">{categoryLabel(rule.category)}</Badge>{rule.isActive ? null : <Badge>inaktiv</Badge>}</div>} className={rule.isActive ? undefined : "opacity-70"}>
+      {rule.description ? <p className="text-sm text-slate-600">{rule.description}</p> : null}
+      {rule.events.length > 0 ? (
+        <ul className="grid gap-1 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+          {rule.events.map((event) => <li key={event.id}><strong>{event.member.name}</strong>: {event.note} <span className="text-xs text-slate-500">({formatInstant(event.occurredAt, { dateStyle: "short" })})</span></li>)}
+        </ul>
+      ) : null}
+      {canManage ? (
+        <div className="flex flex-wrap gap-2">
+          <Drawer label="Verstoß festhalten" title={`Verstoß: ${rule.title}`} size="sm" variant="secondary" disabled={members.length === 0}>
+            <form action={createRuleEventAction.bind(null, rule.id)} className="grid gap-4">
+              <MemberSelect members={members} label="Wer?" />
+              <TextareaField label="Was ist passiert?" name="note" placeholder="z. B. Tablet länger genutzt als vereinbart" required />
+              <Button type="submit">Speichern</Button>
+            </form>
+          </Drawer>
+          <form action={toggleRuleAction.bind(null, rule.id, !rule.isActive)}><Button type="submit" size="sm" variant="ghost">{rule.isActive ? "Deaktivieren" : "Aktivieren"}</Button></form>
+        </div>
+      ) : null}
+    </Panel>
+  );
 }
 
-export default async function RulesPage({ searchParams }: RulesPageProps) {
-  const [{ rules }, params] = await Promise.all([
-    getRulesPageData(),
-    searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>),
-  ]);
-  const requestedAgeGroup = firstSearchParam(params.ageGroup);
-  const selectedAgeGroup: RuleTemplateAgeGroupId = requestedAgeGroup && isRuleTemplateAgeGroup(requestedAgeGroup) ? requestedAgeGroup : "6-8";
-  const ageGroups = getRuleTemplateAgeGroups();
-  const templateGroups = groupRuleTemplatesByCategory(getRuleTemplatesForSelection({ ageGroup: selectedAgeGroup }));
+function RuleSetImport({ ageGroup, open }: { ageGroup: RuleTemplateAgeGroupId; open: boolean }) {
+  const templateGroups = groupRuleTemplatesByCategory(getRuleTemplatesForSelection({ ageGroup }));
+  return (
+    <details open={open} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm lg:rounded-2xl">
+      <summary className="cursor-pointer text-base font-semibold">Regel-Set übernehmen</summary>
+      <form action="/app/rules" className="mt-3 flex max-w-md items-end gap-2">
+        <div className="flex-1">
+          <SelectField label="Altersgruppe" name="ageGroup" defaultValue={ageGroup}>
+            {getRuleTemplateAgeGroups().map((group) => <option key={group.id} value={group.id}>{group.label}</option>)}
+          </SelectField>
+        </div>
+        <Button type="submit" variant="secondary">Anzeigen</Button>
+      </form>
+      <form action={importRuleTemplatesAction} className="mt-4 grid gap-4">
+        <input type="hidden" name="ageGroup" value={ageGroup} />
+        <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
+          {templateGroups.map((group) => (
+            <fieldset key={group.category.id} className="grid min-w-0 gap-2 rounded-2xl bg-slate-50 p-3">
+              <legend className="sr-only">{group.category.label}</legend>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold" aria-hidden="true">{group.category.label}</p>
+                <label className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                  <input type="checkbox" name="category" value={group.category.id} className="size-4" /> Ganze Kategorie übernehmen
+                </label>
+              </div>
+              {group.templates.map((template) => (
+                <label key={template.id} className="flex gap-3 rounded-xl bg-white px-3 py-2 text-sm">
+                  <input type="checkbox" name="templateId" value={template.id} className="mt-0.5 size-4 shrink-0" />
+                  <span><span className="block font-semibold">{template.title}</span><span className="block text-xs text-slate-500">{template.description}</span></span>
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+        <Button type="submit" className="justify-self-start">Ausgewählte Regeln übernehmen</Button>
+      </form>
+    </details>
+  );
+}
+
+export default async function RulesPage({ searchParams }: { searchParams: Promise<{ ageGroup?: string }> }) {
+  const [{ context, rules, members }, params] = await Promise.all([getRulesPageData(), searchParams]);
+  const { canManage } = context;
+  const ageGroup: RuleTemplateAgeGroupId = params.ageGroup && isRuleTemplateAgeGroup(params.ageGroup) ? params.ageGroup : "6-8";
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-emerald-600">Regeln & Ereignisse</p>
-          <h2 className="text-2xl font-bold text-slate-950">Regeln</h2>
-          <p className="mt-1 text-sm text-slate-600">Macht sichtbar, was gilt, und dokumentiert Verstöße ohne Diskussion.</p>
-        </div>
-        <Button asChild className="shrink-0">
-          <Link href="/app/rules/new">Neu</Link>
-        </Button>
+      <PageHeader
+        title="Regeln"
+        description="Was gilt bei uns?"
+        actions={canManage ? (
+          <Drawer label="Regel anlegen" title="Regel anlegen">
+            <form action={createRuleAction} className="grid gap-4">
+              <FormField label="Titel" name="title" placeholder="z. B. Handyzeit" minLength={2} required />
+              <SelectField label="Kategorie" name="category" defaultValue="" required>
+                <option value="" disabled>Bitte wählen</option>
+                {getRuleTemplateCategories().map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+              </SelectField>
+              <TextareaField label="Beschreibung (optional)" name="description" placeholder="Was genau gilt?" />
+              <label className="flex items-center gap-2 text-sm"><input name="isActive" type="checkbox" defaultChecked className="size-4" /> Regel ist aktiv</label>
+              <Button type="submit">Regel speichern</Button>
+            </form>
+          </Drawer>
+        ) : null}
+      />
+      {rules.length === 0 ? <EmptyState title="Noch keine Regeln" description={canManage ? "Lege eine Regel an oder übernimm unten ein Regel-Set." : "Hier stehen später eure Familienregeln."} /> : null}
+      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        {rules.map((rule) => <RuleCard key={rule.id} rule={rule} members={members} canManage={canManage} />)}
       </div>
-
-      <Card className="border-emerald-100 bg-emerald-50/60">
-        <CardHeader>
-          <p className="text-sm font-semibold text-emerald-700">Low-Attention Start</p>
-          <CardTitle>Regel-Set übernehmen</CardTitle>
-          <p className="text-sm text-slate-600">Wähle eine Altersgruppe und übernimm passende Vorschläge einzeln oder gruppenweise.</p>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form action="/app/rules" className="grid gap-2 sm:grid-cols-[1fr_auto]">
-            <label className="grid gap-2 text-sm font-semibold text-slate-800" htmlFor="ageGroup">
-              Altersgruppe
-              <select
-                id="ageGroup"
-                name="ageGroup"
-                defaultValue={selectedAgeGroup}
-                className="min-h-11 rounded-2xl border border-slate-200 bg-white px-4 text-sm shadow-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-              >
-                {ageGroups.map((ageGroup) => (
-                  <option key={ageGroup.id} value={ageGroup.id}>{ageGroup.label}</option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" className="self-end bg-white text-slate-900 ring-1 ring-slate-200 hover:bg-slate-50">
-              Vorschläge ansehen
-            </Button>
-          </form>
-
-          <form action={importRuleTemplatesAction} className="space-y-4">
-            <input type="hidden" name="ageGroup" value={selectedAgeGroup} />
-            {templateGroups.map((group) => (
-              <div key={group.category.id} className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-emerald-100">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-semibold text-slate-950">{group.category.label}</p>
-                    <p className="text-xs text-slate-500">{group.templates.length} Vorschläge für diese Altersgruppe</p>
-                  </div>
-                  <label className="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-                    <input type="checkbox" name="category" value={group.category.id} className="size-4 accent-emerald-700" />
-                    Ganze Kategorie übernehmen
-                  </label>
-                </div>
-                <div className="mt-3 grid gap-2">
-                  {group.templates.map((template) => (
-                    <label key={template.id} className="flex gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm text-slate-700">
-                      <input type="checkbox" name="templateId" value={template.id} className="mt-1 size-4 shrink-0 accent-emerald-700" />
-                      <span>
-                        <span className="block font-semibold text-slate-900">{template.title}</span>
-                        <span className="block text-xs leading-5 text-slate-500">{template.description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <Button type="submit" className="w-full bg-emerald-700 hover:bg-emerald-800">
-              Ausgewählte Regeln übernehmen
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      {rules.length === 0 ? (
-        <EmptyState
-          title="Noch keine Regeln"
-          description="Lege die erste Familienregel an oder übernimm oben ein passendes Regel-Set."
-          action={<Link href="/app/rules/new" className="font-semibold text-emerald-700">Regel anlegen</Link>}
-        />
-      ) : (
-        <section className="grid gap-3">
-          {rules.map((rule) => {
-            const toggleAction = toggleRuleAction.bind(null, rule.id, !rule.isActive);
-            return (
-              <Card key={rule.id} className={rule.isActive ? undefined : "bg-slate-50 opacity-80"}>
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardTitle>{rule.title}</CardTitle>
-                      <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">{categoryLabel(rule.category)}</p>
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                      {rule.isActive ? "aktiv" : "inaktiv"}
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4 text-sm text-slate-600">
-                  {rule.description ? <p>{rule.description}</p> : null}
-                  <div className="flex flex-wrap gap-2">
-                    <Button asChild className="min-h-10 bg-emerald-700 px-3 py-1 text-xs hover:bg-emerald-800">
-                      <Link href={`/app/rules/${rule.id}/events/new`}>Verstoß</Link>
-                    </Button>
-                    <form action={toggleAction}>
-                      <Button type="submit" className="min-h-10 bg-white px-3 py-1 text-xs text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50">
-                        {rule.isActive ? "Deaktivieren" : "Aktivieren"}
-                      </Button>
-                    </form>
-                  </div>
-                  <div className="rounded-2xl bg-slate-50 px-4 py-3">
-                    <p className="font-semibold text-slate-800">Historie</p>
-                    {rule.events.length === 0 ? (
-                      <p className="mt-1 text-slate-500">Noch keine Ereignisse.</p>
-                    ) : (
-                      <ul className="mt-2 space-y-2">
-                        {rule.events.map((event) => (
-                          <li key={event.id}>
-                            <span className="font-medium text-slate-800">{event.member.name}</span>: {event.note}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </section>
-      )}
+      {canManage ? <RuleSetImport ageGroup={ageGroup} open={rules.length === 0 || params.ageGroup !== undefined} /> : null}
     </div>
   );
 }

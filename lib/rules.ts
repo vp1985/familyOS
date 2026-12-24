@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireFamilyAdmin } from "@/lib/family-context";
+import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 import {
   getRuleTemplateById,
   parseRuleTemplateSelection,
@@ -76,12 +76,14 @@ export function parseRuleEventInput(input: {
 }
 
 export async function getRulesPageData() {
-  const context = await requireFamilyAdmin();
+  const context = await requireEverydayContext();
   const [rules, members] = await Promise.all([
     db.rule.findMany({
-      where: { familyId: context.family.id },
+      where: { familyId: context.family.id, ...(context.canManage ? {} : { isActive: true }) },
       include: {
         events: {
+          // Vorfälle sind persönlich: Eltern sehen alle, Kinder eigene, Betreuer keine.
+          where: context.canManage ? {} : { familyMemberId: context.childMemberId ?? "" },
           include: { member: true },
           orderBy: { occurredAt: "desc" },
           take: 5,
@@ -90,32 +92,12 @@ export async function getRulesPageData() {
       orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
     }),
     db.familyMember.findMany({
-      where: { familyId: context.family.id },
+      where: { archivedAt: null, familyId: context.family.id },
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
     }),
   ]);
 
   return { context, rules, members };
-}
-
-export async function getRuleFormData() {
-  const context = await requireFamilyAdmin();
-  return { context };
-}
-
-export async function getRuleEventFormData(ruleId: string) {
-  const context = await requireFamilyAdmin();
-  const [rule, members] = await Promise.all([
-    db.rule.findFirst({ where: { id: ruleId, familyId: context.family.id } }),
-    db.familyMember.findMany({
-      where: { familyId: context.family.id },
-      orderBy: [{ role: "asc" }, { createdAt: "asc" }],
-    }),
-  ]);
-
-  if (!rule) redirect("/app/rules?error=not-found");
-
-  return { context, rule, members };
 }
 
 export async function createRule(formData: FormData) {
@@ -127,7 +109,7 @@ export async function createRule(formData: FormData) {
     isActive: formData.get("isActive")?.toString() ?? true,
   });
 
-  if (isInvalidInput(parsed)) redirect("/app/rules/new?error=invalid-rule");
+  if (isInvalidInput(parsed)) redirect("/app/rules?error=invalid-rule");
 
   const rule = await db.rule.create({
     data: {
@@ -196,14 +178,14 @@ export async function createRuleEvent(ruleId: string, formData: FormData) {
     note: formData.get("note")?.toString(),
   });
 
-  if (isInvalidInput(parsed)) redirect(`/app/rules/${ruleId}/events/new?error=invalid-event`);
+  if (isInvalidInput(parsed)) redirect("/app/rules?error=invalid-rule-event");
 
   const [rule, member] = await Promise.all([
     db.rule.findFirst({ where: { id: parsed.ruleId, familyId: context.family.id } }),
-    db.familyMember.findFirst({ where: { id: parsed.familyMemberId, familyId: context.family.id } }),
+    db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.familyMemberId, familyId: context.family.id } }),
   ]);
 
-  if (!rule || !member) redirect(`/app/rules/${ruleId}/events/new?error=invalid-context`);
+  if (!rule || !member) redirect("/app/rules?error=invalid-context");
 
   await db.ruleEvent.create({
     data: {

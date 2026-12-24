@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "FamilyOS",
-  description: "Mobiles Familien-Cockpit für Finanzen, Regeln und Belohnungen.",
+  description: "Familienalltag an einem Ort: Kalender, Aufgaben, Geld und Regeln.",
 };
 
 export default function RootLayout({

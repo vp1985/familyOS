@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { floorPlanWalls, lShapePoints, markerTypeLabel, markerTypes, openingAreaM2, parsePoints, pointOnWall, rectanglePoints } from "@/lib/floorplan";
 import { parseEuroToCents } from "@/lib/money";
 
 const renovationTaskStatuses = ["OPEN", "PLANNED", "IN_PROGRESS", "BLOCKED", "DONE", "ARCHIVED"] as const;
@@ -93,6 +94,14 @@ export function renovationTaskStatusLabel(status: RenovationTaskStatusValue | st
   if (status === "PLANNED") return "Geplant";
   if (status === "ARCHIVED") return "Archiviert";
   return "Offen";
+}
+
+export function renovationProjectStatusLabel(status: string) {
+  if (status === "DONE") return "Abgeschlossen";
+  if (status === "PAUSED") return "Pausiert";
+  if (status === "PLANNED") return "Geplant";
+  if (status === "ARCHIVED") return "Archiviert";
+  return "Aktiv";
 }
 
 export function parseRenovationProjectInput(input: { title?: string; description?: string; budget?: string }) {
@@ -215,17 +224,36 @@ export function calculatePolygonPerimeterM(points: RenovationPoint[]) {
   return round2(perimeter);
 }
 
-export function roomMetricsFromMillimeters(room: { lengthMm: number | null; widthMm: number | null; heightMm: number | null }) {
-  if (!room.lengthMm || !room.widthMm || !room.heightMm) return null;
-  return calculateRectangleRoomMetrics({
+type RoomMeasurements = {
+  lengthMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
+  floorPlan?: { pointsJson: string | null; markers?: Array<{ type: string; widthM: number | null }> } | null;
+};
+
+export function roomOutline(room: Pick<RoomMeasurements, "lengthMm" | "widthMm" | "floorPlan">) {
+  if (!room.lengthMm || !room.widthMm) return null;
+  return parsePoints(room.floorPlan?.pointsJson) ?? rectanglePoints(room.lengthMm / 1000, room.widthMm / 1000);
+}
+
+/** Flächen nach der tatsächlichen Raumform; Türen und Fenster werden von der Wand abgezogen. */
+export function roomMetricsFromMillimeters(room: RoomMeasurements) {
+  const outline = roomOutline(room);
+  if (!outline || !room.lengthMm || !room.widthMm || !room.heightMm) return null;
+  const heightM = room.heightMm / 1000;
+  const metrics = calculateRectangleRoomMetrics({
     lengthM: room.lengthMm / 1000,
     widthM: room.widthMm / 1000,
-    heightM: room.heightMm / 1000,
+    heightM,
+    openingAreaM2: openingAreaM2(room.floorPlan?.markers ?? []),
   });
+  // Die L-Form hat denselben Umfang wie das umschließende Rechteck, nur die Bodenfläche ist kleiner.
+  const floorAreaM2 = calculatePolygonAreaM2(outline);
+  return { ...metrics, floorAreaM2, flooringWithWasteM2: round2(floorAreaM2 * 1.1) };
 }
 
 const renovationDetailInclude = {
-  rooms: { include: { floorPlan: { include: { markers: true } } }, orderBy: { sortOrder: "asc" as const } },
+  rooms: { include: { floorPlan: { include: { markers: { orderBy: { createdAt: "asc" as const } } } } }, orderBy: { sortOrder: "asc" as const } },
   workPackages: { include: { room: true, tasks: { orderBy: { sortOrder: "asc" as const } } }, orderBy: { sortOrder: "asc" as const } },
   tasks: { include: { room: true, workPackage: true }, orderBy: [{ status: "asc" as const }, { sortOrder: "asc" as const }, { createdAt: "asc" as const }] },
 };
@@ -272,7 +300,7 @@ export async function createRenovationProject(formData: FormData) {
     description: formData.get("description")?.toString(),
     budget: formData.get("budget")?.toString(),
   });
-  if (isInvalidInput(parsed)) redirect("/app/renovation/new?error=invalid-project");
+  if (isInvalidInput(parsed)) redirect("/app/renovation?error=invalid-project");
 
   const project = await db.renovationProject.create({
     data: {
@@ -402,4 +430,91 @@ export async function updateRenovationTaskStatus(renovationId: string, formData:
     where: { id: parsed.taskId, renovationProjectId: renovationId, familyId: context.family.id },
     data: { status: parsed.status, blockerNote: parsed.status === "BLOCKED" ? undefined : null },
   });
+}
+
+async function requireRoomForAdmin(renovationId: string, roomId: string) {
+  const { project } = await ensureRenovationProjectForAdmin(renovationId);
+  const room = await db.renovationRoom.findFirst({ where: { id: roomId, renovationProjectId: project.id }, include: { floorPlan: { include: { markers: true } } } });
+  if (!room) redirect(`/app/renovation/${renovationId}?error=not-found`);
+  return room;
+}
+
+function parseMeters(value: FormDataEntryValue | null) {
+  const mm = parseMetersToMillimeters(value?.toString());
+  return mm === null ? null : mm / 1000;
+}
+
+export async function updateRenovationRoom(renovationId: string, roomId: string, formData: FormData) {
+  const room = await requireRoomForAdmin(renovationId, roomId);
+  const roomPath = `/app/renovation/${renovationId}/rooms/${roomId}`;
+  const parsed = parseRenovationRoomInput({
+    name: formData.get("name")?.toString(),
+    category: formData.get("category")?.toString(),
+    lengthM: formData.get("lengthM")?.toString(),
+    widthM: formData.get("widthM")?.toString(),
+    heightM: formData.get("heightM")?.toString(),
+  });
+  const status = z.enum(["OPEN", "PLANNED", "IN_PROGRESS", "BLOCKED", "DONE"]).safeParse(formData.get("status")?.toString());
+  if (isInvalidInput(parsed) || !status.success) redirect(`${roomPath}?error=invalid-room`);
+
+  const isLShape = formData.get("shapeType")?.toString() === "L_SHAPE";
+  const points = isLShape && parsed.lengthMm && parsed.widthMm
+    ? lShapePoints(parsed.lengthMm / 1000, parsed.widthMm / 1000, parseMeters(formData.get("cutLengthM")) ?? 0, parseMeters(formData.get("cutWidthM")) ?? 0)
+    : null;
+  if (isLShape && !points) redirect(`${roomPath}?error=invalid-l-shape`);
+
+  const floorPlan = { shapeType: isLShape ? "L_SHAPE" as const : "RECTANGLE" as const, pointsJson: points ? JSON.stringify(points) : null };
+  const outline = roomOutline({ lengthMm: parsed.lengthMm, widthMm: parsed.widthMm, floorPlan });
+  await db.$transaction([
+    db.renovationRoom.update({ where: { id: room.id }, data: { ...parsed, status: status.data, floorPlan: { upsert: { create: floorPlan, update: floorPlan } } } }),
+    // Markierungen wandern mit, wenn sich die Wände verschieben.
+    ...(outline ? (room.floorPlan?.markers ?? []).flatMap((marker) => {
+      const wall = floorPlanWalls.find((candidate) => candidate === marker.wall);
+      if (!wall || marker.type === "SLOPE_LINE") return [];
+      const position = pointOnWall(outline, wall, (wall === "TOP" || wall === "BOTTOM" ? marker.xM : marker.yM) ?? 0);
+      return [db.renovationFloorPlanMarker.update({ where: { id: marker.id }, data: { xM: position.x, yM: position.y } })];
+    }) : []),
+  ]);
+}
+
+export async function deleteRenovationRoom(renovationId: string, roomId: string) {
+  const room = await requireRoomForAdmin(renovationId, roomId);
+  await db.renovationRoom.delete({ where: { id: room.id } });
+}
+
+export async function createFloorPlanMarker(renovationId: string, roomId: string, formData: FormData) {
+  const room = await requireRoomForAdmin(renovationId, roomId);
+  const roomPath = `/app/renovation/${renovationId}/rooms/${roomId}`;
+  const parsed = z.object({ type: z.enum(markerTypes), wall: z.enum(floorPlanWalls) }).safeParse({ type: formData.get("type"), wall: formData.get("wall") });
+  const outline = roomOutline(room);
+  if (!parsed.success || !outline) redirect(`${roomPath}?error=invalid-marker`);
+
+  const { type, wall } = parsed.data;
+  const widthM = parseMeters(formData.get("widthM"));
+  if (["DOOR", "WINDOW", "SLOPE_LINE"].includes(type) && !widthM) redirect(`${roomPath}?error=invalid-marker`);
+  const position = pointOnWall(outline, wall, parseMeters(formData.get("offsetM")) ?? 0);
+  const plan = room.floorPlan ?? await db.renovationFloorPlan.create({ data: { roomId: room.id } });
+  await db.renovationFloorPlanMarker.create({
+    data: {
+      floorPlanId: plan.id,
+      type,
+      wall,
+      widthM,
+      label: emptyToNull(formData.get("label")?.toString()) ?? markerTypeLabel(type),
+      xM: type === "SLOPE_LINE" ? null : position.x,
+      yM: type === "SLOPE_LINE" ? null : position.y,
+    },
+  });
+}
+
+export async function deleteFloorPlanMarker(renovationId: string, roomId: string, markerId: string) {
+  const room = await requireRoomForAdmin(renovationId, roomId);
+  await db.renovationFloorPlanMarker.deleteMany({ where: { id: markerId, floorPlan: { roomId: room.id } } });
+}
+
+export async function updateRenovationProjectStatus(renovationId: string, status: string) {
+  const { project } = await ensureRenovationProjectForAdmin(renovationId);
+  const parsed = z.enum(["ACTIVE", "PAUSED", "DONE", "ARCHIVED"]).safeParse(status);
+  if (!parsed.success) redirect(`/app/renovation/${renovationId}?error=invalid`);
+  await db.renovationProject.update({ where: { id: project.id }, data: { status: parsed.data } });
 }

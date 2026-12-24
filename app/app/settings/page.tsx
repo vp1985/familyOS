@@ -1,74 +1,39 @@
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader, Panel } from "@/components/ui/page";
 import { updateFamilyBadgeVisibilityAction, updateRenovationModuleSettingAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
 
+function Option({ name, checked, title, children }: { name: string; checked: boolean; title: string; children: React.ReactNode }) {
+  return (
+    <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
+      <input type="checkbox" name={name} defaultChecked={checked} className="mt-0.5 size-4" />
+      <span><strong className="block text-slate-950">{title}</strong>{children}</span>
+    </label>
+  );
+}
+
 export default async function SettingsPage() {
-  const context = await requireFamilyAdmin();
+  const { family } = await requireFamilyAdmin();
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-sm font-medium text-emerald-600">Setup</p>
-        <h2 className="text-2xl font-bold text-slate-950">Einstellungen</h2>
+      <PageHeader title="Einstellungen" description={<>Profile und Zugänge verwaltest du unter <Link href="/app/family" className="font-semibold text-emerald-700 hover:underline">Familie</Link>.</>} />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="Module">
+          <form action={updateRenovationModuleSettingAction} className="grid gap-3">
+            <Option name="renovationModuleEnabled" checked={family.renovationModuleEnabled} title="Renovierungsmodul aktivieren">Räume, Grundrisse, Material, Kosten und Renovierungsaufgaben als eigener Bereich.</Option>
+            <Button type="submit" className="justify-self-start">Speichern</Button>
+          </form>
+        </Panel>
+        <Panel title="Badges">
+          <form action={updateFamilyBadgeVisibilityAction} className="grid gap-3">
+            <Option name="showPositiveBadgesToFamily" checked={family.showPositiveBadgesToFamily} title="Badges unter Geschwistern zeigen">Ist das aus, sehen nur Eltern und das jeweilige Kind den Badge.</Option>
+            <Button type="submit" className="justify-self-start">Speichern</Button>
+          </form>
+        </Panel>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Familienkonto</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-slate-700">
-          <p><strong>Familie:</strong> {context.family.name}</p>
-          <p><strong>Familien-Login:</strong> {context.family.loginSlug ?? "wird beim ersten Kinderkonto automatisch gesetzt"}</p>
-          <p><strong>Nutzer:</strong> {context.user.name}</p>
-          <p><strong>Rolle:</strong> {context.role}</p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Module</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={updateRenovationModuleSettingAction} className="space-y-4 text-sm text-slate-700">
-            <label className="flex items-start gap-3 rounded-3xl border border-slate-200 bg-white p-4">
-              <input
-                type="checkbox"
-                name="renovationModuleEnabled"
-                defaultChecked={context.family.renovationModuleEnabled}
-                className="mt-1 h-5 w-5 rounded border-slate-300 text-emerald-600"
-              />
-              <span>
-                <strong className="block text-slate-950">Renovierungsmodul aktivieren</strong>
-                Räume, Grundrisse, Material, Kosten und Renovierungsaufgaben als eigenen FamilyOS-Bereich anzeigen.
-              </span>
-            </label>
-            <Button type="submit">Module speichern</Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Positive Badges</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={updateFamilyBadgeVisibilityAction} className="space-y-4 text-sm text-slate-700">
-            <label className="flex items-start gap-3 rounded-3xl border border-slate-200 bg-white p-4">
-              <input
-                type="checkbox"
-                name="showPositiveBadgesToFamily"
-                defaultChecked={context.family.showPositiveBadgesToFamily}
-                className="mt-1 h-5 w-5 rounded border-slate-300 text-emerald-600"
-              />
-              <span>
-                <strong className="block text-slate-950">Positive Badges familienweit zeigen</strong>
-                Negative Badges gibt es nicht. Wenn diese Einstellung aus ist, sehen nur Eltern und das betroffene Kind den Badge.
-              </span>
-            </label>
-            <Button type="submit">Einstellung speichern</Button>
-          </form>
-        </CardContent>
-      </Card>
+      <Link href="/app/health" className="text-sm font-semibold text-emerald-700 hover:underline">Technischer Status</Link>
     </div>
   );
 }

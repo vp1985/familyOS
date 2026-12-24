@@ -31,7 +31,7 @@ export function applyMoneyTransaction(
   type: MoneyTransactionType,
   amountCents: number,
 ): number {
-  if (type === "allowance" || type === "repayment" || type === "reversal") {
+  if (type === "allowance" || type === "repayment" || type === "reward" || type === "reversal") {
     return currentBalanceCents + amountCents;
   }
 

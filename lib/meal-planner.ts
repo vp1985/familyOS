@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireFamilyAdmin } from "@/lib/family-context";
+import { formatDayLabel, getWeekRange, parseWeekParam } from "@/lib/calendar";
+import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
+
+export { formatDayLabel, getWeekRange };
 
 export type MealKind = "BREAKFAST" | "LUNCH" | "DINNER" | "UNSPECIFIED";
 
@@ -73,25 +76,6 @@ export function parseMealPlanInput(input: {
   };
 }
 
-export function getWeekRange(referenceDate = new Date()) {
-  const start = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate(), 0, 0, 0, 0));
-  const day = start.getUTCDay();
-  const offsetToMonday = day === 0 ? -6 : 1 - day;
-  start.setUTCDate(start.getUTCDate() + offsetToMonday);
-
-  const end = new Date(start);
-  end.setUTCDate(start.getUTCDate() + 7);
-
-  return { start, end };
-}
-
-export function formatDayLabel(date: Date) {
-  const weekdays = ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."];
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  return `${weekdays[date.getUTCDay()]} ${day}.${month}.`;
-}
-
 function dayKey(date: Date) {
   return date.toISOString().slice(0, 10);
 }
@@ -141,12 +125,12 @@ export function buildNutritionDishSuggestions(plans: Array<{ dishName: string; p
   return Array.from(byName.values()).sort((a, b) => b.lastPlannedDate.getTime() - a.lastPlannedDate.getTime() || a.dishName.localeCompare(b.dishName, "de"));
 }
 
-export async function getMealPlannerPageData() {
-  const context = await requireFamilyAdmin();
-  const week = getWeekRange();
+export async function getMealPlannerPageData(weekParam?: string) {
+  const context = await requireEverydayContext();
+  const week = parseWeekParam(weekParam);
 
   const [members, plans] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.mealPlanEntry.findMany({
       where: { familyId: context.family.id, plannedDate: { gte: week.start, lt: week.end } },
       include: { member: true },
@@ -171,7 +155,7 @@ export async function createMealPlanEntry(formData: FormData) {
   if (isInvalidInput(parsed)) redirect("/app/meals?error=invalid-plan");
 
   if (parsed.familyMemberId) {
-    const member = await db.familyMember.findFirst({ where: { id: parsed.familyMemberId, familyId: context.family.id } });
+    const member = await db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.familyMemberId, familyId: context.family.id } });
     if (!member) redirect("/app/meals?error=invalid-member");
   }
 
@@ -188,6 +172,11 @@ export async function createMealPlanEntry(formData: FormData) {
       createdByUserId: context.user.id,
     },
   });
+}
+
+export async function deleteMealPlanEntry(entryId: string) {
+  const context = await requireFamilyAdmin();
+  await db.mealPlanEntry.deleteMany({ where: { id: entryId, familyId: context.family.id } });
 }
 
 export async function getFamilyNutritionSuggestionsForUser(userEmail: string) {

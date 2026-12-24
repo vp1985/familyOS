@@ -12,10 +12,12 @@ import {
   updatePlanningStatusAction,
   updatePlanningTaskAction,
 } from "@/app/app/planning/actions";
+import { GuestPreferences } from "@/components/relationships/guest-preferences";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
+import { PageHeader, Stat } from "@/components/ui/page";
 import { checklistKindLabel, checklistProgressLabel, checklistStatusLabel } from "@/lib/checklists";
 import { formatCents } from "@/lib/money";
 import {
@@ -26,7 +28,7 @@ import {
   planningTypeIcon,
   planningTypeLabel,
 } from "@/lib/planning";
-import { giftStatusLabel, preferenceCategoryLabel } from "@/lib/relationships";
+import { giftStatusLabel } from "@/lib/relationships";
 
 function taskStatusLabel(status: string) {
   if (status === "in_progress") return "In Arbeit";
@@ -36,33 +38,13 @@ function taskStatusLabel(status: string) {
   return "Offen";
 }
 
-function preferenceSentimentLabel(sentiment: string) {
-  if (sentiment === "LIKES") return "mag";
-  if (sentiment === "DISLIKES") return "mag nicht";
-  return "Hinweis";
-}
-
 function isoDate(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
-function errorText(error?: string) {
-  if (!error) return null;
-  if (error === "invalid-member" || error === "invalid-document-member") return "Bitte wähle eine zuständige Person aus dieser Planung.";
-  if (error === "not-found") return "Diese Planung wurde nicht gefunden.";
-  return "Bitte prüfe die Eingaben und Verknüpfungen.";
-}
-
-export default async function PlanningDetailPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ planningId: string }>;
-  searchParams: Promise<{ error?: string }>;
-}) {
-  const [{ planningId }, query] = await Promise.all([params, searchParams]);
+export default async function PlanningDetailPage({ params }: { params: Promise<{ planningId: string }> }) {
+  const { planningId } = await params;
   const { plan, contacts, checklistTemplates, giftLists, guestPreferenceSummary, progress } = await getPlanningDetailData(planningId);
-  const error = errorText(query.error);
   const appointment = plan.calendarEvent;
   const selectedContactIds = new Set(plan.guests.map((guest) => guest.contactId));
   const selectedGiftListIds = new Set(plan.giftLists.map((link) => link.giftListId));
@@ -72,34 +54,29 @@ export default async function PlanningDetailPage({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-[2rem] bg-gradient-to-br from-slate-950 via-emerald-950 to-teal-900 p-5 text-white shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-emerald-200">{planningTypeIcon(plan.type)} {planningTypeLabel(plan.type)} · {planningStatusLabel(plan.status)}</p>
-            <h2 className="mt-2 break-words text-2xl font-bold">{appointment.title}</h2>
-            <p className="mt-2 text-sm text-slate-200">{formatPlanningDateRange(appointment.startsAt, appointment.endsAt ?? appointment.startsAt)}{appointment.location ? ` · ${appointment.location}` : ""}</p>
-            {appointment.description ? <p className="mt-2 text-sm leading-6 text-slate-300">{appointment.description}</p> : null}
-          </div>
-          <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-bold">{progress.done}/{progress.total}</span>
-        </div>
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-          <div className="rounded-2xl bg-white/10 p-2"><strong className="block text-base">{progress.tasks.done}/{progress.tasks.total}</strong>Aufgaben</div>
-          <div className="rounded-2xl bg-white/10 p-2"><strong className="block text-base">{progress.checklistItems.done}/{progress.checklistItems.total}</strong>Listenpunkte</div>
-          <div className="rounded-2xl bg-white/10 p-2"><strong className="block text-base">{progress.documents.done}/{progress.documents.total}</strong>Dokumente</div>
-        </div>
+      <PageHeader
+        eyebrow={`${planningTypeIcon(plan.type)} ${planningTypeLabel(plan.type)} · ${planningStatusLabel(plan.status)}`}
+        title={appointment.title}
+        description={<>{formatPlanningDateRange(appointment.startsAt, appointment.endsAt ?? appointment.startsAt)}{appointment.location ? ` · ${appointment.location}` : ""}{appointment.description ? <span className="block">{appointment.description}</span> : null}</>}
+        actions={(
+          <>
+            <Button asChild variant="secondary"><Link href={`/app/calendar?week=${isoDate(appointment.startsAt)}&event=${appointment.id}`}>Im Kalender</Link></Button>
+            {plan.costProject ? <Button asChild variant="secondary"><Link href={`/app/projects/${plan.costProject.id}`}>Kosten</Link></Button> : null}
+            {plan.status === "ACTIVE"
+              ? <form action={updatePlanningStatusAction.bind(null, plan.id, "DONE")}><Button type="submit">Abschließen</Button></form>
+              : <form action={updatePlanningStatusAction.bind(null, plan.id, "ACTIVE")}><Button type="submit">Wieder öffnen</Button></form>}
+            {plan.status !== "ARCHIVED" ? <form action={updatePlanningStatusAction.bind(null, plan.id, "ARCHIVED")}><Button type="submit" variant="ghost">Archivieren</Button></form> : null}
+          </>
+        )}
+      />
+
+      <section className="grid grid-cols-3 gap-3">
+        <Stat label="Aufgaben erledigt" value={`${progress.tasks.done}/${progress.tasks.total}`} />
+        <Stat label="Listenpunkte" value={`${progress.checklistItems.done}/${progress.checklistItems.total}`} />
+        <Stat label="Dokumente" value={`${progress.documents.done}/${progress.documents.total}`} />
       </section>
 
-      {error ? <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{error}</p> : null}
-
-      <div className="grid grid-cols-2 gap-3">
-        <Button asChild className="bg-white text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50"><Link href={`/app/calendar?week=${isoDate(appointment.startsAt)}&event=${appointment.id}#event-${appointment.id}`}>🗓️ Termin</Link></Button>
-        {plan.costProject ? (
-          <Button asChild><Link href={`/app/projects/${plan.costProject.id}`}>💶 Kosten</Link></Button>
-        ) : (
-          <Button asChild className="bg-white text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50"><a href="#cost-project">💶 Kosten</a></Button>
-        )}
-      </div>
-
+      <div className="gap-4 *:mb-4 *:break-inside-avoid lg:columns-2 2xl:columns-3">
       <Card>
         <CardHeader><CardTitle>Zuständige</CardTitle></CardHeader>
         <CardContent className="flex flex-wrap gap-2">
@@ -120,22 +97,8 @@ export default async function PlanningDetailPage({
             </div>
           )}
 
-          {guestPreferenceSummary.length > 0 ? (
-            <div className="space-y-3">
-              {guestPreferenceSummary.map((group) => (
-                <div key={group.category} className="rounded-2xl bg-slate-50 p-3">
-                  <p className="text-sm font-semibold text-slate-900">{preferenceCategoryLabel(group.category)}</p>
-                  <div className="mt-2 grid gap-2">
-                    {group.entries.map((entry) => (
-                      <p key={`${group.category}-${entry.sentiment}-${entry.label}`} className={entry.isSafetyHint ? "rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" : "rounded-xl bg-white px-3 py-2 text-sm text-slate-700"}>
-                        <span className="font-semibold">{entry.label}</span><span className="text-slate-500"> · {preferenceSentimentLabel(entry.sentiment)} · {entry.contactNames.join(", ")}</span>
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : plan.guests.length > 0 ? <p className="text-sm text-slate-500">Für diese Gäste sind noch keine Vorlieben oder Allergien gespeichert.</p> : null}
+          <GuestPreferences groups={guestPreferenceSummary} />
+          {plan.guests.length > 0 && guestPreferenceSummary.length === 0 ? <p className="text-sm text-slate-500">Für diese Gäste sind noch keine Vorlieben oder Allergien gespeichert.</p> : null}
 
           {unselectedContacts.length > 0 ? (
             <details className="rounded-2xl border border-slate-200 p-3">
@@ -167,9 +130,9 @@ export default async function PlanningDetailPage({
                     <p className="mt-1 text-xs text-slate-500">{task.member.icon ?? "👤"} {task.member.name} · {task.dueAt ? formatPlanningDateRange(task.dueAt, task.dueAt) : "ohne Datum"} · {taskStatusLabel(task.status)}</p>
                   </div>
                   {task.status === "open" ? (
-                    <form action={updatePlanningTaskAction.bind(null, plan.id, task.id, "in_progress")}><Button type="submit" className="min-h-9 px-3 text-xs">Start</Button></form>
+                    <form action={updatePlanningTaskAction.bind(null, plan.id, task.id, "in_progress")}><Button type="submit" size="sm" variant="secondary">Starten</Button></form>
                   ) : task.status === "in_progress" || task.status === "done" ? (
-                    <form action={updatePlanningTaskAction.bind(null, plan.id, task.id, "confirmed")}><Button type="submit" className="min-h-9 px-3 text-xs">✓</Button></form>
+                    <form action={updatePlanningTaskAction.bind(null, plan.id, task.id, "confirmed")}><Button type="submit" size="sm">Erledigt</Button></form>
                   ) : null}
                 </div>
               ))}
@@ -216,7 +179,7 @@ export default async function PlanningDetailPage({
                         {item.noteSnapshot ? <p className="text-xs text-slate-500">{item.noteSnapshot}</p> : null}
                       </div>
                       <form action={(item.checked ? uncheckPlanningChecklistItemAction : checkPlanningChecklistItemAction).bind(null, plan.id, item.id)}>
-                        <Button type="submit" className="min-h-9 px-3 text-xs">{item.checked ? "↩" : "✓"}</Button>
+                        <Button type="submit" size="sm" variant="secondary" aria-label={`${item.titleSnapshot} ${item.checked ? "wieder öffnen" : "abhaken"}`}>{item.checked ? "↩" : "✓"}</Button>
                       </form>
                     </div>
                   ))}
@@ -263,7 +226,7 @@ export default async function PlanningDetailPage({
                     <p className="mt-1 text-xs text-slate-500">{document.responsibleMember?.name ?? "Familie"} · {planningDocumentStatusLabel(document.status)}{document.note ? ` · ${document.note}` : ""}</p>
                   </div>
                   <form action={updatePlanningDocumentStatusAction.bind(null, plan.id, document.id, document.status === "READY" ? "OPEN" : "READY")}>
-                    <Button type="submit" className="min-h-9 px-3 text-xs">{document.status === "READY" ? "↩" : "✓"}</Button>
+                    <Button type="submit" size="sm" variant="secondary" aria-label={`${document.title} ${document.status === "READY" ? "wieder öffnen" : "bereit"}`}>{document.status === "READY" ? "↩" : "✓"}</Button>
                   </form>
                 </div>
               ))}
@@ -355,15 +318,6 @@ export default async function PlanningDetailPage({
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3">
-        {plan.status === "ACTIVE" ? (
-          <form action={updatePlanningStatusAction.bind(null, plan.id, "DONE")}><Button type="submit" className="w-full">Abschließen</Button></form>
-        ) : plan.status === "DONE" ? (
-          <form action={updatePlanningStatusAction.bind(null, plan.id, "ACTIVE")}><Button type="submit" className="w-full">Reaktivieren</Button></form>
-        ) : <Button asChild className="w-full"><Link href="/app/planning">Zur Übersicht</Link></Button>}
-        {plan.status !== "ARCHIVED" ? (
-          <form action={updatePlanningStatusAction.bind(null, plan.id, "ARCHIVED")}><Button type="submit" className="w-full bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">Archivieren</Button></form>
-        ) : <Button asChild className="w-full bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Link href="/app/planning">Übersicht</Link></Button>}
       </div>
     </div>
   );

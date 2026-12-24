@@ -286,7 +286,7 @@ export async function getPlanningListData() {
 export async function getPlanningFormData() {
   const context = await requireFamilyAdmin();
   const [members, contacts, giftLists, checklistTemplates] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.relationshipContact.findMany({ where: { familyId: context.family.id }, orderBy: [{ name: "asc" }, { createdAt: "asc" }] }),
     db.relationshipGiftList.findMany({
       where: { familyId: context.family.id },
@@ -359,7 +359,7 @@ async function countFamilyRecords(input: {
   checklistTemplateIds: string[];
 }) {
   const [members, contacts, giftLists, templates] = await Promise.all([
-    db.familyMember.count({ where: { familyId: input.familyId, id: { in: input.participantIds } } }),
+    db.familyMember.count({ where: { archivedAt: null, familyId: input.familyId, id: { in: input.participantIds } } }),
     db.relationshipContact.count({ where: { familyId: input.familyId, id: { in: input.guestContactIds } } }),
     db.relationshipGiftList.count({ where: { familyId: input.familyId, id: { in: input.giftListIds } } }),
     db.checklistTemplate.count({ where: { familyId: input.familyId, active: true, id: { in: input.checklistTemplateIds } } }),

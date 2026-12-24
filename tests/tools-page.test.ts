@@ -6,12 +6,12 @@ test("tools route exposes stopwatch and chess clock with common presets", () => 
   const page = readFileSync("app/app/tools/page.tsx", "utf8");
   const stopwatch = readFileSync("components/tools/stopwatch.tsx", "utf8");
   const chessClock = readFileSync("components/tools/chess-clock.tsx", "utf8");
-  const nav = readFileSync("components/layout/bottom-nav.tsx", "utf8");
+  const nav = readFileSync("components/layout/nav-items.ts", "utf8");
   const dashboard = readFileSync("app/app/page.tsx", "utf8");
 
   assert.match(page, /Werkzeuge/);
-  assert.match(page, /Stoppuhr/);
-  assert.match(page, /Schachuhr/);
+  assert.match(stopwatch, /Stoppuhr/);
+  assert.match(chessClock, /Schachuhr/);
   assert.match(page, /Stopwatch/);
   assert.match(page, /ChessClock/);
 

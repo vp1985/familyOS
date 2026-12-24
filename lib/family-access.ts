@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { createSession } from "@/lib/auth";
+import { clearLoginAttempts, isLoginBlocked, recordFailedLogin } from "@/lib/login-throttle";
 import { hashPassword, normalizeEmail, verifyPassword } from "@/lib/auth-utils";
 import { requireFamilyAdmin } from "@/lib/family-context";
 
@@ -115,6 +116,15 @@ export async function resolveFamilyForChildLogin(familyIdentifier: string) {
   });
 }
 
+/** Heißen zwei Familien gleich, bekommt die zweite eine Nummer. */
+async function findFreeLoginSlug(familyName: string) {
+  const base = normalizeFamilyLoginIdentifier(familyName).replace(/[^a-z0-9-]/g, "-") || "familie";
+  for (let suffix = 1; ; suffix += 1) {
+    const slug = suffix === 1 ? base : `${base}-${suffix}`;
+    if (!await db.family.findUnique({ where: { loginSlug: slug }, select: { id: true } })) return slug;
+  }
+}
+
 export async function createChildAccountAction(formData: FormData) {
   "use server";
 
@@ -129,13 +139,18 @@ export async function createChildAccountAction(formData: FormData) {
   if ("success" in parsed) redirect("/app/family?error=invalid-child-account");
 
   const member = await db.familyMember.findFirst({
-    where: { id: parsed.familyMemberId, familyId: context.family.id, role: "child" },
+    where: { id: parsed.familyMemberId, familyId: context.family.id, role: "child", archivedAt: null },
   });
   if (!member) redirect("/app/family?error=invalid-child-account");
 
   const passwordHash = await hashPassword(parsed.password);
   const childEmail = buildChildAccountEmail(context.family.id, parsed.loginName);
-  const familyLoginSlug = context.family.loginSlug ?? normalizeFamilyLoginIdentifier(context.family.name);
+  const loginTaken = await db.familyUser.findFirst({
+    where: { familyId: context.family.id, childLoginName: parsed.loginName, familyMemberId: { not: member.id } },
+    select: { id: true },
+  });
+  if (loginTaken) redirect("/app/family?error=login-name-taken");
+  const familyLoginSlug = context.family.loginSlug ?? await findFreeLoginSlug(context.family.name);
 
   await db.$transaction(async (tx) => {
     if (!context.family.loginSlug) {
@@ -161,6 +176,8 @@ export async function createChildAccountAction(formData: FormData) {
           role: "child",
         },
       });
+      // Neues Passwort oder Sperre beendet laufende Sitzungen.
+      await tx.session.deleteMany({ where: { userId: existingLink.userId } });
       return;
     }
 
@@ -201,6 +218,9 @@ export async function childLoginAction(formData: FormData) {
     redirect("/login?error=invalid");
   }
 
+  const throttleKey = `${parsed.familyIdentifier}|${parsed.loginName}`;
+  if (isLoginBlocked(throttleKey)) redirect("/login?error=too-many");
+
   const family = await resolveFamilyForChildLogin(parsed.familyIdentifier);
   if (!family) {
     redirect("/login?error=invalid");
@@ -212,14 +232,17 @@ export async function childLoginAction(formData: FormData) {
       role: "child",
       childLoginName: parsed.loginName,
       childAccountEnabled: true,
+      member: { archivedAt: null },
     },
     include: { user: true },
   });
 
   if (!childLink || !(await verifyPassword(parsed.password, childLink.user.passwordHash))) {
+    recordFailedLogin(throttleKey);
     redirect("/login?error=invalid");
   }
 
+  clearLoginAttempts(throttleKey);
   await createSession(childLink.userId);
   redirect("/app/kids");
 }

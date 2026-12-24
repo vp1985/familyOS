@@ -1,8 +1,15 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FormField } from "@/components/ui/form-field";
 import { Button } from "@/components/ui/button";
-import { archiveFamilyMemberAction, createFamilyMemberAction, getFamilyMembers, updateFamilyMemberAction } from "@/lib/family-members";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { Drawer } from "@/components/ui/drawer";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FormField, SelectField } from "@/components/ui/form-field";
+import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
 import { createChildAccountAction } from "@/lib/family-access";
+import { accountRoleLabel, createFamilyAccountAction, getFamilyAccounts, resetFamilyAccountPasswordAction, setFamilyAccountEnabledAction } from "@/lib/family-accounts";
+import { archiveFamilyMemberAction, createFamilyMemberAction, getFamilyMembers, updateFamilyMemberAction } from "@/lib/family-members";
+import { formatWallDate, todayKey } from "@/lib/local-time";
+
+type Member = Awaited<ReturnType<typeof getFamilyMembers>>["members"][number];
 
 function roleLabel(role: string) {
   if (role === "child") return "Kind";
@@ -10,124 +17,162 @@ function roleLabel(role: string) {
   return "Weitere Person";
 }
 
-export default async function FamilyPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string }>;
-}) {
-  const [{ context, members }, params] = await Promise.all([getFamilyMembers(), searchParams]);
-  const hasError = params.error === "invalid-member";
-  const hasArchiveError = params.error === "invalid-archive";
+function ProfileFields({ member }: { member?: Member }) {
+  return (
+    <>
+      <FormField label="Name" name="name" defaultValue={member?.name} placeholder="z. B. Mika" minLength={2} required />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FormField label="Icon" name="icon" defaultValue={member?.icon ?? ""} placeholder="🧒" maxLength={4} />
+        <FormField label="Geburtstag" name="birthday" type="date" max={todayKey()} defaultValue={member?.birthday?.toISOString().slice(0, 10) ?? ""} hint="Für Medienregeln nach Alter" />
+      </div>
+    </>
+  );
+}
+
+function PasswordForm({ accountId }: { accountId: string }) {
+  return (
+    <form action={resetFamilyAccountPasswordAction} className="grid gap-4">
+      <input type="hidden" name="accountId" value={accountId} />
+      <FormField label="Neues Passwort" name="newPassword" type="password" minLength={8} autoComplete="new-password" hint="Mindestens 8 Zeichen. Angemeldete Geräte werden abgemeldet." required />
+      <Button type="submit">Passwort ändern</Button>
+    </form>
+  );
+}
+
+function EnableForm({ accountId, enabled, name }: { accountId: string; enabled: boolean; name: string }) {
+  return (
+    <form action={setFamilyAccountEnabledAction}>
+      <input type="hidden" name="accountId" value={accountId} />
+      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
+      {enabled
+        ? <ConfirmButton question={`Zugang von ${name} sperren?`}>Sperren</ConfirmButton>
+        : <Button type="submit" size="sm" variant="secondary">Freigeben</Button>}
+    </form>
+  );
+}
+
+function ChildAccess({ member }: { member: Member }) {
+  const account = member.userAccounts.find((entry) => entry.role === "child");
+  if (account) {
+    return (
+      <Row
+        title={`Login: ${account.childLoginName}`}
+        detail={account.childAccountEnabled ? "eigener Zugang aktiv" : "Zugang gesperrt"}
+        end={(
+          <>
+            <Drawer label="Passwort" title={`Passwort für ${member.name}`} size="sm" variant="secondary"><PasswordForm accountId={account.id} /></Drawer>
+            <EnableForm accountId={account.id} enabled={account.childAccountEnabled} name={member.name} />
+          </>
+        )}
+      />
+    );
+  }
+  return (
+    <Row
+      title="Kein eigener Zugang"
+      end={(
+        <Drawer label="Zugang anlegen" title={`Zugang für ${member.name}`} size="sm" variant="secondary">
+          <form action={createChildAccountAction} className="grid gap-4">
+            <input type="hidden" name="familyMemberId" value={member.id} />
+            <input type="hidden" name="enabled" value="on" />
+            <FormField label="Kinder-Login" name="loginName" defaultValue={member.name.toLowerCase()} minLength={2} required />
+            <FormField label="Kinder-Passwort" name="password" type="password" minLength={8} autoComplete="new-password" hint="Mindestens 8 Zeichen, nicht dein eigenes." required />
+            <Button type="submit">Zugang anlegen</Button>
+          </form>
+        </Drawer>
+      )}
+    />
+  );
+}
+
+export default async function FamilyPage() {
+  const [{ context, members }, accounts] = await Promise.all([getFamilyMembers(), getFamilyAccounts()]);
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-sm font-medium text-emerald-600">{context.family.name}</p>
-        <h2 className="text-2xl font-bold text-slate-950">Familie</h2>
-        <p className="mt-1 text-sm text-slate-600">Kinder und Familienprofile für spätere Finanzen, Projekte und Regeln.</p>
-      </div>
+      <PageHeader
+        title="Familie"
+        description="Profile sind die Personen in der App. Einen Zugang braucht nur, wer sich selbst anmeldet."
+        actions={(
+          <>
+            <Drawer label="Profil hinzufügen" title="Profil hinzufügen">
+              <form action={createFamilyMemberAction} className="grid gap-4">
+                <SelectField label="Rolle" name="role" defaultValue="child">
+                  <option value="child">Kind</option>
+                  <option value="parent">Elternteil</option>
+                  <option value="other">Weitere Person</option>
+                </SelectField>
+                <ProfileFields />
+                <Button type="submit">Profil speichern</Button>
+              </form>
+            </Drawer>
+            <Drawer label="Zugang für Erwachsene" title="Zugang für Erwachsene" variant="secondary">
+              <form action={createFamilyAccountAction} className="grid gap-4">
+                <SelectField label="Rolle" name="accountRole" defaultValue="viewer" hint="Betreuung sieht Kalender, Aufgaben, Listen, Essen und Regeln und darf abhaken. Kein Geld, keine Beziehungen, keine Einstellungen.">
+                  <option value="viewer">Betreuung (z. B. Oma, Babysitter)</option>
+                  {context.role === "owner" ? <option value="admin">Elternteil (voller Zugriff)</option> : null}
+                </SelectField>
+                <FormField label="Name" name="accountName" minLength={2} required />
+                <FormField label="E-Mail" name="accountEmail" type="email" autoComplete="off" required />
+                <FormField label="Startpasswort" name="accountPassword" type="password" minLength={8} autoComplete="new-password" hint="Mindestens 8 Zeichen. Kann danach unter „Mein Konto“ geändert werden." required />
+                <Button type="submit">Zugang anlegen</Button>
+              </form>
+            </Drawer>
+          </>
+        )}
+      />
 
-      {hasArchiveError ? <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Dieses Profil kann nicht archiviert werden.</p> : null}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Profil hinzufügen</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={createFamilyMemberAction} className="space-y-4">
-            {hasError ? <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Bitte gib mindestens einen Namen mit 2 Zeichen an.</p> : null}
-            <FormField label="Name" name="name" placeholder="z. B. Mika" required />
-            <label className="grid gap-2 text-sm font-medium text-slate-800" htmlFor="role">
-              Rolle
-              <select
-                id="role"
-                name="role"
-                className="min-h-11 rounded-2xl border border-slate-200 bg-white px-4 text-base text-slate-950 shadow-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                defaultValue="child"
-              >
-                <option value="child">Kind</option>
-                <option value="parent">Elternteil</option>
-                <option value="other">Weitere Person</option>
-              </select>
-            </label>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FormField label="Icon" name="icon" placeholder="🧒" maxLength={4} />
-              <FormField label="Farbe" name="color" placeholder="emerald" />
-            </div>
-            <Button className="w-full" type="submit">Profil speichern</Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-slate-950">Profile</h3>
-          <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">{members.length}</span>
-        </div>
-
-        {members.length === 0 ? (
-          <Card>
-            <CardContent className="text-sm text-slate-600">
-              Noch keine Familienprofile. Lege zuerst die Kinder an, die später Guthaben, Ausgaben und Aufgaben bekommen.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-3">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        {members.length === 0 ? <EmptyState title="Noch keine Profile" description="Lege zuerst die Kinder an. Sie bekommen dann Aufgaben, Konten und Punkte." /> : (
+          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
             {members.map((member) => (
-              <Card key={member.id}>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-2xl" aria-hidden="true">
-                      {member.icon ?? "👤"}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-slate-950">{member.name}</p>
-                      <p className="text-sm text-slate-500">{roleLabel(member.role)}</p>
-                    </div>
-                  </div>
-                  <form action={updateFamilyMemberAction} className="grid gap-3 rounded-3xl bg-slate-50 p-4 sm:grid-cols-2">
-                    <input type="hidden" name="memberId" value={member.id} />
-                    <FormField label="Name" name="name" defaultValue={member.name} required />
-                    <div className="grid grid-cols-2 gap-3">
-                      <FormField label="Icon" name="icon" defaultValue={member.icon ?? ""} maxLength={4} />
-                      <FormField label="Farbe" name="color" defaultValue={member.color ?? ""} />
-                    </div>
-                    <Button type="submit" className="sm:col-span-2">Profil speichern</Button>
-                  </form>
+              <Panel key={member.id} title={`${member.icon ?? "👤"} ${member.name}`} action={<Badge>{roleLabel(member.role)}</Badge>}>
+                {member.birthday ? <p className="text-xs text-slate-500">Geburtstag {formatWallDate(member.birthday)}</p> : null}
+                {member.role === "child" ? <ChildAccess member={member} /> : null}
+                <div className="flex flex-wrap gap-2">
+                  <Drawer label="Bearbeiten" title={`${member.name} bearbeiten`} size="sm" variant="secondary">
+                    <form action={updateFamilyMemberAction} className="grid gap-4">
+                      <input type="hidden" name="memberId" value={member.id} />
+                      <input type="hidden" name="color" value={member.color ?? ""} />
+                      <ProfileFields member={member} />
+                      <Button type="submit">Profil speichern</Button>
+                    </form>
+                  </Drawer>
                   {member.userAccounts.every((account) => account.role === "child") ? (
                     <form action={archiveFamilyMemberAction}>
                       <input type="hidden" name="memberId" value={member.id} />
-                      <Button type="submit" className="w-full bg-slate-200 text-slate-900 hover:bg-slate-300">Profil archivieren</Button>
-                    </form>
-                  ) : (
-                    <p className="text-xs text-slate-500">Profile mit Eltern- oder Betreuer-Login können nicht archiviert werden.</p>
-                  )}
-                  {member.role === "child" ? (
-                    <form action={createChildAccountAction} className="space-y-3 rounded-3xl bg-slate-50 p-4">
-                      <input type="hidden" name="familyMemberId" value={member.id} />
-                      <div>
-                        <p className="text-sm font-semibold text-slate-950">Eigenes Kinderkonto</p>
-                        <p className="text-xs text-slate-500">
-                          Login über Familienname/Eltern-E-Mail + Kinder-Login + eigenes Passwort. Elternpasswort wird nie geteilt.
-                        </p>
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <FormField label="Kinder-Login" name="loginName" placeholder={member.userAccounts[0]?.childLoginName ?? member.name.toLowerCase()} defaultValue={member.userAccounts[0]?.childLoginName ?? ""} required />
-                        <FormField label="Kinder-Passwort" name="password" type="password" minLength={8} placeholder="mind. 8 Zeichen" required />
-                      </div>
-                      <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" name="enabled" defaultChecked={member.userAccounts[0]?.childAccountEnabled ?? true} />
-                        Konto aktiv
-                      </label>
-                      <Button type="submit">Kinderkonto speichern</Button>
+                      <ConfirmButton question={`Profil von ${member.name} archivieren? Es verschwindet aus allen Bereichen, ein eigener Zugang wird gesperrt.`}>Archivieren</ConfirmButton>
                     </form>
                   ) : null}
-                </CardContent>
-              </Card>
+                </div>
+              </Panel>
             ))}
           </div>
         )}
-      </section>
+
+        <div className="grid gap-4">
+          <Panel title="Zugänge für Erwachsene">
+            {accounts.map((account) => (
+              <Row
+                key={account.id}
+                title={<>{account.name}{account.isSelf ? " (du)" : ""}</>}
+                detail={<>{account.email} · {accountRoleLabel(account.role)}{account.enabled ? "" : " · gesperrt"}</>}
+                end={account.canManage ? (
+                  <>
+                    <Drawer label="Passwort" title={`Passwort für ${account.name}`} size="sm" variant="secondary"><PasswordForm accountId={account.id} /></Drawer>
+                    <EnableForm accountId={account.id} enabled={account.enabled} name={account.name} />
+                  </>
+                ) : null}
+              />
+            ))}
+          </Panel>
+          <Panel title="So melden sich Kinder an">
+            {context.family.loginSlug
+              ? <Hint>Familienkennung: <strong className="text-slate-950">{context.family.loginSlug}</strong>. Dazu den Kinder-Login und das Kinder-Passwort eingeben.</Hint>
+              : <Hint>Die Familienkennung entsteht mit dem ersten Kinderzugang.</Hint>}
+          </Panel>
+        </div>
+      </div>
     </div>
   );
 }

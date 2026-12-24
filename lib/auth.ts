@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { homePathForRole } from "@/lib/family-access-policy";
+import { clearLoginAttempts, isLoginBlocked, recordFailedLogin } from "@/lib/login-throttle";
 import { createSessionToken, hashPassword, hashSessionToken, normalizeEmail, verifyPassword } from "@/lib/auth-utils";
 
 export const SESSION_COOKIE_NAME = "familyos_session";
@@ -69,6 +71,8 @@ export async function getCurrentUser() {
       user: {
         include: {
           familyUsers: {
+            // Ein gesperrter Zugang verliert sofort alle Rechte, auch bei laufender Sitzung.
+            where: { childAccountEnabled: true },
             include: { family: true },
             orderBy: { createdAt: "asc" },
           },
@@ -81,7 +85,7 @@ export async function getCurrentUser() {
     if (session) {
       await db.session.delete({ where: { id: session.id } }).catch(() => null);
     }
-    await clearSessionCookie();
+    // Seiten dürfen beim Rendern keine Cookies ändern; das alte Cookie ist ohne Sitzung wertlos.
     return null;
   }
 
@@ -165,16 +169,24 @@ export async function loginAction(formData: FormData) {
     redirect("/login?error=invalid");
   }
 
-  const user = await db.user.findUnique({
-    where: { email: normalizeEmail(parsed.data.email) },
-  });
+  const email = normalizeEmail(parsed.data.email);
+  if (isLoginBlocked(email)) redirect("/login?error=too-many");
 
-  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+  const user = await db.user.findUnique({
+    where: { email },
+    include: { familyUsers: { where: { childAccountEnabled: true }, orderBy: { createdAt: "asc" }, take: 1 } },
+  });
+  const link = user?.familyUsers[0];
+
+  // Kinder melden sich ausschließlich über den Kinder-Login an.
+  if (!user || !link || link.role === "child" || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+    recordFailedLogin(email);
     redirect("/login?error=invalid");
   }
 
+  clearLoginAttempts(email);
   await createSession(user.id);
-  redirect("/app");
+  redirect(homePathForRole(link.role));
 }
 
 export async function logoutAction() {

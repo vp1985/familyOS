@@ -1,170 +1,152 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { FormField } from "@/components/ui/form-field";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { FormField, SelectField } from "@/components/ui/form-field";
+import { Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
 import { formatCents } from "@/lib/finances";
-import {
-  getHouseholdBudgetData,
-  householdBudgetCategorySuggestions,
-  householdBudgetDirectionLabel,
-  householdBudgetKindLabel,
-} from "@/lib/household-budget";
-import {
-  createHouseholdBudgetEntryAction,
-  createHouseholdBudgetPlanItemAction,
-  deactivateHouseholdBudgetPlanItemAction,
-} from "./actions";
+import { getHouseholdBudgetData, householdBudgetCategorySuggestions, householdBudgetKindLabel, summarizeBudgetCategories } from "@/lib/household-budget";
+import { formatInstant, todayKey } from "@/lib/local-time";
+import { createHouseholdBudgetEntryAction, createHouseholdBudgetPlanItemAction, deactivateHouseholdBudgetPlanItemAction, deleteHouseholdBudgetEntryAction } from "./actions";
 
-function errorText(error?: string) {
-  if (error === "invalid-amount") return "Bitte gib einen gültigen Betrag ein, z. B. 50 oder 50,00.";
-  if (error === "invalid-plan-item") return "Bitte fülle Titel, Kategorie und Betrag aus.";
-  if (error === "invalid-entry") return "Bitte fülle die Ausgabe/Einnahme vollständig aus.";
-  if (error === "invalid-date") return "Bitte wähle ein gültiges Datum.";
-  return null;
+function shiftMonth(month: string, offset: number) {
+  const [year, value] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, value - 1 + offset, 1)).toISOString().slice(0, 7);
 }
 
-const directionOptions = [
-  ["INCOME", "Einnahme"],
-  ["EXPENSE", "Ausgabe"],
-] as const;
+function monthLabel(month: string) {
+  return new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00.000Z`));
+}
 
-const kindOptions = [
-  ["FIXED", "Fixkosten"],
-  ["VARIABLE", "Variabel"],
-  ["SAVING", "Sparen"],
-  ["DEBT", "Schulden"],
-  ["OTHER", "Sonstiges"],
-] as const;
+function DirectionSelect() {
+  return (
+    <SelectField label="Art" name="direction" defaultValue="EXPENSE">
+      <option value="EXPENSE">Ausgabe</option>
+      <option value="INCOME">Einnahme</option>
+    </SelectField>
+  );
+}
 
-export default async function BudgetPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string; month?: string }>;
-}) {
-  const params = await searchParams;
-  const { month, planItems, entries, summary } = await getHouseholdBudgetData(params.month);
-  const error = errorText(params.error);
+function Amount({ direction, cents }: { direction: string; cents: number }) {
+  const income = direction === "INCOME";
+  return <strong className={income ? "text-emerald-700" : "text-rose-700"}>{income ? "+" : "−"}{formatCents(cents)}</strong>;
+}
+
+export default async function BudgetPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  const { month, planItems, entries, summary } = await getHouseholdBudgetData((await searchParams).month);
+  const categories = summarizeBudgetCategories(planItems, entries);
+  const defaultDate = todayKey().startsWith(month) ? todayKey() : `${month}-01`;
 
   return (
     <div className="space-y-5">
-      <section className="rounded-3xl bg-slate-950 p-5 text-white shadow-sm">
-        <p className="text-sm text-slate-300">Eltern-Haushaltsplan</p>
-        <h2 className="mt-2 text-3xl font-bold">{formatCents(summary.plannedBalanceCents)}</h2>
-        <p className="mt-2 text-sm text-slate-300">Geplant übrig pro Monat · Ist diesen Monat: {formatCents(summary.actualBalanceCents)}</p>
+      <PageHeader
+        title="Haushalt"
+        description="Plan und tatsächliche Ausgaben der Eltern. Für Kinder und Betreuer nicht sichtbar."
+        actions={(
+          <nav aria-label="Monat wählen" className="flex items-center gap-2">
+            <Button asChild size="sm" variant="secondary"><Link href={`/app/budget?month=${shiftMonth(month, -1)}`} aria-label="Vorheriger Monat">←</Link></Button>
+            <span className="min-w-32 text-center text-sm font-semibold">{monthLabel(month)}</span>
+            <Button asChild size="sm" variant="secondary"><Link href={`/app/budget?month=${shiftMonth(month, 1)}`} aria-label="Nächster Monat">→</Link></Button>
+          </nav>
+        )}
+      />
+
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <Stat label="Übrig laut Plan" value={formatCents(summary.plannedBalanceCents)} tone={summary.plannedBalanceCents < 0 ? "red" : "green"} />
+        <Stat label="Übrig tatsächlich" value={formatCents(summary.actualBalanceCents)} tone={summary.actualBalanceCents < 0 ? "red" : "green"} />
+        <Stat label="Einnahmen geplant" value={formatCents(summary.plannedIncomeCents)} />
+        <Stat label="Einnahmen tatsächlich" value={formatCents(summary.actualIncomeCents)} />
+        <Stat label="Ausgaben geplant" value={formatCents(summary.plannedExpenseCents)} />
+        <Stat label="Ausgaben tatsächlich" value={formatCents(summary.actualExpenseCents)} />
       </section>
 
-      {error ? <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{error}</p> : null}
+      <datalist id="budget-categories">{householdBudgetCategorySuggestions.map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>
 
-      <section className="grid grid-cols-2 gap-3">
-        <Card><CardContent><p className="text-xs font-semibold uppercase text-emerald-700">Geplante Einnahmen</p><p className="mt-1 text-xl font-black text-slate-950">{formatCents(summary.plannedIncomeCents)}</p></CardContent></Card>
-        <Card><CardContent><p className="text-xs font-semibold uppercase text-rose-700">Geplante Ausgaben</p><p className="mt-1 text-xl font-black text-slate-950">{formatCents(summary.plannedExpenseCents)}</p></CardContent></Card>
-        <Card><CardContent><p className="text-xs font-semibold uppercase text-emerald-700">Ist-Einnahmen {month}</p><p className="mt-1 text-xl font-black text-slate-950">{formatCents(summary.actualIncomeCents)}</p></CardContent></Card>
-        <Card><CardContent><p className="text-xs font-semibold uppercase text-rose-700">Ist-Ausgaben {month}</p><p className="mt-1 text-xl font-black text-slate-950">{formatCents(summary.actualExpenseCents)}</p></CardContent></Card>
-      </section>
-
-      <Card>
-        <CardHeader><CardTitle>Monatlichen Posten planen</CardTitle></CardHeader>
-        <CardContent>
-          <form action={createHouseholdBudgetPlanItemAction} className="space-y-4">
-            <FormField label="Titel" name="title" placeholder="Miete" required />
-            <FormField label="Kategorie" name="category" placeholder="Wohnen" list="budget-categories" required />
-            <FormField label="Betrag" name="amount" placeholder="850,00" inputMode="decimal" required />
-            <div className="grid grid-cols-2 gap-3">
-              <label className="grid gap-1 text-sm font-medium text-slate-700">
-                Art
-                <select name="direction" className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3 text-base text-slate-950" defaultValue="EXPENSE">
-                  {directionOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm font-medium text-slate-700">
-                Typ
-                <select name="kind" className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3 text-base text-slate-950" defaultValue="FIXED">
-                  {kindOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
-            </div>
-            <datalist id="budget-categories">
-              {householdBudgetCategorySuggestions.map((suggestion) => <option key={suggestion} value={suggestion} />)}
-            </datalist>
-            <Button className="w-full" type="submit">Posten speichern</Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader><CardTitle>Ausgabe oder Einnahme eintragen</CardTitle></CardHeader>
-        <CardContent>
-          <form action={createHouseholdBudgetEntryAction} className="space-y-4">
-            <label className="grid gap-1 text-sm font-medium text-slate-700">
-              Planposten optional
-              <select name="planItemId" className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3 text-base text-slate-950">
-                <option value="">Freier Eintrag</option>
-                {planItems.map((item) => <option key={item.id} value={item.id}>{item.title} · {formatCents(item.amountCents)}</option>)}
-              </select>
-            </label>
-            <FormField label="Titel" name="title" placeholder="Wocheneinkauf" required />
-            <FormField label="Kategorie" name="category" placeholder="Lebensmittel" list="budget-categories" required />
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Betrag" name="amount" placeholder="73,45" inputMode="decimal" required />
-              <FormField label="Datum" name="occurredAt" type="date" />
-            </div>
-            <label className="grid gap-1 text-sm font-medium text-slate-700">
-              Art
-              <select name="direction" className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3 text-base text-slate-950" defaultValue="EXPENSE">
-                {directionOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <Button className="w-full" type="submit">Eintrag speichern</Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <section className="space-y-3">
-        <h3 className="text-lg font-semibold text-slate-950">Geplante Posten</h3>
-        {planItems.length === 0 ? (
-          <Card><CardContent className="text-sm text-slate-600">Noch keine Budgetposten. Starte mit Gehalt, Miete, Lebensmittel oder Sparen.</CardContent></Card>
-        ) : (
-          <div className="grid gap-3">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+          <Panel title="Ausgaben nach Kategorie" className="xl:col-span-2">
+            {categories.length === 0 ? <Hint>Sobald Posten oder Buchungen da sind, siehst du hier Plan und Ist je Kategorie.</Hint> : null}
+            {categories.map((category) => {
+              const share = category.plannedCents > 0 ? Math.min(100, Math.round((category.actualCents / category.plannedCents) * 100)) : 100;
+              const over = category.actualCents > category.plannedCents;
+              return (
+                <div key={category.category} className="text-sm">
+                  <div className="flex justify-between gap-3"><span className="font-medium">{category.category}</span><span className={over ? "font-semibold text-rose-700" : "text-slate-600"}>{formatCents(category.actualCents)} von {formatCents(category.plannedCents)}</span></div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${over ? "bg-rose-500" : "bg-emerald-500"}`} style={{ width: `${category.actualCents === 0 ? 0 : share}%` }} /></div>
+                </div>
+              );
+            })}
+          </Panel>
+          <Panel title="Buchungen" badge={entries.length}>
+            {entries.length === 0 ? <Hint>Für diesen Monat ist noch nichts eingetragen.</Hint> : null}
+            {entries.map((entry) => (
+              <Row
+                key={entry.id}
+                title={entry.title}
+                detail={`${entry.category} · ${formatInstant(entry.occurredAt, { dateStyle: "short" })}`}
+                end={(
+                  <>
+                    <Amount direction={entry.direction} cents={entry.amountCents} />
+                    <form action={deleteHouseholdBudgetEntryAction.bind(null, entry.id)}><ConfirmButton question={`„${entry.title}“ löschen?`} aria-label={`${entry.title} löschen`}>×</ConfirmButton></form>
+                  </>
+                )}
+              />
+            ))}
+          </Panel>
+          <Panel title="Geplante Posten pro Monat" badge={planItems.length}>
+            {planItems.length === 0 ? <Hint>Starte mit Gehalt, Miete, Lebensmitteln oder Sparen.</Hint> : null}
             {planItems.map((item) => (
-              <Card key={item.id}>
-                <CardContent className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-950">{item.title}</p>
-                    <p className="text-xs text-slate-500">{householdBudgetDirectionLabel(item.direction)} · {householdBudgetKindLabel(item.kind)} · {item.category}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className={item.direction === "INCOME" ? "font-black text-emerald-700" : "font-black text-rose-700"}>{item.direction === "INCOME" ? "+" : "-"}{formatCents(item.amountCents)}</p>
+              <Row
+                key={item.id}
+                title={item.title}
+                detail={`${item.category} · ${householdBudgetKindLabel(item.kind)}`}
+                end={(
+                  <>
+                    <Amount direction={item.direction} cents={item.amountCents} />
                     <form action={deactivateHouseholdBudgetPlanItemAction}>
                       <input type="hidden" name="itemId" value={item.id} />
-                      <button type="submit" className="text-xs font-semibold text-slate-400">ausblenden</button>
+                      <ConfirmButton question={`„${item.title}“ aus dem Plan nehmen?`} aria-label={`${item.title} entfernen`}>×</ConfirmButton>
                     </form>
-                  </div>
-                </CardContent>
-              </Card>
+                  </>
+                )}
+              />
             ))}
-          </div>
-        )}
-      </section>
+          </Panel>
+        </div>
 
-      <section className="space-y-3">
-        <h3 className="text-lg font-semibold text-slate-950">Ist-Buchungen {month}</h3>
-        {entries.length === 0 ? (
-          <Card><CardContent className="text-sm text-slate-600">Noch keine Ist-Buchungen für diesen Monat.</CardContent></Card>
-        ) : (
-          <div className="grid gap-3">
-            {entries.map((entry) => (
-              <Card key={entry.id}>
-                <CardContent className="flex items-center justify-between gap-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-950">{entry.title}</p>
-                    <p className="text-xs text-slate-500">{entry.category} · {new Intl.DateTimeFormat("de-DE").format(entry.occurredAt)}</p>
-                  </div>
-                  <p className={entry.direction === "INCOME" ? "font-black text-emerald-700" : "font-black text-rose-700"}>{entry.direction === "INCOME" ? "+" : "-"}{formatCents(entry.amountCents)}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </section>
+        <div className="grid gap-4">
+          <Panel title="Eintragen">
+            <form action={createHouseholdBudgetEntryAction} className="grid gap-3">
+              <input type="hidden" name="month" value={month} />
+              <FormField label="Titel" name="title" placeholder="z. B. Wocheneinkauf" required />
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="Betrag in €" name="amount" placeholder="73,45" inputMode="decimal" required />
+                <FormField label="Datum" name="occurredAt" type="date" defaultValue={defaultDate} />
+                <FormField label="Kategorie" name="category" placeholder="Lebensmittel" list="budget-categories" required />
+                <DirectionSelect />
+              </div>
+              <SelectField label="Gehört zu Posten (optional)" name="planItemId" defaultValue="">
+                <option value="">Freier Eintrag</option>
+                {planItems.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+              </SelectField>
+              <Button type="submit">Eintrag speichern</Button>
+            </form>
+          </Panel>
+          <Panel title="Monatlichen Posten planen">
+            <form action={createHouseholdBudgetPlanItemAction} className="grid gap-3">
+              <FormField label="Titel" name="title" placeholder="z. B. Miete" required />
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="Betrag in €" name="amount" placeholder="850,00" inputMode="decimal" required />
+                <FormField label="Kategorie" name="category" placeholder="Wohnen" list="budget-categories" required />
+                <DirectionSelect />
+                <SelectField label="Typ" name="kind" defaultValue="FIXED">
+                  {(["FIXED", "VARIABLE", "SAVING", "DEBT", "OTHER"] as const).map((kind) => <option key={kind} value={kind}>{householdBudgetKindLabel(kind)}</option>)}
+                </SelectField>
+              </div>
+              <Button type="submit">Posten speichern</Button>
+            </form>
+          </Panel>
+        </div>
+      </div>
     </div>
   );
 }

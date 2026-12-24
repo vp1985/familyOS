@@ -1,96 +1,52 @@
-# FamilyOS / Familien-Cockpit
+# FamilyOS
 
-Mobile-first MVP für Familien-Finanzen, Regeln, Konsequenzen und Belohnungen.
+Familien-Cockpit für Alltag, Kinder, Geld und Organisation. Läuft am PC im breiten Layout mit Seitenleiste (ab 1024 px) und am Handy mit unterer Leiste.
 
-## Aktueller Stand: Sprint 3
+Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma und PostgreSQL.
 
-Umgesetzt:
+## Funktionen
 
-- Next.js App Router mit TypeScript und Tailwind CSS
-- PostgreSQL per Docker Compose auf Host-Port `54329`
-- Prisma 6.19.3 mit V1-Kernschema (`User`, `Family`, `FamilyUser`, `FamilyMember`)
-- eigene Cookie-basierte Registrierung, Login und Logout
-- Passwort-Hashing mit `scrypt`
-- transaktionale Familien-Erstellung beim Registrieren
-- geschützter `/app`-Bereich mit Server-Component-Familienkontext
-- Dashboard mit echtem Familiennamen, Nutzer, Kinderanzahl, Familienprofilen und Kinder-Geldsumme
-- Familienseite zum Anlegen von Kinder-, Eltern- und sonstigen Profilen
-- automatische Kinderkonten für neue Kinderprofile
-- Kinder-Finanzseite unter `/app/finance` mit Guthaben je Kind, Gesamtguthaben und Verlauf
-- Geldbewegungen für `Taschengeld`, `Leihe/Ausgabe`, `Rückzahlung` und `Korrektur auf Betrag`
-- serverseitig gescopte `FamilyMember`-, `FinanceAccount`- und `MoneyTransaction`-Queries und Server Actions
-- mobile App-Shell mit Header und Bottom Navigation
-- Healthcheck unter `/app/health`
-- Unit-Tests für Auth-Utilities, FamilyMember-Input und Geldlogik
+| Gruppe | Bereiche |
+|---|---|
+| Alltag | Start, Kalender (mit iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan |
+| Kinder | Kinder-Modus, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
+| Geld | Kinderkonten, Haushaltsbudget, Projekte mit geteilten Ausgaben |
+| Organisation | Planung, Beziehungen, Renovierung (abschaltbar), Tools, Familie, Einstellungen |
 
-Noch nicht umgesetzt:
+## Rollen
 
-- gemeinsame Ausgaben und Projekt-Splits zwischen mehreren Personen
-- Regeln, Konsequenzen, Belohnungen und Punkte
-- Einladungen für weitere Eltern/Betreuer
-- Bearbeiten/Löschen von Familienprofilen
-- Bearbeiten/Löschen/Storno von Geldbewegungen
+| | Eltern | Betreuung | Kind |
+|---|---|---|---|
+| Kalender, Essensplan, Regeln, Tools | verwalten | lesen | lesen |
+| Aufgaben | verwalten, bestätigen | sehen, abhaken | nur eigene, abhaken |
+| Listen | verwalten | abhaken | eigene, im Kinder-Modus |
+| Punkte und Badges | vergeben | nein | Rangliste und Badges aller Kinder |
+| Geld, Medienzeit, Folgen | alle | nein | nur eigene |
+| Budget, Projekte, Planung, Beziehungen, Renovierung, Einstellungen | ja | nein | nein |
+
+- Wer die Familie anlegt, verwaltet auch die Zugänge weiterer Eltern. Weitere Eltern verwalten Betreuungs- und Kinderzugänge.
+- Hakt die Betreuung eine Aufgabe mit Geldbonus ab, müssen die Eltern sie noch bestätigen.
+- Die Liste der sichtbaren Bereiche steht in `lib/family-access-policy.ts`. Jede Datenfunktion prüft die Rolle zusätzlich selbst.
 
 ## Lokaler Start
 
 ```bash
-cd ~/familienapp/app
 cp .env.example .env
 npm install
-```
-
-## Datenbank starten
-
-```bash
-docker compose create postgres
-docker compose start postgres
-```
-
-Health prüfen:
-
-```bash
-docker compose ps
-```
-
-## Prisma
-
-Client generieren:
-
-```bash
-npm run db:generate
-```
-
-Migration ausführen:
-
-```bash
-npm run db:migrate -- --name init
-```
-
-Sprint-3-Migration heißt aktuell `add_child_finances`.
-
-Prisma Studio optional:
-
-```bash
-npm run db:studio
-```
-
-## App starten
-
-```bash
+docker compose up -d postgres
+npx prisma migrate deploy
 npm run dev
 ```
 
-Dann öffnen:
+Danach <http://localhost:3000/register> öffnen. Zugänge für Kinder und Betreuung legst du unter **Familie** an.
 
-- Startseite: <http://localhost:3000>
-- Registrierung: <http://localhost:3000/register>
-- Login: <http://localhost:3000/login>
-- App-Dashboard: <http://localhost:3000/app>
-- Familie/Kinderprofile: <http://localhost:3000/app/family>
-- Kinder-Finanzen: <http://localhost:3000/app/finance>
-- Healthcheck: <http://localhost:3000/app/health>
+Datenbank leeren und neu aufbauen (löscht alle Daten):
 
-## Checks
+```bash
+npx prisma migrate reset
+```
+
+## Prüfen
 
 ```bash
 npm test
@@ -98,37 +54,19 @@ npm run lint
 npm run build
 ```
 
-## Manuelle Smoke-Checks
+Ist `DATABASE_URL` gesetzt, laufen auch die Datenbanktests; sie räumen ihre Testdaten selbst wieder weg. Dieselben Prüfungen laufen bei jedem Pull Request auf GitHub.
 
-### Sprint 1: Auth
+## Zeiten im Code
 
-1. `/register` öffnen.
-2. Name, E-Mail, Passwort mit mindestens 8 Zeichen und Familienname eintragen.
-3. Absenden und Weiterleitung nach `/app` prüfen.
-4. Dashboard muss Familienname, Nutzername und Rolle `owner` anzeigen.
-5. Logout klicken und prüfen, dass `/login` erscheint.
-6. Mit derselben E-Mail und Passwort erneut einloggen.
+- Fälligkeiten, Termine und Mahlzeiten sind **Wandzeit**: Die UTC-Felder des Datums enthalten die Uhrzeit, wie sie in der Familie auf der Uhr steht.
+- Erstellungszeiten, Medien-Sperren und Zeitmessung sind echte Zeitpunkte und werden in `Europe/Berlin` angezeigt.
 
-### Sprint 2: Familienprofile
+Umrechnung und Formatierung stehen in `lib/local-time.ts`.
 
-1. Eingeloggt `/app/family` öffnen.
-2. Profilname eintragen, Rolle `Kind` wählen und optional Icon/Farbe setzen.
-3. Speichern und prüfen, dass das Profil in der Liste erscheint.
-4. `/app` öffnen und prüfen, dass Kinderanzahl und Profilkarte aktualisiert sind.
+## Kalender abgleichen
 
-### Sprint 3: Kinder-Finanzen
+Verbundene iCal-Feeds lassen sich in der App von Hand abgleichen oder regelmäßig per Cron:
 
-1. Eingeloggt `/app/finance` öffnen.
-2. Prüfen, dass jedes Kinderprofil ein Kinderkonto und das Gesamtguthaben angezeigt wird.
-3. Kind wählen, Betrag z. B. `10,50`, Art `Taschengeld / Plus` und Titel eintragen.
-4. Speichern und prüfen, dass Guthaben, Kinderkonto und Verlauf aktualisiert sind.
-5. Optional `Leihe / Ausgabe`, `Rückzahlung` und `Korrektur auf Betrag` testen.
-
-## Wichtige Architektur-Regeln
-
-- Planungsdokumente bleiben unter `~/familienapp/planung`.
-- App-Code liegt unter `~/familienapp/app`.
-- `familyId` darf später nie vom Client vertraut werden.
-- Alle Familienabfragen müssen über serverseitigen Familienkontext gescoped werden.
-- Geld- und Punkte-Module müssen transaktional schreiben, sobald sie Salden verändern.
-- Für Geldbeträge intern immer Cent-Integer verwenden, nie Float-Werte.
+```bash
+npm run calendar:sync
+```

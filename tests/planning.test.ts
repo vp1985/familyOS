@@ -260,7 +260,7 @@ test("familienfremde Verknüpfungen werden vor dem Persistieren abgelehnt", () =
 
 test("Planung ist als integrierter App-Bereich mit allen Klammerpunkten verdrahtet", () => {
   const schema = readFileSync("prisma/schema.prisma", "utf8");
-  const nav = readFileSync("components/layout/bottom-nav.tsx", "utf8");
+  const nav = readFileSync("components/layout/nav-items.ts", "utf8");
   const dashboard = readFileSync("app/app/page.tsx", "utf8");
   const overview = readFileSync("app/app/planning/page.tsx", "utf8");
   const detail = readFileSync("app/app/planning/[planningId]/page.tsx", "utf8");
@@ -277,7 +277,7 @@ test("Planung ist als integrierter App-Bereich mit allen Klammerpunkten verdraht
   assert.doesNotMatch(planningModel, /\n\s+title\s+String/);
   assert.doesNotMatch(planningModel, /\n\s+startsAt\s+DateTime/);
   assert.match(nav, /href: "\/app\/planning", label: "Planung"/);
-  assert.match(dashboard, /href="\/app\/planning"/);
+  assert.match(dashboard, /\/app\/planning/);
   assert.match(overview, /Geburtstage, Urlaube, Besuche & Ausflüge/);
   assert.match(detail, /Gäste & Einkaufshinweise/);
   assert.match(detail, /Aufgaben & Zuständigkeiten/);

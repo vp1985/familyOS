@@ -1,19 +1,23 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireChildContext, requireFamilyAdmin } from "@/lib/family-context";
-import { applyMoneyTransaction, parseEuroToCents } from "@/lib/money";
+import type { Prisma } from "@prisma/client";
+import { mayAutoConfirmTask } from "@/lib/family-access-policy";
+import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
+import { bookMoneyWithTransaction } from "@/lib/finances";
+import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
+import { parseEuroToCents } from "@/lib/money";
 
 export type TaskStatus = "open" | "in_progress" | "done" | "confirmed" | "skipped" | "missed";
 export type TaskRecurrenceType = "once" | "daily" | "weekly" | "monthly" | "weekdays";
 
 type InvalidInput = { success: false };
 type RewardFields = {
-  drachmenReward?: number;
-  xpReward?: number;
-  moneyRewardCents?: number;
-  badgeRewardTitle?: string;
-  badgeRewardIcon?: string;
+  drachmenReward?: number | null;
+  xpReward?: number | null;
+  moneyRewardCents?: number | null;
+  badgeRewardTitle?: string | null;
+  badgeRewardIcon?: string | null;
 };
 
 const taskStatusLabels: Record<TaskStatus, string> = {
@@ -127,42 +131,34 @@ export function parseTaskStatusInput(status: string | null | undefined) {
   return { status: status as TaskStatus };
 }
 
-function withTime(date: Date, dueTime?: string) {
+function withTime(date: Date, dueTime?: string | null) {
   const result = new Date(date);
   const [hours = "0", minutes = "0"] = (dueTime ?? "00:00").split(":");
   result.setUTCHours(Number(hours), Number(minutes), 0, 0);
   return result;
 }
 
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setUTCDate(next.getUTCDate() + days);
-  return next;
+export const TASK_HORIZON_DAYS = 30;
+
+/** Monatsserien behalten ihren Tag; im kürzeren Monat gilt der letzte Tag (31.01. → 28.02. → 31.03.). */
+function addMonthsClamped(date: Date, months: number) {
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, Math.min(date.getUTCDate(), lastDay)));
 }
 
-function addMonths(date: Date, months: number) {
-  const next = new Date(date);
-  next.setUTCMonth(next.getUTCMonth() + months);
-  return next;
-}
-
-function occurrenceDates(input: { recurrenceType: TaskRecurrenceType; weekdays: number[]; startsAt: Date; endsAt?: Date; horizonDays: number }) {
-  const horizonEnd = addDays(input.startsAt, input.horizonDays);
-  const end = input.endsAt && input.endsAt < horizonEnd ? input.endsAt : horizonEnd;
-  const dates: Date[] = [];
-
+function occurrenceDates(input: { recurrenceType: TaskRecurrenceType; weekdays: number[]; startsAt: Date; endsAt?: Date | null; from: Date; until: Date }) {
   if (input.recurrenceType === "once") return [input.startsAt];
 
-  if (input.recurrenceType === "monthly") {
-    for (let cursor = new Date(input.startsAt); cursor <= end; cursor = addMonths(cursor, 1)) dates.push(new Date(cursor));
-    return dates;
+  const end = input.endsAt && input.endsAt < input.until ? input.endsAt : input.until;
+  const dates: Date[] = [];
+  for (let step = 0; ; step += 1) {
+    const cursor = input.recurrenceType === "monthly"
+      ? addMonthsClamped(input.startsAt, step)
+      : addWallDays(input.startsAt, input.recurrenceType === "weekly" ? step * 7 : step);
+    if (cursor > end) return dates;
+    if (cursor < input.from) continue;
+    if (input.recurrenceType !== "weekdays" || input.weekdays.includes(cursor.getUTCDay())) dates.push(cursor);
   }
-
-  const step = input.recurrenceType === "weekly" ? 7 : 1;
-  for (let cursor = new Date(input.startsAt); cursor <= end; cursor = addDays(cursor, step)) {
-    if (input.recurrenceType !== "weekdays" || input.weekdays.includes(cursor.getUTCDay())) dates.push(new Date(cursor));
-  }
-  return dates;
 }
 
 export function generateTaskOccurrences(input: {
@@ -172,9 +168,12 @@ export function generateTaskOccurrences(input: {
   recurrenceType: TaskRecurrenceType;
   weekdays: number[];
   startsAt: Date;
-  endsAt?: Date;
-  dueTime?: string;
+  endsAt?: Date | null;
+  dueTime?: string | null;
   horizonDays?: number;
+  /** Zeitraum für das Fortschreiben einer Serie; ohne Angabe gilt startsAt bis startsAt + horizonDays. */
+  from?: Date;
+  until?: Date;
   rewards?: RewardFields;
   requiresConfirmation?: boolean;
 }) {
@@ -183,7 +182,8 @@ export function generateTaskOccurrences(input: {
     weekdays: input.weekdays,
     startsAt: input.startsAt,
     endsAt: input.endsAt,
-    horizonDays: input.horizonDays ?? 30,
+    from: input.from ?? input.startsAt,
+    until: input.until ?? addWallDays(input.startsAt, input.horizonDays ?? TASK_HORIZON_DAYS),
   });
 
   return dates.flatMap((date) => input.familyMemberIds.map((familyMemberId) => ({
@@ -235,34 +235,140 @@ export function buildTaskRewardOperations(input: {
 }
 
 async function ensureMembers(familyId: string, memberIds: string[]) {
-  const members = await db.familyMember.findMany({ where: { familyId, id: { in: memberIds } } });
+  const members = await db.familyMember.findMany({ where: { archivedAt: null, familyId, id: { in: memberIds } } });
   return members.length === new Set(memberIds).size ? members : null;
 }
 
-export async function getTasksPageData() {
-  const context = await requireFamilyAdmin();
-  const today = new Date();
-  today.setUTCHours(23, 59, 59, 999);
-  const [members, occurrences] = await Promise.all([
-    db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+type TaskSeries = Prisma.TaskTemplateGetPayload<{ include: { subtasks: true; assignments: true } }>;
+
+function buildOccurrenceRows(template: TaskSeries, familyMemberIds: string[], from: Date, until: Date) {
+  return generateTaskOccurrences({
+    taskTemplateId: template.id,
+    title: template.title,
+    familyMemberIds,
+    recurrenceType: template.recurrenceType,
+    weekdays: template.weekdays,
+    startsAt: template.startsAt ?? from,
+    endsAt: template.endsAt,
+    dueTime: template.dueTime,
+    rewards: template,
+    requiresConfirmation: template.requiresConfirmation,
+    from,
+    until,
+  }).map((occurrence) => ({
+    familyId: template.familyId,
+    ...occurrence,
+    drachmenReward: occurrence.drachmenReward || null,
+    xpReward: occurrence.xpReward || null,
+    moneyRewardCents: occurrence.moneyRewardCents || null,
+    badgeRewardTitle: occurrence.badgeRewardTitle || null,
+    badgeRewardIcon: occurrence.badgeRewardTitle ? occurrence.badgeRewardIcon : null,
+    subtasks: { create: template.subtasks.map((subtask) => ({ titleSnapshot: subtask.title, position: subtask.position })) },
+  }));
+}
+
+/**
+ * Schreibt wiederkehrende Aufgaben fort und markiert überholte Termine als verpasst.
+ * Läuft beim Öffnen der Aufgaben-, Start- und Kinderseite; ein eigener Cronjob ist nicht nötig.
+ */
+export async function refreshTaskSeries(familyId: string, now = wallNow()) {
+  const today = startOfWallDay(now);
+  const until = addWallDays(today, TASK_HORIZON_DAYS);
+  const refillBefore = addWallDays(today, TASK_HORIZON_DAYS - 7);
+  const due = await db.taskTemplate.findMany({
+    where: {
+      familyId,
+      isActive: true,
+      recurrenceType: { not: "once" },
+      startsAt: { not: null },
+      OR: [{ generatedUntil: null }, { generatedUntil: { lt: refillBefore } }],
+    },
+    include: { subtasks: true, assignments: { where: { member: { archivedAt: null } } } },
+  });
+
+  for (const template of due) {
+    if (!template.startsAt) continue;
+    // Serien aus der Zeit vor generatedUntil haben Termine für die ersten 30 Tage.
+    const generatedUntil = template.generatedUntil ?? addWallDays(template.startsAt, TASK_HORIZON_DAYS);
+    const nextDay = addWallDays(generatedUntil, 1);
+    const from = nextDay > today ? nextDay : today;
+    if (from > until) continue;
+    await db.$transaction(async (tx) => {
+      // Nur ein paralleler Aufruf gewinnt, sonst entstünden doppelte Termine.
+      const claimed = await tx.taskTemplate.updateMany({
+        where: { id: template.id, generatedUntil: template.generatedUntil },
+        data: { generatedUntil: until },
+      });
+      if (claimed.count !== 1) return;
+      for (const data of buildOccurrenceRows(template, template.assignments.map((assignment) => assignment.familyMemberId), from, until)) {
+        await tx.taskOccurrence.create({ data });
+      }
+    });
+  }
+
+  await db.$executeRaw`
+    UPDATE "TaskOccurrence" AS o SET "status" = 'missed', "updatedAt" = now()
+    FROM "TaskTemplate" AS t
+    WHERE t."id" = o."taskTemplateId" AND o."familyId" = ${familyId}
+      AND t."recurrenceType" <> 'once' AND o."status" = 'open' AND o."dueAt" < ${today}
+      AND EXISTS (
+        SELECT 1 FROM "TaskOccurrence" AS n
+        WHERE n."taskTemplateId" = o."taskTemplateId" AND n."familyMemberId" = o."familyMemberId"
+          AND n."dueAt" > o."dueAt" AND n."dueAt" <= ${endOfWallDay(now)}
+      )`;
+}
+
+export async function getTasksPageData(filter: { memberId?: string; showAll?: boolean } = {}) {
+  const context = await requireEverydayContext(["owner", "admin", "viewer"]);
+  await refreshTaskSeries(context.family.id);
+  const now = wallNow();
+  const today = endOfWallDay(now);
+  const upcomingLimit = addWallDays(today, 7);
+  const confirmedSince = addWallDays(startOfWallDay(now), -14);
+  const memberFilter = { member: { archivedAt: null }, ...(filter.memberId ? { familyMemberId: filter.memberId } : {}) };
+  const include = {
+    member: true,
+    taskTemplate: { select: { recurrenceType: true, isActive: true, description: true } },
+    subtasks: { orderBy: { position: "asc" as const } },
+    checklistInstances: { include: { items: true }, orderBy: { createdAt: "desc" as const } },
+  };
+  const [members, active, finished, hiddenUpcomingCount] = await Promise.all([
+    db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.taskOccurrence.findMany({
-      where: { familyId: context.family.id },
-      include: { member: true, subtasks: { orderBy: { position: "asc" } }, checklistInstances: { include: { items: true }, orderBy: { createdAt: "desc" } } },
+      where: {
+        familyId: context.family.id,
+        ...memberFilter,
+        OR: [
+          { status: { in: ["in_progress", "done"] } },
+          { status: "open", ...(filter.showAll ? {} : { OR: [{ dueAt: null }, { dueAt: { lte: upcomingLimit } }] }) },
+        ],
+      },
+      include,
       orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
-      take: 80,
+      take: 300,
     }),
+    db.taskOccurrence.findMany({
+      where: { familyId: context.family.id, ...memberFilter, status: "confirmed", confirmedAt: { gte: confirmedSince } },
+      include,
+      orderBy: { confirmedAt: "desc" },
+      take: 30,
+    }),
+    filter.showAll ? Promise.resolve(0) : db.taskOccurrence.count({ where: { familyId: context.family.id, ...memberFilter, status: "open", dueAt: { gt: upcomingLimit } } }),
   ]);
+  // Betreuer sehen keine Geldbeträge.
+  const occurrences = [...active, ...finished].map((item) => context.canManage ? item : { ...item, moneyRewardCents: null, fixedAmountCents: null, hourlyRateCents: null });
   return {
     context,
     members,
-    todayOpen: occurrences.filter((item) => item.status === "open" && item.dueAt && item.dueAt <= today).slice(0, 6),
+    today,
+    hiddenUpcomingCount,
     groups: groupTaskOccurrencesByStatus(occurrences),
   };
 }
 
 export async function getNewTaskPageData() {
   const context = await requireFamilyAdmin();
-  const members = await db.familyMember.findMany({ where: { familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
+  const members = await db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
   return { context, members };
 }
 
@@ -273,79 +379,81 @@ export async function createTaskTemplate(formData: FormData) {
   const members = await ensureMembers(context.family.id, parsed.familyMemberIds);
   if (!members) redirect("/app/tasks/new?error=invalid-member");
 
-  const template = await db.taskTemplate.create({
-    data: {
-      familyId: context.family.id,
-      title: parsed.title,
-      description: parsed.description || null,
-      category: parsed.category,
-      priority: parsed.priority,
-      requiresConfirmation: parsed.requiresConfirmation,
-      recurrenceType: parsed.recurrenceType,
-      weekdays: parsed.weekdays,
-      startsAt: parsed.startsAt,
-      endsAt: parsed.endsAt,
-      dueTime: parsed.dueTime,
-      drachmenReward: parsed.drachmenReward || null,
-      xpReward: parsed.xpReward || null,
-      moneyRewardCents: parsed.moneyRewardCents || null,
-      badgeRewardTitle: parsed.badgeRewardTitle || null,
-      badgeRewardIcon: parsed.badgeRewardIcon || null,
-      createdByUserId: context.user.id,
-      assignments: { create: parsed.familyMemberIds.map((familyMemberId) => ({ familyMemberId })) },
-      subtasks: { create: parsed.subtasks.map((title, position) => ({ title, position })) },
-    },
-    include: { subtasks: true },
-  });
+  const today = startOfWallDay(wallNow());
+  // Eine Serie mit Start in der Vergangenheit erzeugt keine rückwirkenden Aufgaben.
+  const from = parsed.recurrenceType !== "once" && parsed.startsAt < today ? today : parsed.startsAt;
+  const until = addWallDays(from, TASK_HORIZON_DAYS);
 
-  const occurrences = generateTaskOccurrences({
-    taskTemplateId: template.id,
-    title: template.title,
-    familyMemberIds: parsed.familyMemberIds,
-    recurrenceType: parsed.recurrenceType,
-    weekdays: parsed.weekdays,
-    startsAt: parsed.startsAt,
-    endsAt: parsed.endsAt,
-    dueTime: parsed.dueTime,
-    rewards: parsed,
-    requiresConfirmation: parsed.requiresConfirmation,
-  });
-
-  await db.$transaction(
-    occurrences.map((occurrence) => db.taskOccurrence.create({
+  return db.$transaction(async (tx) => {
+    const template = await tx.taskTemplate.create({
       data: {
         familyId: context.family.id,
-        ...occurrence,
-        drachmenReward: occurrence.drachmenReward || null,
-        xpReward: occurrence.xpReward || null,
-        moneyRewardCents: occurrence.moneyRewardCents || null,
-        badgeRewardTitle: occurrence.badgeRewardTitle || null,
-        badgeRewardIcon: occurrence.badgeRewardTitle ? occurrence.badgeRewardIcon : null,
-        subtasks: { create: parsed.subtasks.map((title, position) => ({ titleSnapshot: title, position })) },
+        title: parsed.title,
+        description: parsed.description || null,
+        category: parsed.category,
+        priority: parsed.priority,
+        requiresConfirmation: parsed.requiresConfirmation,
+        recurrenceType: parsed.recurrenceType,
+        weekdays: parsed.weekdays,
+        startsAt: parsed.startsAt,
+        endsAt: parsed.endsAt,
+        dueTime: parsed.dueTime,
+        drachmenReward: parsed.drachmenReward || null,
+        xpReward: parsed.xpReward || null,
+        moneyRewardCents: parsed.moneyRewardCents || null,
+        badgeRewardTitle: parsed.badgeRewardTitle || null,
+        badgeRewardIcon: parsed.badgeRewardIcon || null,
+        generatedUntil: until,
+        createdByUserId: context.user.id,
+        assignments: { create: parsed.familyMemberIds.map((familyMemberId) => ({ familyMemberId })) },
+        subtasks: { create: parsed.subtasks.map((title, position) => ({ title, position })) },
       },
-    })),
-  );
+      include: { subtasks: true, assignments: true },
+    });
 
-  return template.id;
+    for (const data of buildOccurrenceRows(template, parsed.familyMemberIds, from, until)) {
+      await tx.taskOccurrence.create({ data });
+    }
+    return template.id;
+  });
 }
 
-export async function updateTaskOccurrenceStatus(occurrenceId: string, status: TaskStatus) {
-  const context = await requireFamilyAdmin();
-  const parsed = parseTaskStatusInput(status);
-  if (isInvalidInput(parsed)) redirect("/app/tasks?error=invalid-status");
-  const occurrence = await db.taskOccurrence.findFirst({ where: { id: occurrenceId, familyId: context.family.id } });
-  if (!occurrence) redirect("/app/tasks?error=invalid-task");
+type TaskActor = { familyId: string; userId: string; role: "owner" | "admin" | "viewer" | "child" };
 
-  const nextStatus = resolveTaskCompletionStatus({ requestedStatus: status, requiresConfirmation: occurrence.requiresConfirmation });
+/**
+ * Einziger Weg, den Status einer Aufgabe zu ändern. Die Zeile ist gesperrt, damit doppelte Klicks
+ * eine Belohnung nicht zweimal buchen; bestätigte Aufgaben sind abgeschlossen.
+ */
+async function changeTaskStatus(actor: TaskActor, occurrenceId: string, requestedStatus: TaskStatus) {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "TaskOccurrence" WHERE "id" = ${occurrenceId} FOR UPDATE`;
+    const occurrence = await tx.taskOccurrence.findFirst({ where: { id: occurrenceId, familyId: actor.familyId } });
+    if (!occurrence || occurrence.status === "confirmed") return false;
 
-  if (nextStatus !== "confirmed") {
-    await db.taskOccurrence.update({
-      where: { id: occurrence.id },
-      data: { status: nextStatus, doneAt: nextStatus === "done" ? new Date() : occurrence.doneAt },
+    const autoConfirm = mayAutoConfirmTask(actor.role, {
+      requiresConfirmation: occurrence.requiresConfirmation,
+      hasMoneyReward: Boolean(occurrence.moneyRewardCents),
     });
-    return;
-  }
+    const nextStatus = resolveTaskCompletionStatus({ requestedStatus, requiresConfirmation: !autoConfirm });
 
+    if (nextStatus !== "confirmed") {
+      await tx.taskOccurrence.update({
+        where: { id: occurrence.id },
+        data: { status: nextStatus, doneAt: nextStatus === "done" ? new Date() : null },
+      });
+      return true;
+    }
+
+    await tx.taskOccurrence.update({
+      where: { id: occurrence.id },
+      data: { status: "confirmed", doneAt: occurrence.doneAt ?? new Date(), confirmedAt: new Date(), confirmedByUserId: actor.userId, rewardBookedAt: occurrence.rewardBookedAt ?? new Date() },
+    });
+    await bookTaskRewards(tx, actor, occurrence);
+    return true;
+  });
+}
+
+async function bookTaskRewards(tx: Prisma.TransactionClient, actor: TaskActor, occurrence: Prisma.TaskOccurrenceGetPayload<object>) {
   const rewards = buildTaskRewardOperations({
     occurrenceId: occurrence.id,
     familyMemberId: occurrence.familyMemberId,
@@ -357,51 +465,84 @@ export async function updateTaskOccurrenceStatus(occurrenceId: string, status: T
     badgeRewardIcon: occurrence.badgeRewardIcon,
     alreadyBooked: Boolean(occurrence.rewardBookedAt),
   });
-
-  const writes = [
-    db.taskOccurrence.update({
-      where: { id: occurrence.id },
-      data: { status: "confirmed", doneAt: occurrence.doneAt ?? new Date(), confirmedAt: new Date(), confirmedByUserId: context.user.id, rewardBookedAt: occurrence.rewardBookedAt ?? new Date() },
-    }),
-  ];
+  const booking = { familyId: actor.familyId, createdByUserId: actor.userId };
 
   if ("pointTransaction" in rewards && rewards.pointTransaction) {
-    writes.push(db.pointTransaction.create({ data: { familyId: context.family.id, ...rewards.pointTransaction, createdByUserId: context.user.id } }) as never);
+    await tx.pointTransaction.create({ data: { ...booking, ...rewards.pointTransaction } });
   }
   if ("badgeAssignment" in rewards && rewards.badgeAssignment) {
-    writes.push(db.badgeAssignment.create({ data: { familyId: context.family.id, ...rewards.badgeAssignment, createdByUserId: context.user.id } }) as never);
+    await tx.badgeAssignment.create({ data: { ...booking, ...rewards.badgeAssignment, visibleToFamily: true } });
   }
   if ("xpEvent" in rewards && rewards.xpEvent) {
-    writes.push(db.xpTransaction.create({ data: { familyId: context.family.id, familyMemberId: rewards.xpEvent.familyMemberId, xp: rewards.xpEvent.xp, reason: rewards.xpEvent.reason, createdByUserId: context.user.id } }) as never);
+    await tx.xpTransaction.create({ data: { ...booking, ...rewards.xpEvent } });
   }
   if ("moneyTransaction" in rewards && rewards.moneyTransaction) {
-    const account = await db.financeAccount.findFirst({ where: { familyMemberId: occurrence.familyMemberId }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] });
-    if (account) {
-      const balanceAfterCents = applyMoneyTransaction(account.balanceCents, "reward", rewards.moneyTransaction.amountCents);
-      writes.push(db.financeAccount.update({ where: { id: account.id }, data: { balanceCents: balanceAfterCents } }) as never);
-      writes.push(db.moneyTransaction.create({ data: { familyId: context.family.id, familyMemberId: occurrence.familyMemberId, financeAccountId: account.id, type: "reward", title: rewards.moneyTransaction.title, amountCents: rewards.moneyTransaction.amountCents, balanceAfterCents, createdByUserId: context.user.id } }) as never);
-    }
+    const member = await tx.familyMember.findUniqueOrThrow({ where: { id: occurrence.familyMemberId } });
+    if (member.role !== "child") return;
+    const account = await tx.financeAccount.findFirst({ where: { familyMemberId: member.id }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] })
+      ?? await tx.financeAccount.create({ data: { familyId: actor.familyId, familyMemberId: member.id, childCanBook: true, name: "Bargeld", kind: "CASH", isDefault: true } });
+    await bookMoneyWithTransaction(tx, {
+      familyId: actor.familyId,
+      userId: actor.userId,
+      accountId: account.id,
+      type: "reward",
+      title: rewards.moneyTransaction.title,
+      amountCents: rewards.moneyTransaction.amountCents,
+    });
   }
-
-  await db.$transaction(writes);
 }
 
-export async function markOwnTaskOccurrenceDone(occurrenceId: string) {
-  const context = await requireChildContext();
+export async function updateTaskOccurrenceStatus(occurrenceId: string, status: TaskStatus) {
+  const context = await requireFamilyAdmin();
+  if (isInvalidInput(parseTaskStatusInput(status))) redirect("/app/tasks?error=invalid-status");
+  const changed = await changeTaskStatus({ familyId: context.family.id, userId: context.user.id, role: context.role }, occurrenceId, status);
+  if (!changed) redirect("/app/tasks?error=invalid-task");
+}
+
+/** Abhaken: Eltern und Betreuer für alle, Kinder nur für eigene offene Aufgaben. */
+export async function completeTaskOccurrence(occurrenceId: string) {
+  const context = await requireEverydayContext();
+  const errorPath = context.childMemberId ? "/app/kids?error=invalid-task" : "/app/tasks?error=invalid-task";
   const occurrence = await db.taskOccurrence.findFirst({
     where: {
       id: occurrenceId,
       familyId: context.family.id,
-      familyMemberId: context.childMemberId,
+      ...(context.childMemberId ? { familyMemberId: context.childMemberId } : {}),
       status: { in: ["open", "in_progress"] },
     },
+    select: { id: true },
   });
-  if (!occurrence) redirect("/app/kids?error=invalid-task");
+  if (!occurrence) redirect(errorPath);
+  const changed = await changeTaskStatus({ familyId: context.family.id, userId: context.user.id, role: context.role }, occurrence.id, "done");
+  if (!changed) redirect(errorPath);
+}
 
-  await db.taskOccurrence.update({
-    where: { id: occurrence.id },
-    data: { status: "done", doneAt: new Date() },
+/** Entfernt einen einzelnen, noch nicht bestätigten Termin. */
+export async function deleteTaskOccurrence(occurrenceId: string) {
+  const context = await requireFamilyAdmin();
+  const deleted = await db.taskOccurrence.deleteMany({
+    where: { id: occurrenceId, familyId: context.family.id, status: { not: "confirmed" }, timeEntries: { none: {} }, linkedMediaRestrictions: { none: {} } },
   });
+  if (deleted.count !== 1) redirect("/app/tasks?error=task-in-use");
+}
+
+/** Beendet eine Serie: Es entstehen keine neuen Termine, künftige offene verschwinden. */
+export async function endTaskSeries(occurrenceId: string) {
+  const context = await requireFamilyAdmin();
+  const occurrence = await db.taskOccurrence.findFirst({ where: { id: occurrenceId, familyId: context.family.id }, select: { taskTemplateId: true } });
+  if (!occurrence) redirect("/app/tasks?error=invalid-task");
+  await db.$transaction([
+    db.taskTemplate.update({ where: { id: occurrence.taskTemplateId }, data: { isActive: false } }),
+    db.taskOccurrence.deleteMany({
+      where: {
+        taskTemplateId: occurrence.taskTemplateId,
+        familyId: context.family.id,
+        status: "open",
+        dueAt: { gte: startOfWallDay(wallNow()) },
+        timeEntries: { none: {} },
+      },
+    }),
+  ]);
 }
 
 export { taskStatusLabels };
