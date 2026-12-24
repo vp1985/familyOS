@@ -12,6 +12,7 @@ const groups: NavGroup[] = [
       { href: "/app/tasks", label: "Aufgaben", icon: "✅" },
       { href: "/app/checklists", label: "Listen", icon: "🎒" },
       { href: "/app/meals", label: "Essen", icon: "🍽️" },
+      { href: "/app/shopping", label: "Einkauf", icon: "🛒" },
     ],
   },
   {

@@ -6,8 +6,8 @@ import type { FamilyAccessRole } from "../lib/family-access-policy";
 const hrefs = (role: FamilyAccessRole, renovation = false) => navGroupsForRole(role, renovation).flatMap((group) => group.items.map((item) => item.href));
 
 test("jede Rolle sieht in der Navigation nur ihre Bereiche", () => {
-  assert.deepEqual(hrefs("viewer"), ["/app", "/app/calendar", "/app/tasks", "/app/checklists", "/app/meals", "/app/rules", "/app/tools", "/app/account"]);
-  assert.deepEqual(hrefs("child"), ["/app/calendar", "/app/meals", "/app/kids", "/app/rules", "/app/rewards", "/app/work-account", "/app/tools"]);
+  assert.deepEqual(hrefs("viewer"), ["/app", "/app/calendar", "/app/tasks", "/app/checklists", "/app/meals", "/app/shopping", "/app/rules", "/app/tools", "/app/account"]);
+  assert.deepEqual(hrefs("child"), ["/app/calendar", "/app/meals", "/app/shopping", "/app/kids", "/app/rules", "/app/rewards", "/app/work-account", "/app/tools"]);
   for (const href of ["/app/finance", "/app/budget", "/app/relationships", "/app/settings", "/app/family"]) {
     assert.ok(hrefs("owner").includes(href));
     assert.ok(hrefs("admin").includes(href));

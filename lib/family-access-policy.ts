@@ -48,8 +48,8 @@ export function isManagerRole(role: FamilyAccessRole): boolean {
  * Die Navigation nutzt dieselbe Liste; die eigentliche Prüfung passiert zusätzlich in den Datenfunktionen.
  */
 const AREAS_BY_ROLE: Record<"viewer" | "child", readonly string[]> = {
-  viewer: ["/app", "/app/calendar", "/app/tasks", "/app/checklists", "/app/meals", "/app/rules", "/app/tools", "/app/account"],
-  child: ["/app/kids", "/app/calendar", "/app/meals", "/app/rules", "/app/rewards", "/app/work-account", "/app/tools"],
+  viewer: ["/app", "/app/calendar", "/app/tasks", "/app/checklists", "/app/meals", "/app/shopping", "/app/rules", "/app/tools", "/app/account"],
+  child: ["/app/kids", "/app/calendar", "/app/meals", "/app/shopping", "/app/rules", "/app/rewards", "/app/work-account", "/app/tools"],
 };
 
 export function canSeeArea(role: FamilyAccessRole, href: string): boolean {
@@ -64,6 +64,11 @@ export function homePathForRole(role: FamilyAccessRole): string {
 export function mayAutoConfirmTask(role: FamilyAccessRole, task: { requiresConfirmation: boolean; hasMoneyReward: boolean }): boolean {
   if (task.requiresConfirmation) return false;
   return role !== "viewer" || !task.hasMoneyReward;
+}
+
+/** Alle dürfen eintragen und abhaken. Ändern und löschen dürfen Eltern alles, andere nur Eigenes. */
+export function canEditShoppingItem(role: FamilyAccessRole, userId: string, createdByUserId: string): boolean {
+  return isManagerRole(role) || userId === createdByUserId;
 }
 
 /** Eltern-Zugänge verwaltet nur, wer die Familie angelegt hat; Betreuer-Zugänge verwalten alle Eltern. */

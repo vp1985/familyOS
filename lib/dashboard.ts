@@ -382,6 +382,7 @@ export async function getDashboardData() {
     summary,
     agenda,
     meals: await getTodayMeals(context.family.id, now),
+    shoppingCount: await countOpenShoppingItems(context.family.id),
     workReviews: await countOpenWorkReviews(context.family.id),
   };
 }
@@ -393,6 +394,10 @@ function getTodayEvents(familyId: string, now: Date) {
     include: { member: true },
     orderBy: { startsAt: "asc" },
   });
+}
+
+function countOpenShoppingItems(familyId: string) {
+  return db.shoppingItem.count({ where: { familyId, checkedAt: null } });
 }
 
 async function getTodayMeals(familyId: string, now: Date) {
@@ -409,7 +414,7 @@ export async function getCaregiverDashboardData() {
   const context = await requireEverydayContext(["owner", "admin", "viewer"]);
   await refreshTaskSeries(context.family.id);
   const now = wallNow();
-  const [tasks, events, meals] = await Promise.all([
+  const [tasks, events, meals, shoppingCount] = await Promise.all([
     db.taskOccurrence.findMany({
       where: { familyId: context.family.id, member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, dueAt: { lte: endOfWallDay(now) } },
       select: { id: true, titleSnapshot: true, dueAt: true, member: { select: { name: true, icon: true } } },
@@ -417,6 +422,7 @@ export async function getCaregiverDashboardData() {
     }),
     getTodayEvents(context.family.id, now),
     getTodayMeals(context.family.id, now),
+    countOpenShoppingItems(context.family.id),
   ]);
-  return { context, tasks, events, meals };
+  return { context, tasks, events, meals, shoppingCount };
 }
