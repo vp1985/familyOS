@@ -5,13 +5,15 @@ import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** Formular auf Klick: am PC als Seitenfenster rechts, am Handy von unten. Schließt beim Absenden. */
-export function Drawer({ label, title, variant, size, className, disabled, children }: {
+export function Drawer({ label, title, variant, size, className, disabled, ariaLabel, children }: {
   label: React.ReactNode;
   title: string;
   variant?: "primary" | "secondary" | "ghost" | "danger";
   size?: "md" | "sm";
   className?: string;
   disabled?: boolean;
+  /** Nötig, wenn label nur ein Symbol ist. */
+  ariaLabel?: string;
   children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -19,7 +21,7 @@ export function Drawer({ label, title, variant, size, className, disabled, child
 
   return (
     <>
-      <button type="button" disabled={disabled} className={cn(buttonClasses({ variant, size }), className)} onClick={() => dialog.current?.showModal()}>
+      <button type="button" aria-label={ariaLabel} disabled={disabled} className={cn(buttonClasses({ variant, size }), className)} onClick={() => dialog.current?.showModal()}>
         {label}
       </button>
       <dialog

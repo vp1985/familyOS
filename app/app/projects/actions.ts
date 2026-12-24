@@ -8,6 +8,7 @@ import {
   createProjectExpense,
   createProjectSettlementPlan,
   settleProjectSettlement,
+  updateProject,
   updateProjectStatus,
   voidProjectExpense,
 } from "@/lib/projects";
@@ -64,4 +65,9 @@ export async function settleProjectSettlementAction(projectId: string, settlemen
   revalidatePath("/app/projects");
   revalidatePath(`/app/projects/${projectId}`);
   redirect(`/app/projects/${projectId}`);
+}
+
+export async function updateProjectAction(projectId: string, formData: FormData) {
+  await updateProject(projectId, formData);
+  revalidatePath("/app", "layout");
 }

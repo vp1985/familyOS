@@ -3,6 +3,7 @@ import {
   createMoneyRuleAction,
   createMoneyTransactionAction,
   deactivateMoneyRuleAction,
+  updateMoneyRuleAction,
   markMoneyOccurrenceStatusAction,
   reverseMoneyOccurrenceAction,
   reverseMoneyTransactionAction,
@@ -14,6 +15,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
+import { centsToInput } from "@/lib/money";
 import { getChildMoneyOverview, moneyOccurrenceStatusLabel, sumChildMoneyRules } from "@/lib/child-money";
 import { childCashAccountNameSuggestions, financeAccountKindLabel, formatCents, getChildFinanceOverview, moneyTransactionLabel } from "@/lib/finances";
 import { formatInstant } from "@/lib/local-time";
@@ -30,6 +32,23 @@ type Accounts = Awaited<ReturnType<typeof getChildFinanceOverview>>["accounts"];
 
 function AccountOptions({ accounts }: { accounts: Accounts }) {
   return accounts.map((account) => <option key={account.id} value={account.id}>{account.member.name}: {account.name}</option>);
+}
+
+function MoneyRuleFields({ accounts, rule }: { accounts: Accounts; rule?: Awaited<ReturnType<typeof getChildMoneyOverview>>["rules"][number] }) {
+  return (
+    <>
+      <FormField label="Titel" name="title" placeholder="z. B. Taschengeld" defaultValue={rule?.title} required />
+      <FormField label="Betrag in €" name="amount" inputMode="decimal" placeholder="10,00" defaultValue={centsToInput(rule?.amountCents)} required />
+      <SelectField label="Zielkonto" name="financeAccountId" defaultValue={rule?.financeAccountId ?? ""}>
+        <option value="">Nur abhaken, nicht buchen</option>
+        <AccountOptions accounts={accounts} />
+      </SelectField>
+      <FormField label="Hinweis zum Ziel (optional)" name="destinationLabel" placeholder="z. B. bar, Sparkonto" defaultValue={rule && rule.destinationLabel !== rule.account?.name ? rule.destinationLabel ?? undefined : undefined} />
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="autoConfirm" defaultChecked={rule?.autoConfirm} className="size-4" /> Jeden Monat automatisch buchen</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="visibleToChild" defaultChecked={rule?.visibleToChild ?? true} className="size-4" /> Für das Kind sichtbar</label>
+      <Button type="submit">Speichern</Button>
+    </>
+  );
 }
 
 export default async function FinancePage() {
@@ -68,22 +87,11 @@ export default async function FinancePage() {
             <Drawer label="Monatlicher Betrag" title="Monatlichen Betrag anlegen" variant="secondary">
               <form action={createMoneyRuleAction} className="grid gap-4">
                 <MemberSelect members={moneyChildren} name="childId" label="Kind" />
-                <FormField label="Titel" name="title" placeholder="z. B. Taschengeld" required />
-                <div className="grid grid-cols-2 gap-3">
-                  <FormField label="Betrag in €" name="amount" inputMode="decimal" placeholder="10,00" required />
-                  <SelectField label="Art" name="direction" defaultValue="INCOME">
-                    <option value="INCOME">Einnahme</option>
-                    <option value="EXPENSE">Abzug</option>
-                  </SelectField>
-                </div>
-                <SelectField label="Zielkonto" name="financeAccountId" defaultValue="">
-                  <option value="">Nur abhaken, nicht buchen</option>
-                  <AccountOptions accounts={accounts} />
+                <SelectField label="Art" name="direction" defaultValue="INCOME">
+                  <option value="INCOME">Einnahme</option>
+                  <option value="EXPENSE">Abzug</option>
                 </SelectField>
-                <FormField label="Hinweis zum Ziel (optional)" name="destinationLabel" placeholder="z. B. bar, Sparkonto" />
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="autoConfirm" className="size-4" /> Jeden Monat automatisch buchen</label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="visibleToChild" defaultChecked className="size-4" /> Für das Kind sichtbar</label>
-                <Button type="submit">Speichern</Button>
+                <MoneyRuleFields accounts={accounts} />
               </form>
             </Drawer>
             <Drawer label="Konto anlegen" title="Konto anlegen" variant="secondary">
@@ -203,6 +211,14 @@ export default async function FinancePage() {
                       end={(
                         <>
                           {formatCents(rule.direction === "EXPENSE" ? -rule.amountCents : rule.amountCents)}
+                          <Drawer label="Bearbeiten" title={`${rule.title} (${child.name})`} size="sm" variant="ghost">
+                            <form action={updateMoneyRuleAction.bind(null, rule.id)} className="grid gap-4">
+                              <input type="hidden" name="childId" value={child.id} />
+                              <input type="hidden" name="direction" value={rule.direction} />
+                              <Hint>Gilt ab diesem Monat, wenn er noch offen ist, sonst ab dem nächsten.</Hint>
+                              <MoneyRuleFields accounts={accounts.filter((account) => account.familyMemberId === child.id)} rule={rule} />
+                            </form>
+                          </Drawer>
                           <form action={deactivateMoneyRuleAction}>
                             <input type="hidden" name="ruleId" value={rule.id} />
                             <ConfirmButton question={`„${rule.title}“ beenden?`}>Beenden</ConfirmButton>

@@ -29,6 +29,16 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 - Hakt die Betreuung eine Aufgabe mit Geldbonus ab, müssen die Eltern sie noch bestätigen.
 - Die Liste der sichtbaren Bereiche steht in `lib/family-access-policy.ts`. Jede Datenfunktion prüft die Rolle zusätzlich selbst.
 
+## Bearbeiten
+
+Eltern ändern Einträge über „Bearbeiten“ im selben Formular wie beim Anlegen. Dabei gilt:
+
+- **Aufgaben:** Offene Termine übernehmen die Änderung, erledigte bleiben. Neue Termine entstehen nur, wenn sich Zeitplan oder Personen ändern. Sobald Zeit erfasst ist, steht der Lohn des Termins fest.
+- **Monatliche Beträge:** Änderungen gelten ab dem laufenden Monat, wenn er noch offen ist, sonst ab dem nächsten.
+- **Listenvorlagen:** Schon gestartete Listen behalten ihre Punkte.
+- **Projekte:** Wer Ausgaben oder Abrechnungen hat, bleibt beteiligt.
+- **Buchungen auf Kinder- und Arbeitskonten:** Sie werden storniert oder korrigiert, nie überschrieben.
+
 ## Aufgabenzeit und Lohn
 
 - Eine Aufgabe hat entweder keinen Lohn, einen Festbetrag oder einen Stundenlohn. Der Lohn wird beim Start der Messung festgeschrieben und gilt nur für Kinder.

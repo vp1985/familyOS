@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { HouseholdBudgetDirection, HouseholdBudgetKind } from "@prisma/client";
 import { db } from "@/lib/db";
+import { requireOneChanged } from "@/lib/owned-record";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { parseEuroToCents } from "@/lib/money";
 
@@ -130,7 +131,7 @@ export async function getHouseholdBudgetData(month?: string) {
   };
 }
 
-export async function createHouseholdBudgetPlanItem(formData: FormData) {
+export async function saveHouseholdBudgetPlanItem(formData: FormData, itemId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = planItemInputSchema.safeParse({
     title: formData.get("title")?.toString(),
@@ -143,17 +144,12 @@ export async function createHouseholdBudgetPlanItem(formData: FormData) {
   const amountCents = parseEuroToCents(parsed.data.amount);
   if (!amountCents || amountCents <= 0) redirect("/app/budget?error=invalid-amount");
 
-  await db.householdBudgetPlanItem.create({
-    data: {
-      familyId: context.family.id,
-      title: parsed.data.title,
-      category: parsed.data.category,
-      amountCents,
-      direction: parsed.data.direction,
-      kind: parsed.data.kind,
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = { title: parsed.data.title, category: parsed.data.category, amountCents, direction: parsed.data.direction, kind: parsed.data.kind };
+  if (itemId) {
+    requireOneChanged(await db.householdBudgetPlanItem.updateMany({ where: { id: itemId, familyId: context.family.id, active: true }, data }), "/app/budget");
+    return;
+  }
+  await db.householdBudgetPlanItem.create({ data: { ...data, familyId: context.family.id, createdByUserId: context.user.id } });
 }
 
 export async function deactivateHouseholdBudgetPlanItem(itemId: string) {
@@ -164,7 +160,8 @@ export async function deactivateHouseholdBudgetPlanItem(itemId: string) {
   });
 }
 
-export async function createHouseholdBudgetEntry(formData: FormData) {
+/** Gibt den Monat der Buchung zurück, damit die Seite dort bleibt. */
+export async function saveHouseholdBudgetEntry(formData: FormData, entryId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = entryInputSchema.safeParse({
     planItemId: formData.get("planItemId")?.toString() || undefined,
@@ -187,19 +184,18 @@ export async function createHouseholdBudgetEntry(formData: FormData) {
   const occurredAt = parsed.data.occurredAt ? new Date(`${parsed.data.occurredAt}T12:00:00`) : new Date();
   if (Number.isNaN(occurredAt.getTime())) redirect("/app/budget?error=invalid-date");
 
-  await db.householdBudgetEntry.create({
-    data: {
-      familyId: context.family.id,
-      planItemId: planItem?.id,
-      title: parsed.data.title,
-      category: parsed.data.category,
-      amountCents,
-      direction: parsed.data.direction,
-      monthKey: budgetMonthKey(occurredAt),
-      occurredAt,
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = {
+    planItemId: planItem?.id ?? null,
+    title: parsed.data.title,
+    category: parsed.data.category,
+    amountCents,
+    direction: parsed.data.direction,
+    monthKey: budgetMonthKey(occurredAt),
+    occurredAt,
+  };
+  if (entryId) requireOneChanged(await db.householdBudgetEntry.updateMany({ where: { id: entryId, familyId: context.family.id }, data }), "/app/budget");
+  else await db.householdBudgetEntry.create({ data: { ...data, familyId: context.family.id, createdByUserId: context.user.id } });
+  return data.monthKey;
 }
 
 export async function deleteHouseholdBudgetEntry(entryId: string) {

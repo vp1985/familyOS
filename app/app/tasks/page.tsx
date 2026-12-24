@@ -57,6 +57,7 @@ function TaskCard({ task, today, canManage }: { task: Task; today: Date; canMana
           <details className="min-w-0">
             <summary className="cursor-pointer list-none rounded-xl px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100" aria-label={`Weitere Aktionen für ${task.titleSnapshot}`}>•••</summary>
             <div className="mt-1 flex flex-wrap gap-1">
+              {isOpen && task.taskTemplate.isActive ? <Button asChild size="sm" variant="ghost"><Link href={`/app/tasks/edit/${task.taskTemplateId}`}>Bearbeiten</Link></Button> : null}
               <form action={moveTaskAction.bind(null, task.id, "skipped")}><Button type="submit" size="sm" variant="ghost">Überspringen</Button></form>
               <form action={deleteTaskOccurrenceAction.bind(null, task.id)}><ConfirmButton question={`„${task.titleSnapshot}“ löschen?`}>Löschen</ConfirmButton></form>
               {isSeries ? <form action={endTaskSeriesAction.bind(null, task.id)}><ConfirmButton question="Serie beenden? Künftige offene Termine werden entfernt.">Serie beenden</ConfirmButton></form> : null}

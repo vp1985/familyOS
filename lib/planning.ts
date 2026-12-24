@@ -328,7 +328,7 @@ export async function getPlanningDetailData(planningId: string) {
   });
   if (!plan) redirect("/app/planning?error=not-found");
 
-  const [contacts, checklistTemplates, giftLists] = await Promise.all([
+  const [contacts, checklistTemplates, giftLists, familyMembers] = await Promise.all([
     db.relationshipContact.findMany({ where: { familyId: context.family.id }, orderBy: [{ name: "asc" }, { createdAt: "asc" }] }),
     db.checklistTemplate.findMany({
       where: { familyId: context.family.id, active: true },
@@ -340,6 +340,10 @@ export async function getPlanningDetailData(planningId: string) {
       include: { contact: true },
       orderBy: [{ eventDate: "asc" }, { createdAt: "desc" }],
     }),
+    db.familyMember.findMany({
+      where: { familyId: context.family.id, OR: [{ archivedAt: null }, { id: { in: plan.members.map((member) => member.familyMemberId) } }] },
+      orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+    }),
   ]);
 
   const guestPreferenceSummary = buildProjectGuestPreferenceSummary(plan.guests);
@@ -348,7 +352,7 @@ export async function getPlanningDetailData(planningId: string) {
     checklists: plan.checklistInstances,
     documents: plan.documents,
   });
-  return { context, plan, contacts, checklistTemplates, giftLists, guestPreferenceSummary, progress };
+  return { context, plan, familyMembers, contacts, checklistTemplates, giftLists, guestPreferenceSummary, progress };
 }
 
 async function countFamilyRecords(input: {
@@ -721,6 +725,39 @@ export async function createPlanningCostProject(planningId: string) {
     members: plan.members,
     guests: plan.guests,
   }));
+}
+
+/** Ändert Termin und Zuständige. Der Kalendereintrag gehört zur Planung und wandert mit. */
+export async function updatePlanning(planningId: string, formData: FormData) {
+  const context = await requireFamilyAdmin();
+  const path = `/app/planning/${planningId}`;
+  const plan = await db.planningEvent.findFirst({ where: { id: planningId, familyId: context.family.id }, include: { members: true } });
+  if (!plan) redirect("/app/planning?error=not-found");
+  const parsed = parsePlanningInput({
+    type: plan.type,
+    title: formData.get("title")?.toString(),
+    description: formData.get("description")?.toString(),
+    location: formData.get("location")?.toString(),
+    startDate: formData.get("startDate")?.toString(),
+    endDate: formData.get("endDate")?.toString(),
+    participantIds: formData.getAll("participantIds").map(String),
+  });
+  if (isInvalidPlanningInput(parsed)) redirect(`${path}?error=invalid-planning`);
+
+  const current = plan.members.map((member) => member.familyMemberId);
+  const added = parsed.participantIds.filter((memberId) => !current.includes(memberId));
+  if (await db.familyMember.count({ where: { archivedAt: null, familyId: context.family.id, id: { in: added } } }) !== added.length) redirect(`${path}?error=invalid-participants`);
+
+  await db.planningEvent.update({
+    where: { id: plan.id },
+    data: {
+      calendarEvent: { update: { title: parsed.title, description: parsed.description || null, location: parsed.location || null, startsAt: parsed.startsAt, endsAt: parsed.endsAt } },
+      members: {
+        deleteMany: { familyMemberId: { notIn: parsed.participantIds } },
+        create: added.map((familyMemberId) => ({ familyId: context.family.id, familyMemberId })),
+      },
+    },
+  });
 }
 
 export async function updatePlanningStatus(planningId: string, status: PlanningStatus) {

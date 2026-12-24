@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
@@ -13,12 +14,28 @@ import {
   type RuleTemplateAgeGroupId,
 } from "@/lib/rule-templates";
 import { getRulesPageData } from "@/lib/rules";
-import { createRuleAction, createRuleEventAction, importRuleTemplatesAction, toggleRuleAction } from "./actions";
+import { createRuleAction, createRuleEventAction, deleteRuleEventAction, importRuleTemplatesAction, toggleRuleAction, updateRuleAction } from "./actions";
 
 type PageData = Awaited<ReturnType<typeof getRulesPageData>>;
 
 function categoryLabel(category: string) {
   return getRuleTemplateCategories().find((item) => item.id === category)?.label ?? category;
+}
+
+function RuleFields({ rule }: { rule?: PageData["rules"][number] }) {
+  const categories = getRuleTemplateCategories();
+  return (
+    <>
+      <FormField label="Titel" name="title" placeholder="z. B. Handyzeit" defaultValue={rule?.title} minLength={2} required />
+      <SelectField label="Kategorie" name="category" defaultValue={rule?.category ?? ""} required>
+        <option value="" disabled>Bitte wählen</option>
+        {rule && !categories.some((category) => category.id === rule.category) ? <option value={rule.category}>{rule.category}</option> : null}
+        {categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+      </SelectField>
+      <TextareaField label="Beschreibung (optional)" name="description" placeholder="Was genau gilt?" defaultValue={rule?.description ?? undefined} />
+      <Button type="submit">Regel speichern</Button>
+    </>
+  );
 }
 
 function RuleCard({ rule, members, canManage }: { rule: PageData["rules"][number]; members: PageData["members"]; canManage: boolean }) {
@@ -27,7 +44,12 @@ function RuleCard({ rule, members, canManage }: { rule: PageData["rules"][number
       {rule.description ? <p className="text-sm text-slate-600">{rule.description}</p> : null}
       {rule.events.length > 0 ? (
         <ul className="grid gap-1 rounded-xl bg-slate-50 px-3 py-2 text-sm">
-          {rule.events.map((event) => <li key={event.id}><strong>{event.member.name}</strong>: {event.note} <span className="text-xs text-slate-500">({formatInstant(event.occurredAt, { dateStyle: "short" })})</span></li>)}
+          {rule.events.map((event) => (
+            <li key={event.id} className="flex items-start justify-between gap-2">
+              <span><strong>{event.member.name}</strong>: {event.note} <span className="text-xs text-slate-500">({formatInstant(event.occurredAt, { dateStyle: "short" })})</span></span>
+              {canManage ? <form action={deleteRuleEventAction.bind(null, event.id)}><ConfirmButton question={`Verstoß von ${event.member.name} löschen?`} aria-label={`Verstoß von ${event.member.name} löschen`}>×</ConfirmButton></form> : null}
+            </li>
+          ))}
         </ul>
       ) : null}
       {canManage ? (
@@ -38,6 +60,9 @@ function RuleCard({ rule, members, canManage }: { rule: PageData["rules"][number
               <TextareaField label="Was ist passiert?" name="note" placeholder="z. B. Tablet länger genutzt als vereinbart" required />
               <Button type="submit">Speichern</Button>
             </form>
+          </Drawer>
+          <Drawer label="Bearbeiten" title="Regel bearbeiten" size="sm" variant="ghost">
+            <form action={updateRuleAction.bind(null, rule.id)} className="grid gap-4"><RuleFields rule={rule} /></form>
           </Drawer>
           <form action={toggleRuleAction.bind(null, rule.id, !rule.isActive)}><Button type="submit" size="sm" variant="ghost">{rule.isActive ? "Deaktivieren" : "Aktivieren"}</Button></form>
         </div>
@@ -98,16 +123,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
         description="Was gilt bei uns?"
         actions={canManage ? (
           <Drawer label="Regel anlegen" title="Regel anlegen">
-            <form action={createRuleAction} className="grid gap-4">
-              <FormField label="Titel" name="title" placeholder="z. B. Handyzeit" minLength={2} required />
-              <SelectField label="Kategorie" name="category" defaultValue="" required>
-                <option value="" disabled>Bitte wählen</option>
-                {getRuleTemplateCategories().map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
-              </SelectField>
-              <TextareaField label="Beschreibung (optional)" name="description" placeholder="Was genau gilt?" />
-              <label className="flex items-center gap-2 text-sm"><input name="isActive" type="checkbox" defaultChecked className="size-4" /> Regel ist aktiv</label>
-              <Button type="submit">Regel speichern</Button>
-            </form>
+            <form action={createRuleAction} className="grid gap-4"><RuleFields /></form>
           </Drawer>
         ) : null}
       />

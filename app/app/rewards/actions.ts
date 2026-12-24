@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { assignBadge, deactivateReward, createPointTransaction, createReward, redeemReward } from "@/lib/gamification";
+import { assignBadge, deactivateReward, createPointTransaction, deleteBadge, redeemReward, saveReward } from "@/lib/gamification";
 
 export async function createPointTransactionAction(formData: FormData) {
   await createPointTransaction(formData);
@@ -9,7 +9,7 @@ export async function createPointTransactionAction(formData: FormData) {
 }
 
 export async function createRewardAction(formData: FormData) {
-  await createReward(formData);
+  await saveReward(formData);
   revalidatePath("/app/rewards");
 }
 
@@ -26,4 +26,14 @@ export async function assignBadgeAction(formData: FormData) {
 export async function deactivateRewardAction(rewardId: string) {
   await deactivateReward(rewardId);
   revalidatePath("/app/rewards");
+}
+
+export async function updateRewardAction(rewardId: string, formData: FormData) {
+  await saveReward(formData, rewardId);
+  revalidatePath("/app/rewards");
+}
+
+export async function deleteBadgeAction(badgeId: string) {
+  await deleteBadge(badgeId);
+  revalidatePath("/app", "layout");
 }

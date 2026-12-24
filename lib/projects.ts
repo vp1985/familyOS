@@ -407,7 +407,12 @@ export async function getProjectDetail(projectId: string) {
 
   const settlementSuggestions = buildProjectSettlementSuggestions(balance.rows);
 
-  return { context, project, balance, settlementSuggestions, availableRelationshipContacts, guestPreferenceSummary };
+  const familyMembers = await db.familyMember.findMany({
+    where: { familyId: context.family.id, OR: [{ archivedAt: null }, { id: { in: members.map((member) => member.id) } }] },
+    orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+  });
+
+  return { context, project, familyMembers, balance, settlementSuggestions, availableRelationshipContacts, guestPreferenceSummary };
 }
 
 async function getFamilyScopedProjectWithBalance(projectId: string, familyId: string) {
@@ -525,6 +530,49 @@ export async function voidProjectExpense(projectId: string, expenseId: string) {
     where: { id: expense.id },
     data: { status: "voided" },
   });
+}
+
+/** Beteiligte mit Ausgaben oder Abrechnungen bleiben, sonst ginge die Bilanz nicht mehr auf. */
+export async function updateProject(projectId: string, formData: FormData) {
+  const context = await requireFamilyAdmin();
+  const path = `/app/projects/${projectId}`;
+  const parsed = parseProjectInput({
+    title: formData.get("title")?.toString(),
+    description: formData.get("description")?.toString(),
+    participantIds: formData.getAll("participantIds").map(String),
+  });
+  if (isInvalidInput(parsed)) redirect(`${path}?error=invalid-project`);
+  const project = await db.project.findFirst({
+    where: { id: projectId, familyId: context.family.id },
+    include: { participants: true, expenses: { include: { shares: true } }, settlements: true },
+  });
+  if (!project) redirect("/app/projects?error=not-found");
+
+  const current = project.participants.map((participant) => participant.familyMemberId);
+  const added = parsed.participantIds.filter((memberId) => !current.includes(memberId));
+  const removed = current.filter((memberId) => !parsed.participantIds.includes(memberId));
+  const involved = projectInvolvedMemberIds(project);
+  if (removed.some((memberId) => involved.has(memberId))) redirect(`${path}?error=participant-in-use`);
+  if (await db.familyMember.count({ where: { archivedAt: null, familyId: context.family.id, id: { in: added } } }) !== added.length) redirect(`${path}?error=invalid-participants`);
+
+  await db.project.update({
+    where: { id: project.id },
+    data: {
+      title: parsed.title,
+      description: parsed.description || null,
+      participants: { deleteMany: { familyMemberId: { in: removed } }, create: added.map((familyMemberId) => ({ familyMemberId })) },
+    },
+  });
+}
+
+export function projectInvolvedMemberIds(project: {
+  expenses: Array<{ paidByMemberId: string; shares: Array<{ familyMemberId: string }> }>;
+  settlements: Array<{ fromMemberId: string; toMemberId: string }>;
+}) {
+  return new Set([
+    ...project.expenses.flatMap((expense) => [expense.paidByMemberId, ...expense.shares.map((share) => share.familyMemberId)]),
+    ...project.settlements.flatMap((settlement) => [settlement.fromMemberId, settlement.toMemberId]),
+  ]);
 }
 
 export async function updateProjectStatus(projectId: string, status: "active" | "done" | "archived") {

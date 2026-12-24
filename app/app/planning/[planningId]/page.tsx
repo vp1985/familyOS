@@ -8,6 +8,7 @@ import {
   createPlanningDocumentAction,
   createPlanningTaskAction,
   uncheckPlanningChecklistItemAction,
+  updatePlanningAction,
   updatePlanningDocumentStatusAction,
   updatePlanningStatusAction,
   updatePlanningTaskAction,
@@ -16,7 +17,8 @@ import { GuestPreferences } from "@/components/relationships/guest-preferences";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FormField } from "@/components/ui/form-field";
+import { Drawer } from "@/components/ui/drawer";
+import { FormField, TextareaField } from "@/components/ui/form-field";
 import { PageHeader, Stat } from "@/components/ui/page";
 import { checklistKindLabel, checklistProgressLabel, checklistStatusLabel } from "@/lib/checklists";
 import { formatCents } from "@/lib/money";
@@ -44,7 +46,7 @@ function isoDate(date: Date) {
 
 export default async function PlanningDetailPage({ params }: { params: Promise<{ planningId: string }> }) {
   const { planningId } = await params;
-  const { plan, contacts, checklistTemplates, giftLists, guestPreferenceSummary, progress } = await getPlanningDetailData(planningId);
+  const { plan, familyMembers, contacts, checklistTemplates, giftLists, guestPreferenceSummary, progress } = await getPlanningDetailData(planningId);
   const appointment = plan.calendarEvent;
   const selectedContactIds = new Set(plan.guests.map((guest) => guest.contactId));
   const selectedGiftListIds = new Set(plan.giftLists.map((link) => link.giftListId));
@@ -62,6 +64,26 @@ export default async function PlanningDetailPage({ params }: { params: Promise<{
           <>
             <Button asChild variant="secondary"><Link href={`/app/calendar?week=${isoDate(appointment.startsAt)}&event=${appointment.id}`}>Im Kalender</Link></Button>
             {plan.costProject ? <Button asChild variant="secondary"><Link href={`/app/projects/${plan.costProject.id}`}>Kosten</Link></Button> : null}
+            <Drawer label="Bearbeiten" title="Planung bearbeiten" variant="secondary">
+              <form action={updatePlanningAction.bind(null, plan.id)} className="grid gap-4">
+                <FormField label="Titel" name="title" defaultValue={appointment.title} minLength={2} required />
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField label="Startdatum" name="startDate" type="date" defaultValue={isoDate(appointment.startsAt)} required />
+                  <FormField label="Enddatum" name="endDate" type="date" defaultValue={isoDate(appointment.endsAt ?? appointment.startsAt)} required={plan.type === "VACATION"} />
+                </div>
+                <FormField label="Ort (optional)" name="location" defaultValue={appointment.location ?? undefined} />
+                <TextareaField label="Beschreibung (optional)" name="description" defaultValue={appointment.description ?? undefined} />
+                <fieldset className="grid gap-2">
+                  <legend className="mb-2 text-sm font-medium">Zuständige</legend>
+                  {familyMembers.map((member) => (
+                    <label key={member.id} className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                      <input type="checkbox" name="participantIds" value={member.id} defaultChecked={plan.members.some((entry) => entry.familyMemberId === member.id)} className="size-4" /> {member.icon ?? "👤"} {member.name}
+                    </label>
+                  ))}
+                </fieldset>
+                <Button type="submit">Planung speichern</Button>
+              </form>
+            </Drawer>
             {plan.status === "ACTIVE"
               ? <form action={updatePlanningStatusAction.bind(null, plan.id, "DONE")}><Button type="submit">Abschließen</Button></form>
               : <form action={updatePlanningStatusAction.bind(null, plan.id, "ACTIVE")}><Button type="submit">Wieder öffnen</Button></form>}

@@ -1,106 +1,21 @@
 import { createTaskTemplateAction } from "@/app/app/tasks/actions";
-import { PayFields } from "@/components/tasks/pay-fields";
+import { TaskFormFields } from "@/components/tasks/task-form-fields";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FormField, SelectField, TextareaField } from "@/components/ui/form-field";
-import { PageHeader, Panel } from "@/components/ui/page";
-import { todayKey } from "@/lib/local-time";
+import { PageHeader } from "@/components/ui/page";
 import { referenceRunMinutes } from "@/lib/task-reference-runs";
 import { getNewTaskPageData } from "@/lib/tasks";
 
 export default async function NewTaskPage({ searchParams }: { searchParams: Promise<{ probelauf?: string }> }) {
   const { members, referenceRun } = await getNewTaskPageData((await searchParams).probelauf);
   const referenceMinutes = referenceRun ? referenceRunMinutes(referenceRun) : null;
-  const steps = referenceRun?.steps ?? [];
   if (members.length === 0) return <EmptyState title="Noch keine Familienprofile" description="Lege zuerst unter Familie Personen an, dann können Aufgaben zugewiesen werden." />;
 
   return (
     <form action={createTaskTemplateAction} className="space-y-5">
       <PageHeader eyebrow="Aufgaben" title="Aufgabe anlegen" description={referenceMinutes ? `Aus deinem Probelauf mit ${referenceMinutes} Minuten. Passe die Dauer für das Kind an.` : undefined} actions={<Button type="submit">Aufgabe speichern</Button>} />
       {referenceRun ? <input type="hidden" name="referenceRunId" value={referenceRun.id} /> : null}
-      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <Panel title="Was und wer" bodyClassName="gap-4">
-          <FormField label="Titel" name="title" placeholder="z. B. Zimmer aufräumen" defaultValue={referenceRun?.title} minLength={2} required />
-          <TextareaField label="Beschreibung (optional)" name="description" placeholder="Was genau soll erledigt werden?" defaultValue={referenceRun?.note ?? undefined} />
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Kategorie" name="category" defaultValue="Haushalt" minLength={2} required />
-            <SelectField label="Priorität" name="priority" defaultValue="medium">
-              <option value="low">Niedrig</option>
-              <option value="medium">Normal</option>
-              <option value="high">Hoch</option>
-            </SelectField>
-          </div>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-slate-800">Personen (jede bekommt eine eigene Aufgabe)</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {members.map((member) => (
-                <label key={member.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                  <input type="checkbox" name="familyMemberId" value={member.id} className="size-4" />
-                  {member.icon ?? "👤"} {member.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset className="grid gap-2">
-            <legend className="mb-2 text-sm font-medium text-slate-800">Unteraufgaben (optional)</legend>
-            {Array.from({ length: Math.max(5, steps.length + 1) }, (_, index) => <FormField key={index} label={`Schritt ${index + 1}`} name="subtask" defaultValue={steps[index]} />)}
-          </fieldset>
-        </Panel>
-
-        <Panel title="Wann" bodyClassName="gap-4">
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Startdatum" name="startsAt" type="date" defaultValue={todayKey()} required />
-            <FormField label="Uhrzeit (optional)" name="dueTime" type="time" />
-          </div>
-          <SelectField label="Wiederholung" name="recurrenceType" defaultValue="once">
-            <option value="once">Einmalig</option>
-            <option value="daily">Täglich</option>
-            <option value="weekly">Wöchentlich</option>
-            <option value="monthly">Monatlich</option>
-            <option value="weekdays">Bestimmte Wochentage</option>
-          </SelectField>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-slate-800">Wochentage (nur für „Bestimmte Wochentage“)</legend>
-            <div className="grid grid-cols-4 gap-2 text-sm">
-              {([["Mo", 1], ["Di", 2], ["Mi", 3], ["Do", 4], ["Fr", 5], ["Sa", 6], ["So", 0]] as const).map(([label, value]) => (
-                <label key={label} className="flex items-center gap-1.5 rounded-xl bg-slate-50 px-2 py-2">
-                  <input type="checkbox" name="weekday" value={value} className="size-4" /> {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <FormField label="Enddatum (optional)" name="endsAt" type="date" hint="Ohne Enddatum läuft die Serie weiter, bis du sie beendest." />
-        </Panel>
-
-        <div className="grid gap-4">
-          <Panel title="Belohnung (optional)" bodyClassName="gap-4">
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Drachmen" name="drachmenReward" type="number" min="0" placeholder="10" hint="Punkte für Belohnungen" />
-              <FormField label="XP" name="xpReward" type="number" min="0" placeholder="5" hint="Erfahrung, wird nicht ausgegeben" />
-              <FormField label="Geldbonus in €" name="moneyRewardEuro" inputMode="decimal" placeholder="1,50" hint="Fürs Abhaken, aufs Kinderkonto" />
-              <FormField label="Badge" name="badgeRewardTitle" placeholder="z. B. Ordnungsheld" />
-              <FormField label="Badge-Icon" name="badgeRewardIcon" placeholder="🏅" />
-            </div>
-          </Panel>
-          <Panel title="Zeit und Lohn (optional)" bodyClassName="gap-4">
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Geschätzte Kinderzeit" name="expectedChildDurationMinutes" type="number" min="1" placeholder="30" hint="Minuten" defaultValue={referenceMinutes ?? undefined} />
-              <FormField label="Timerwarnung nach" name="timerWarningMinutes" type="number" min="1" placeholder="60" hint="Minuten, stoppt nicht" />
-            </div>
-            <PayFields />
-          </Panel>
-          <Panel title="Bestätigung">
-            <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
-              <input type="radio" name="approvalMode" value="manual" defaultChecked className="mt-0.5 size-4" />
-              <span><strong className="block">Eltern bestätigen</strong><span className="text-slate-600">Die Belohnung wird erst danach gebucht.</span></span>
-            </label>
-            <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
-              <input type="radio" name="approvalMode" value="auto" className="mt-0.5 size-4" />
-              <span><strong className="block">Automatisch bestätigen</strong><span className="text-slate-600">Abhaken bucht die Belohnung sofort. Haken Betreuer ab, bestätigen bei Geldbonus trotzdem die Eltern.</span></span>
-            </label>
-          </Panel>
-        </div>
-      </div>
+      <TaskFormFields members={members} defaults={{ title: referenceRun?.title, description: referenceRun?.note, expectedChildDurationMinutes: referenceMinutes, subtasks: referenceRun?.steps }} />
       <Button type="submit" className="w-full lg:hidden">Aufgabe speichern</Button>
     </form>
   );

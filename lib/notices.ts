@@ -40,6 +40,7 @@ const errorMessages: Record<string, string> = {
   "invalid-members": "Bitte wähle nur gültige Beteiligte aus.",
   "invalid-project": "Bitte gib einen Titel ein und wähle mindestens eine Person.",
   "invalid-participants": "Bitte wähle nur Personen aus deiner Familie.",
+  "participant-in-use": "Wer schon Ausgaben oder Abrechnungen hat, bleibt im Projekt.",
   "invalid-split": "Die Aufteilung konnte nicht berechnet werden.",
   "invalid-guests": "Bitte wähle mindestens einen Gast aus.",
   "invalid-contact": "Bitte prüfe Name und Beziehung.",

@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
+import { Drawer } from "@/components/ui/drawer";
 import { FormField, SelectField } from "@/components/ui/form-field";
 import { Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
 import { formatCents } from "@/lib/finances";
 import { getHouseholdBudgetData, householdBudgetCategorySuggestions, householdBudgetKindLabel, summarizeBudgetCategories } from "@/lib/household-budget";
 import { formatInstant, todayKey } from "@/lib/local-time";
-import { createHouseholdBudgetEntryAction, createHouseholdBudgetPlanItemAction, deactivateHouseholdBudgetPlanItemAction, deleteHouseholdBudgetEntryAction } from "./actions";
+import { centsToInput } from "@/lib/money";
+import { createHouseholdBudgetEntryAction, createHouseholdBudgetPlanItemAction, deactivateHouseholdBudgetPlanItemAction, deleteHouseholdBudgetEntryAction, updateHouseholdBudgetEntryAction, updateHouseholdBudgetPlanItemAction } from "./actions";
 
 function shiftMonth(month: string, offset: number) {
   const [year, value] = month.split("-").map(Number);
@@ -17,12 +19,54 @@ function monthLabel(month: string) {
   return new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00.000Z`));
 }
 
-function DirectionSelect() {
+function DirectionSelect({ value = "EXPENSE" }: { value?: string }) {
   return (
-    <SelectField label="Art" name="direction" defaultValue="EXPENSE">
+    <SelectField label="Art" name="direction" defaultValue={value}>
       <option value="EXPENSE">Ausgabe</option>
       <option value="INCOME">Einnahme</option>
     </SelectField>
+  );
+}
+
+type BudgetData = Awaited<ReturnType<typeof getHouseholdBudgetData>>;
+type PlanItem = BudgetData["planItems"][number];
+type Entry = BudgetData["entries"][number];
+
+function EntryFields({ planItems, date, entry }: { planItems: PlanItem[]; date: string; entry?: Entry }) {
+  const endedItem = entry?.planItemId && !planItems.some((item) => item.id === entry.planItemId) ? entry.planItemId : null;
+  return (
+    <>
+      <FormField label="Titel" name="title" placeholder="z. B. Wocheneinkauf" defaultValue={entry?.title} required />
+      <div className="grid grid-cols-2 gap-3">
+        <FormField label="Betrag in €" name="amount" placeholder="73,45" inputMode="decimal" defaultValue={centsToInput(entry?.amountCents)} required />
+        <FormField label="Datum" name="occurredAt" type="date" defaultValue={date} />
+        <FormField label="Kategorie" name="category" placeholder="Lebensmittel" list="budget-categories" defaultValue={entry?.category} required />
+        <DirectionSelect value={entry?.direction} />
+      </div>
+      <SelectField label="Gehört zu Posten (optional)" name="planItemId" defaultValue={entry?.planItemId ?? ""}>
+        <option value="">Freier Eintrag</option>
+        {endedItem ? <option value={endedItem}>Beendeter Posten</option> : null}
+        {planItems.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </SelectField>
+      <Button type="submit">Eintrag speichern</Button>
+    </>
+  );
+}
+
+function PlanItemFields({ item }: { item?: PlanItem }) {
+  return (
+    <>
+      <FormField label="Titel" name="title" placeholder="z. B. Miete" defaultValue={item?.title} required />
+      <div className="grid grid-cols-2 gap-3">
+        <FormField label="Betrag in €" name="amount" placeholder="850,00" inputMode="decimal" defaultValue={centsToInput(item?.amountCents)} required />
+        <FormField label="Kategorie" name="category" placeholder="Wohnen" list="budget-categories" defaultValue={item?.category} required />
+        <DirectionSelect value={item?.direction} />
+        <SelectField label="Typ" name="kind" defaultValue={item?.kind ?? "FIXED"}>
+          {(["FIXED", "VARIABLE", "SAVING", "DEBT", "OTHER"] as const).map((kind) => <option key={kind} value={kind}>{householdBudgetKindLabel(kind)}</option>)}
+        </SelectField>
+      </div>
+      <Button type="submit">Posten speichern</Button>
+    </>
   );
 }
 
@@ -86,6 +130,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                 end={(
                   <>
                     <Amount direction={entry.direction} cents={entry.amountCents} />
+                    <Drawer label="✎" title="Buchung bearbeiten" size="sm" variant="ghost" ariaLabel={`${entry.title} bearbeiten`}>
+                      <form action={updateHouseholdBudgetEntryAction.bind(null, entry.id)} className="grid gap-4"><EntryFields planItems={planItems} date={todayKey(entry.occurredAt)} entry={entry} /></form>
+                    </Drawer>
                     <form action={deleteHouseholdBudgetEntryAction.bind(null, entry.id)}><ConfirmButton question={`„${entry.title}“ löschen?`} aria-label={`${entry.title} löschen`}>×</ConfirmButton></form>
                   </>
                 )}
@@ -102,6 +149,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                 end={(
                   <>
                     <Amount direction={item.direction} cents={item.amountCents} />
+                    <Drawer label="✎" title="Posten bearbeiten" size="sm" variant="ghost" ariaLabel={`${item.title} bearbeiten`}>
+                      <form action={updateHouseholdBudgetPlanItemAction.bind(null, item.id)} className="grid gap-4"><PlanItemFields item={item} /></form>
+                    </Drawer>
                     <form action={deactivateHouseholdBudgetPlanItemAction}>
                       <input type="hidden" name="itemId" value={item.id} />
                       <ConfirmButton question={`„${item.title}“ aus dem Plan nehmen?`} aria-label={`${item.title} entfernen`}>×</ConfirmButton>
@@ -115,35 +165,10 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
         <div className="grid gap-4">
           <Panel title="Eintragen">
-            <form action={createHouseholdBudgetEntryAction} className="grid gap-3">
-              <input type="hidden" name="month" value={month} />
-              <FormField label="Titel" name="title" placeholder="z. B. Wocheneinkauf" required />
-              <div className="grid grid-cols-2 gap-3">
-                <FormField label="Betrag in €" name="amount" placeholder="73,45" inputMode="decimal" required />
-                <FormField label="Datum" name="occurredAt" type="date" defaultValue={defaultDate} />
-                <FormField label="Kategorie" name="category" placeholder="Lebensmittel" list="budget-categories" required />
-                <DirectionSelect />
-              </div>
-              <SelectField label="Gehört zu Posten (optional)" name="planItemId" defaultValue="">
-                <option value="">Freier Eintrag</option>
-                {planItems.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-              </SelectField>
-              <Button type="submit">Eintrag speichern</Button>
-            </form>
+            <form action={createHouseholdBudgetEntryAction} className="grid gap-3"><EntryFields planItems={planItems} date={defaultDate} /></form>
           </Panel>
           <Panel title="Monatlichen Posten planen">
-            <form action={createHouseholdBudgetPlanItemAction} className="grid gap-3">
-              <FormField label="Titel" name="title" placeholder="z. B. Miete" required />
-              <div className="grid grid-cols-2 gap-3">
-                <FormField label="Betrag in €" name="amount" placeholder="850,00" inputMode="decimal" required />
-                <FormField label="Kategorie" name="category" placeholder="Wohnen" list="budget-categories" required />
-                <DirectionSelect />
-                <SelectField label="Typ" name="kind" defaultValue="FIXED">
-                  {(["FIXED", "VARIABLE", "SAVING", "DEBT", "OTHER"] as const).map((kind) => <option key={kind} value={kind}>{householdBudgetKindLabel(kind)}</option>)}
-                </SelectField>
-              </div>
-              <Button type="submit">Posten speichern</Button>
-            </form>
+            <form action={createHouseholdBudgetPlanItemAction} className="grid gap-3"><PlanItemFields /></form>
           </Panel>
         </div>
       </div>
