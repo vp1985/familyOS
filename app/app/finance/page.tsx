@@ -3,6 +3,8 @@ import {
   createMoneyRuleAction,
   createMoneyTransactionAction,
   deactivateMoneyRuleAction,
+  deleteFinanceAccountAction,
+  updateFinanceAccountAction,
   updateMoneyRuleAction,
   markMoneyOccurrenceStatusAction,
   reverseMoneyOccurrenceAction,
@@ -17,7 +19,7 @@ import { FormField, MemberSelect, SelectField } from "@/components/ui/form-field
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
 import { centsToInput } from "@/lib/money";
 import { getChildMoneyOverview, moneyOccurrenceStatusLabel, sumChildMoneyRules } from "@/lib/child-money";
-import { childCashAccountNameSuggestions, financeAccountKindLabel, formatCents, getChildFinanceOverview, moneyTransactionLabel } from "@/lib/finances";
+import { canChildBookKind, childCashAccountNameSuggestions, financeAccountKindLabel, formatCents, getChildFinanceOverview, moneyTransactionLabel } from "@/lib/finances";
 import { formatInstant } from "@/lib/local-time";
 
 const statusOptions = [
@@ -141,7 +143,19 @@ export default async function FinancePage() {
                 key={account.id}
                 title={`${account.member.icon ?? "🧒"} ${account.member.name}: ${account.name}`}
                 detail={[financeAccountKindLabel(account.kind), account.childManaged ? "vom Kind angelegt" : null, account.childCanBook ? "Kind darf buchen" : null].filter(Boolean).join(" · ")}
-                end={<strong>{formatCents(account.balanceCents)}</strong>}
+                end={(
+                  <>
+                    <strong>{formatCents(account.balanceCents)}</strong>
+                    <Drawer label="Bearbeiten" title={`Konto von ${account.member.name}`} size="sm" variant="ghost">
+                      <form action={updateFinanceAccountAction.bind(null, account.id)} className="grid gap-4">
+                        <FormField label="Kontoname" name="name" defaultValue={account.name} minLength={2} required />
+                        {canChildBookKind(account.kind) ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="childCanBook" defaultChecked={account.childCanBook} className="size-4" /> Kind darf selbst buchen</label> : null}
+                        <Button type="submit">Konto speichern</Button>
+                      </form>
+                      {account.isDefault || account.balanceCents !== 0 ? null : <form action={deleteFinanceAccountAction.bind(null, account.id)} className="mt-4"><ConfirmButton question={`Konto „${account.name}“ löschen?`}>Leeres Konto löschen</ConfirmButton></form>}
+                    </Drawer>
+                  </>
+                )}
               />
             ))}
           </Panel>

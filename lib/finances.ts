@@ -163,12 +163,37 @@ export async function createFinanceAccount(formData: FormData) {
       name: parsed.data.name,
       kind: parsed.data.kind as FinanceAccountKind,
       isDefault: existingCount === 0,
-      childCanBook: ["CASH", "HOME_SAVINGS"].includes(parsed.data.kind) && parsed.data.childCanBook,
+      childCanBook: canChildBookKind(parsed.data.kind) && parsed.data.childCanBook,
       balanceCents: openingBalanceCents,
     },
   });
 }
 
+
+/** Kontoart und Stand ändern sich hier nicht; der Stand folgt nur aus Buchungen. */
+export async function updateFinanceAccount(accountId: string, formData: FormData) {
+  const context = await requireFamilyAdmin();
+  const name = accountInputSchema.shape.name.safeParse(formData.get("name")?.toString());
+  const account = await db.financeAccount.findFirst({ where: { id: accountId, familyId: context.family.id }, select: { id: true, kind: true } });
+  if (!name.success || !account) redirect("/app/finance?error=invalid-account");
+  await db.financeAccount.update({
+    where: { id: account.id },
+    data: { name: name.data, childCanBook: canChildBookKind(account.kind) && formData.get("childCanBook") === "on" },
+  });
+}
+
+/** Löscht nur ein unbenutztes Konto, damit kein Verlauf verloren geht. */
+export async function deleteFinanceAccount(accountId: string) {
+  const context = await requireFamilyAdmin();
+  const { count } = await db.financeAccount.deleteMany({
+    where: { id: accountId, familyId: context.family.id, isDefault: false, balanceCents: 0, transactions: { none: {} }, ledgerEntries: { none: {} }, moneyRules: { none: { active: true } } },
+  });
+  if (count !== 1) redirect("/app/finance?error=account-in-use");
+}
+
+export function canChildBookKind(kind: string) {
+  return kind === "CASH" || kind === "HOME_SAVINGS";
+}
 
 export async function updateChildCashAccountSettings(formData: FormData) {
   const context = await requireFamilyAdmin();

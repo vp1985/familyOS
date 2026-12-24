@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createFinanceAccount, createMoneyTransaction, reverseMoneyTransaction, updateChildCashAccountSettings } from "@/lib/finances";
+import { createFinanceAccount, createMoneyTransaction, deleteFinanceAccount, reverseMoneyTransaction, updateChildCashAccountSettings, updateFinanceAccount } from "@/lib/finances";
 import { deactivateMoneyRule, markMoneyOccurrenceStatus, reverseMoneyOccurrence, saveMoneyRule } from "@/lib/child-money";
 
 export async function createMoneyTransactionAction(formData: FormData) {
@@ -72,4 +72,14 @@ export async function markMoneyOccurrenceStatusAction(formData: FormData) {
 
 export async function updateMoneyRuleAction(ruleId: string, formData: FormData) {
   await saveMoneyRule(formData, ruleId);
+}
+
+export async function updateFinanceAccountAction(accountId: string, formData: FormData) {
+  await updateFinanceAccount(accountId, formData);
+  revalidatePath("/app", "layout");
+}
+
+export async function deleteFinanceAccountAction(accountId: string) {
+  await deleteFinanceAccount(accountId);
+  revalidatePath("/app", "layout");
 }

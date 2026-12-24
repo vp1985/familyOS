@@ -10,6 +10,7 @@ const errorMessages: Record<string, string> = {
   "invalid-account": "Bitte prüfe Name, E-Mail und Passwort (mindestens 8 Zeichen).",
   "email-exists": "Diese E-Mail wird schon verwendet.",
   "wrong-password": "Das aktuelle Passwort stimmt nicht.",
+  "account-in-use": "Dieses Konto ist das Hauptkonto oder hat schon Guthaben, Buchungen oder monatliche Beträge.",
   "invalid-transaction": "Bitte fülle alle Pflichtfelder der Buchung aus.",
   "invalid-money-rule": "Bitte fülle Kind, Titel und Betrag aus.",
   "invalid-money-status": "Der Status konnte nicht gespeichert werden.",

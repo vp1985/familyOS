@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { requireOneChanged } from "@/lib/owned-record";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { floorPlanWalls, lShapePoints, markerTypeLabel, markerTypes, openingAreaM2, parsePoints, pointOnWall, rectanglePoints } from "@/lib/floorplan";
 import { parseEuroToCents } from "@/lib/money";
@@ -291,7 +292,7 @@ export async function getRenovationRoomDetail(renovationId: string, roomId: stri
   return { context, project, room };
 }
 
-export async function createRenovationProject(formData: FormData) {
+export async function saveRenovationProject(formData: FormData, renovationId?: string) {
   const context = await requireFamilyAdmin();
   if (!context.family.renovationModuleEnabled) redirect("/app/settings?renovation=disabled");
 
@@ -302,16 +303,12 @@ export async function createRenovationProject(formData: FormData) {
   });
   if (isInvalidInput(parsed)) redirect("/app/renovation?error=invalid-project");
 
-  const project = await db.renovationProject.create({
-    data: {
-      familyId: context.family.id,
-      title: parsed.title,
-      description: parsed.description || null,
-      budgetCents: parsed.budgetCents,
-      status: "ACTIVE",
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = { title: parsed.title, description: parsed.description || null, budgetCents: parsed.budgetCents };
+  if (renovationId) {
+    requireOneChanged(await db.renovationProject.updateMany({ where: { id: renovationId, familyId: context.family.id }, data }), "/app/renovation");
+    return renovationId;
+  }
+  const project = await db.renovationProject.create({ data: { ...data, familyId: context.family.id, status: "ACTIVE", createdByUserId: context.user.id } });
 
   return project.id;
 }
@@ -361,7 +358,7 @@ async function ensureRenovationProjectForAdmin(renovationId: string) {
   return { context, project };
 }
 
-export async function createRenovationWorkPackage(renovationId: string, formData: FormData) {
+export async function saveRenovationWorkPackage(renovationId: string, formData: FormData, workPackageId?: string) {
   const { context, project } = await ensureRenovationProjectForAdmin(renovationId);
   const parsed = parseRenovationWorkPackageInput({
     title: formData.get("title")?.toString(),
@@ -371,21 +368,22 @@ export async function createRenovationWorkPackage(renovationId: string, formData
   if (isInvalidInput(parsed)) redirect(`/app/renovation/${renovationId}?error=invalid-work-package`);
   if (parsed.roomId && !project.rooms.some((room) => room.id === parsed.roomId)) redirect(`/app/renovation/${renovationId}?error=invalid-room`);
 
+  const data = { roomId: parsed.roomId, title: parsed.title, description: parsed.description || null };
+  if (workPackageId) {
+    requireOneChanged(await db.renovationWorkPackage.updateMany({ where: { id: workPackageId, renovationProjectId: project.id }, data }), `/app/renovation/${renovationId}`);
+    return;
+  }
   const sortOrder = await db.renovationWorkPackage.count({ where: { renovationProjectId: project.id } });
-  return db.renovationWorkPackage.create({
-    data: {
-      familyId: context.family.id,
-      renovationProjectId: project.id,
-      roomId: parsed.roomId,
-      title: parsed.title,
-      description: parsed.description || null,
-      sortOrder: sortOrder * 10,
-      createdByUserId: context.user.id,
-    },
-  });
+  await db.renovationWorkPackage.create({ data: { ...data, familyId: context.family.id, renovationProjectId: project.id, sortOrder: sortOrder * 10, createdByUserId: context.user.id } });
 }
 
-export async function createRenovationTask(renovationId: string, formData: FormData) {
+/** Aufgaben des Pakets bleiben im Projekt, nur ohne Paket. */
+export async function deleteRenovationWorkPackage(renovationId: string, workPackageId: string) {
+  const { project } = await ensureRenovationProjectForAdmin(renovationId);
+  await db.renovationWorkPackage.deleteMany({ where: { id: workPackageId, renovationProjectId: project.id } });
+}
+
+export async function saveRenovationTask(renovationId: string, formData: FormData, taskId?: string) {
   const { context, project } = await ensureRenovationProjectForAdmin(renovationId);
   const parsed = parseRenovationTaskInput({
     title: formData.get("title")?.toString(),
@@ -401,21 +399,25 @@ export async function createRenovationTask(renovationId: string, formData: FormD
     redirect(`/app/renovation/${renovationId}?error=invalid-work-package`);
   }
 
+  const data = {
+    roomId: parsed.roomId,
+    workPackageId: parsed.workPackageId,
+    title: parsed.title,
+    description: parsed.description || null,
+    status: parsed.status,
+    blockerNote: parsed.status === "BLOCKED" ? parsed.blockerNote || null : null,
+  };
+  if (taskId) {
+    requireOneChanged(await db.renovationTask.updateMany({ where: { id: taskId, renovationProjectId: project.id }, data }), `/app/renovation/${renovationId}`);
+    return;
+  }
   const sortOrder = await db.renovationTask.count({ where: { renovationProjectId: project.id } });
-  return db.renovationTask.create({
-    data: {
-      familyId: context.family.id,
-      renovationProjectId: project.id,
-      roomId: parsed.roomId,
-      workPackageId: parsed.workPackageId,
-      title: parsed.title,
-      description: parsed.description || null,
-      status: parsed.status,
-      blockerNote: parsed.blockerNote || null,
-      sortOrder: sortOrder * 10,
-      createdByUserId: context.user.id,
-    },
-  });
+  await db.renovationTask.create({ data: { ...data, familyId: context.family.id, renovationProjectId: project.id, sortOrder: sortOrder * 10, createdByUserId: context.user.id } });
+}
+
+export async function deleteRenovationTask(renovationId: string, taskId: string) {
+  const { project } = await ensureRenovationProjectForAdmin(renovationId);
+  await db.renovationTask.deleteMany({ where: { id: taskId, renovationProjectId: project.id } });
 }
 
 export async function updateRenovationTaskStatus(renovationId: string, formData: FormData) {
