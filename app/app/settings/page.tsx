@@ -33,6 +33,7 @@ export default async function SettingsPage() {
           </form>
         </Panel>
       </div>
+      <Link href="/app/settings/timemark" className="mr-6 text-sm font-semibold text-emerald-700 hover:underline">TimeMark-Verknüpfung (vorbereitet)</Link>
       <Link href="/app/health" className="text-sm font-semibold text-emerald-700 hover:underline">Technischer Status</Link>
     </div>
   );

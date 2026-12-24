@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { FamilyUserRole } from "@prisma/client";
 import { requireCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import type { FamilyActor } from "@/lib/task-time-store";
 import { isManagerRole, resolveFamilyAdminOrChildScope } from "@/lib/family-access-policy";
 
 export async function requireFamilyContext() {
@@ -75,4 +76,10 @@ export async function requireEverydayContext(allowedRoles: FamilyUserRole[] = ["
     canManage: isManagerRole(context.role),
     childMemberId: context.role === "child" ? resolveFamilyAdminOrChildScope(context.role, context.familyMemberId).childMemberId : null,
   };
+}
+
+/** Handelnde Person für Zeiten und Arbeitskonto; Kinder sind auf ihr Profil festgelegt. */
+export async function requireFamilyActor(): Promise<FamilyActor> {
+  const context = await requireFamilyAdminOrChild();
+  return { familyId: context.family.id, userId: context.user.id, role: context.role, childMemberId: context.childMemberId };
 }

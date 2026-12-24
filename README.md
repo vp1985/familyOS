@@ -10,7 +10,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 |---|---|
 | Alltag | Start, Kalender (mit iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan |
 | Kinder | Kinder-Modus, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
-| Geld | Kinderkonten, Haushaltsbudget, Projekte mit geteilten Ausgaben |
+| Geld | Kinderkonten, Arbeitskonto, Haushaltsbudget, Projekte mit geteilten Ausgaben |
 | Organisation | Planung, Beziehungen, Renovierung (abschaltbar), Tools, Familie, Einstellungen |
 
 ## Rollen
@@ -22,11 +22,23 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Listen | verwalten | abhaken | eigene, im Kinder-Modus |
 | Punkte und Badges | vergeben | nein | Rangliste und Badges aller Kinder |
 | Geld, Medienzeit, Folgen | alle | nein | nur eigene |
+| Aufgabenzeit und Arbeitskonto | messen, freigeben, auszahlen | nein | eigene messen, Auszahlung beantragen |
 | Budget, Projekte, Planung, Beziehungen, Renovierung, Einstellungen | ja | nein | nein |
 
 - Wer die Familie anlegt, verwaltet auch die Zugänge weiterer Eltern. Weitere Eltern verwalten Betreuungs- und Kinderzugänge.
 - Hakt die Betreuung eine Aufgabe mit Geldbonus ab, müssen die Eltern sie noch bestätigen.
 - Die Liste der sichtbaren Bereiche steht in `lib/family-access-policy.ts`. Jede Datenfunktion prüft die Rolle zusätzlich selbst.
+
+## Aufgabenzeit und Lohn
+
+- Eine Aufgabe hat entweder keinen Lohn, einen Festbetrag oder einen Stundenlohn. Der Lohn wird beim Start der Messung festgeschrieben und gilt nur für Kinder.
+- Der Server misst die Zeit; pro Person läuft höchstens eine Messung. Vergessene Messungen enden um Mitternacht. Das passiert beim nächsten Öffnen der App oder per Cron mit `npm run timers:close`.
+- Bezahlte Zeit wird erst nach der Freigabe durch Eltern gutgeschrieben. Der Festbetrag gilt einmal pro Aufgabe, auch bei mehreren Etappen.
+- Buchungen auf dem Arbeitskonto werden nie geändert. Eine spätere Korrektur bucht den Unterschied, der Saldo kann dadurch negativ werden.
+- Ein Auszahlungsantrag reserviert das Guthaben. Bar geht nur in Schritten von 10 €, Überweisungen auf den Cent. Bankdaten werden nicht gespeichert.
+- Probeläufe der Eltern liefern Schritte und Dauer für neue Aufgaben und werden nicht bezahlt.
+
+Der Import aus TimeMark ist vorbereitet und getestet, aber abgeschaltet: [Vertrag](.hermes/plans/references/timemark-familyos-import-contract-v1.md).
 
 ## Lokaler Start
 

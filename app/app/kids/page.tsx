@@ -27,6 +27,7 @@ function KidsTaskCard({ task }: { task: KidsTask }) {
         <input type="hidden" name="occurrenceId" value={task.id} />
         <Button type="submit" className="min-h-12 w-full text-base">Ich hab’s gemacht</Button>
       </form>
+      <Link href={`/app/tasks/${task.id}/time`} className="mt-2 block rounded-xl py-2 text-center text-sm font-semibold text-emerald-800 hover:underline">{task.timerRunning ? "⏱ Zeit läuft – öffnen" : "⏱ Zeit messen"}</Link>
     </article>
   );
 }

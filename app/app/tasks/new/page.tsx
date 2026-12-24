@@ -1,22 +1,27 @@
 import { createTaskTemplateAction } from "@/app/app/tasks/actions";
+import { PayFields } from "@/components/tasks/pay-fields";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, SelectField, TextareaField } from "@/components/ui/form-field";
 import { PageHeader, Panel } from "@/components/ui/page";
 import { todayKey } from "@/lib/local-time";
+import { referenceRunMinutes } from "@/lib/task-reference-runs";
 import { getNewTaskPageData } from "@/lib/tasks";
 
-export default async function NewTaskPage() {
-  const { members } = await getNewTaskPageData();
+export default async function NewTaskPage({ searchParams }: { searchParams: Promise<{ probelauf?: string }> }) {
+  const { members, referenceRun } = await getNewTaskPageData((await searchParams).probelauf);
+  const referenceMinutes = referenceRun ? referenceRunMinutes(referenceRun) : null;
+  const steps = referenceRun?.steps ?? [];
   if (members.length === 0) return <EmptyState title="Noch keine Familienprofile" description="Lege zuerst unter Familie Personen an, dann können Aufgaben zugewiesen werden." />;
 
   return (
     <form action={createTaskTemplateAction} className="space-y-5">
-      <PageHeader eyebrow="Aufgaben" title="Aufgabe anlegen" actions={<Button type="submit">Aufgabe speichern</Button>} />
+      <PageHeader eyebrow="Aufgaben" title="Aufgabe anlegen" description={referenceMinutes ? `Aus deinem Probelauf mit ${referenceMinutes} Minuten. Passe die Dauer für das Kind an.` : undefined} actions={<Button type="submit">Aufgabe speichern</Button>} />
+      {referenceRun ? <input type="hidden" name="referenceRunId" value={referenceRun.id} /> : null}
       <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <Panel title="Was und wer" bodyClassName="gap-4">
-          <FormField label="Titel" name="title" placeholder="z. B. Zimmer aufräumen" minLength={2} required />
-          <TextareaField label="Beschreibung (optional)" name="description" placeholder="Was genau soll erledigt werden?" />
+          <FormField label="Titel" name="title" placeholder="z. B. Zimmer aufräumen" defaultValue={referenceRun?.title} minLength={2} required />
+          <TextareaField label="Beschreibung (optional)" name="description" placeholder="Was genau soll erledigt werden?" defaultValue={referenceRun?.note ?? undefined} />
           <div className="grid grid-cols-2 gap-3">
             <FormField label="Kategorie" name="category" defaultValue="Haushalt" minLength={2} required />
             <SelectField label="Priorität" name="priority" defaultValue="medium">
@@ -38,7 +43,7 @@ export default async function NewTaskPage() {
           </fieldset>
           <fieldset className="grid gap-2">
             <legend className="mb-2 text-sm font-medium text-slate-800">Unteraufgaben (optional)</legend>
-            {[1, 2, 3, 4, 5].map((index) => <FormField key={index} label={`Schritt ${index}`} name="subtask" />)}
+            {Array.from({ length: Math.max(5, steps.length + 1) }, (_, index) => <FormField key={index} label={`Schritt ${index + 1}`} name="subtask" defaultValue={steps[index]} />)}
           </fieldset>
         </Panel>
 
@@ -72,10 +77,17 @@ export default async function NewTaskPage() {
             <div className="grid grid-cols-2 gap-3">
               <FormField label="Drachmen" name="drachmenReward" type="number" min="0" placeholder="10" hint="Punkte für Belohnungen" />
               <FormField label="XP" name="xpReward" type="number" min="0" placeholder="5" hint="Erfahrung, wird nicht ausgegeben" />
-              <FormField label="Geldbonus in €" name="moneyRewardEuro" inputMode="decimal" placeholder="1,50" hint="Geht aufs Kinderkonto" />
+              <FormField label="Geldbonus in €" name="moneyRewardEuro" inputMode="decimal" placeholder="1,50" hint="Fürs Abhaken, aufs Kinderkonto" />
               <FormField label="Badge" name="badgeRewardTitle" placeholder="z. B. Ordnungsheld" />
               <FormField label="Badge-Icon" name="badgeRewardIcon" placeholder="🏅" />
             </div>
+          </Panel>
+          <Panel title="Zeit und Lohn (optional)" bodyClassName="gap-4">
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Geschätzte Kinderzeit" name="expectedChildDurationMinutes" type="number" min="1" placeholder="30" hint="Minuten" defaultValue={referenceMinutes ?? undefined} />
+              <FormField label="Timerwarnung nach" name="timerWarningMinutes" type="number" min="1" placeholder="60" hint="Minuten, stoppt nicht" />
+            </div>
+            <PayFields />
           </Panel>
           <Panel title="Bestätigung">
             <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">

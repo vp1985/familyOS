@@ -28,6 +28,7 @@ const groups: NavGroup[] = [
     title: "Geld",
     items: [
       { href: "/app/finance", label: "Kinderkonten", icon: "💶" },
+      { href: "/app/work-account", label: "Arbeitskonto", icon: "⏱️" },
       { href: "/app/budget", label: "Haushalt", icon: "📊" },
       { href: "/app/projects", label: "Projekte", icon: "🧾" },
     ],
