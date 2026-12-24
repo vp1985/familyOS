@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const logout = <form action={logoutAction}><Button type="submit" variant="secondary" size="sm">Abmelden</Button></form>;
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-24 lg:pb-0 lg:pl-60">
+    <div className="min-h-screen bg-slate-100 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
       <AppHeader familyName={context.family.name} userName={context.user.name} logout={logout} />
       <Sidebar groups={groups} familyName={context.family.name} userName={context.user.name} roleLabel={accountRoleLabel(context.role)} logout={logout} />
       <main className="mx-auto w-full max-w-2xl px-4 py-5 sm:px-5 lg:max-w-none lg:px-8 lg:py-6">

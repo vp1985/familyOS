@@ -1,0 +1,11 @@
+.git
+.github
+.hermes
+.next
+node_modules
+sketches
+tests
+.env*
+*.md
+Dockerfile
+*compose*.yml

@@ -1,0 +1,57 @@
+# FamilyOS dauerhaft betreiben, z. B. auf einem NAS. Anleitung: docs/nas.md
+name: familyos-nas
+
+x-database-url: &database-url
+  DATABASE_URL: postgresql://familyos:${POSTGRES_PASSWORD:?Bitte POSTGRES_PASSWORD in .env setzen}@postgres:5432/familyos?schema=public
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: familyos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: familyos
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U familyos -d familyos"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: { context: ., target: tools }
+    image: familyos-tools
+    environment: *database-url
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app:
+    build: { context: ., target: app }
+    image: familyos-app
+    restart: unless-stopped
+    environment: *database-url
+    # Nur auf dem NAS selbst erreichbar. Nach außen geht es verschlüsselt über Tailscale.
+    ports:
+      - "127.0.0.1:${FAMILYOS_PORT:-3000}:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  jobs:
+    image: familyos-tools
+    restart: unless-stopped
+    environment: *database-url
+    command: ["sh", "docker/jobs.sh"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  postgres_data:
