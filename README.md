@@ -36,6 +36,7 @@ Eltern ändern Einträge über „Bearbeiten“ im selben Formular wie beim Anle
 - **Aufgaben:** Offene Termine übernehmen die Änderung, erledigte bleiben. Neue Termine entstehen nur, wenn sich Zeitplan oder Personen ändern. Sobald Zeit erfasst ist, steht der Lohn des Termins fest.
 - **Monatliche Beträge:** Änderungen gelten ab dem laufenden Monat, wenn er noch offen ist, sonst ab dem nächsten.
 - **Listenvorlagen:** Schon gestartete Listen behalten ihre Punkte.
+- **Kinderkonten:** Name und Buchungsrecht lassen sich ändern. Löschen geht nur bei leeren, unbenutzten Konten.
 - **Projekte:** Wer Ausgaben oder Abrechnungen hat, bleibt beteiligt.
 - **Buchungen auf Kinder- und Arbeitskonten:** Sie werden storniert oder korrigiert, nie überschrieben.
 
