@@ -29,11 +29,12 @@ function EventsPanel({ events }: { events: EventItem[] }) {
   );
 }
 
-function MealsPanel({ meals }: { meals: Array<{ id: string; dishName: string; kind: string }> }) {
+function MealsPanel({ meals, shoppingCount }: { meals: Array<{ id: string; dishName: string; kind: string }>; shoppingCount: number }) {
   return (
     <Panel title="Essen heute" action={<MoreLink href="/app/meals">Essensplan</MoreLink>}>
       {meals.length === 0 ? <Hint>Für heute ist nichts geplant.</Hint> : null}
       {meals.map((meal) => <Row key={meal.id} title={meal.dishName} detail={meal.kind} />)}
+      <Row title="🛒 Einkaufsliste" detail={shoppingCount === 0 ? "nichts offen" : `${shoppingCount} offen`} end={<MoreLink href="/app/shopping">Öffnen</MoreLink>} />
     </Panel>
   );
 }
@@ -54,7 +55,7 @@ export default async function AppDashboardPage() {
 }
 
 async function CaregiverDashboard() {
-  const { context, tasks, events, meals } = await getCaregiverDashboardData();
+  const { context, tasks, events, meals, shoppingCount } = await getCaregiverDashboardData();
   return (
     <div className="space-y-5">
       <PageHeader eyebrow={todayLabel()} title={`Hallo ${context.user.name}`} />
@@ -64,14 +65,14 @@ async function CaregiverDashboard() {
           {tasks.map((task) => <Row key={task.id} title={task.titleSnapshot} detail={`${task.member.icon ?? ""} ${task.member.name}`} end={<DoneButton occurrenceId={task.id} />} />)}
         </Panel>
         <EventsPanel events={events.map((event) => ({ ...event, memberName: event.member?.name ?? "Familie" }))} />
-        <MealsPanel meals={meals} />
+        <MealsPanel meals={meals} shoppingCount={shoppingCount} />
       </div>
     </div>
   );
 }
 
 async function ParentDashboard() {
-  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, workReviews } = await getDashboardData();
+  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, workReviews } = await getDashboardData();
 
   return (
     <div className="space-y-5">
@@ -123,7 +124,7 @@ async function ParentDashboard() {
         ) : null}
 
         <EventsPanel events={agenda.upcomingEvents} />
-        <MealsPanel meals={meals} />
+        <MealsPanel meals={meals} shoppingCount={shoppingCount} />
 
         {activeConsequences.length > 0 ? (
           <Panel title="Aktive Folgen" action={<MoreLink href="/app/consequences" />}>

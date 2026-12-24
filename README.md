@@ -8,7 +8,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 
 | Gruppe | Bereiche |
 |---|---|
-| Alltag | Start, Kalender (mit iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan |
+| Alltag | Start, Kalender (mit iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan, gemeinsame Einkaufsliste |
 | Kinder | Kinder-Modus, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
 | Geld | Kinderkonten, Arbeitskonto, Haushaltsbudget, Projekte mit geteilten Ausgaben |
 | Organisation | Planung, Beziehungen, Renovierung (abschaltbar), Tools, Familie, Einstellungen |
@@ -20,6 +20,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Kalender, Essensplan, Regeln, Tools | verwalten | lesen | lesen |
 | Aufgaben | verwalten, bestätigen | sehen, abhaken | nur eigene, abhaken |
 | Listen | verwalten | abhaken | eigene, im Kinder-Modus |
+| Einkaufsliste | alles, Einkauf abschließen und buchen | eintragen, abhaken | eintragen, abhaken |
 | Punkte und Badges | vergeben | nein | Rangliste und Badges aller Kinder |
 | Geld, Medienzeit, Folgen | alle | nein | nur eigene |
 | Aufgabenzeit und Arbeitskonto | messen, freigeben, auszahlen | nein | eigene messen, Auszahlung beantragen |

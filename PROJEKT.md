@@ -15,6 +15,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 - **Betreuung** (Rolle `viewer`): sieht den Alltag und darf abhaken. Kein Geld, keine Zeiten, keine Einstellungen.
 - **Kinder:** sehen von Geschwistern nur Punkte und Badges, sonst nur Eigenes und Gemeinsames.
 - **Geld:** Buchungen werden storniert oder korrigiert, nie überschrieben. Lohn entsteht erst durch die Freigabe der Eltern.
+- **Einkaufsliste:** Alle tragen ein und haken ab. Fremde Einträge ändern, Einkauf abschließen und buchen nur Eltern.
 - **TimeMark:** Import nur von Hand durch Eltern, ohne Zugriff auf TimeMark und ohne Verknüpfung von Nutzern. [Regeln](.hermes/plans/references/timemark-familyos-import-contract-v1.md)
 - **Fitness und gemeinsames Training** gehören in VeraVital, nicht hierher.
 - **Prisma bleibt auf 6:** Version 7.10 hatte im Dezember 2026 selbst hohe Sicherheitsmeldungen. Die `overrides` in `package.json` beheben die Lücken der CLI und können weg, sobald Prisma nachzieht.

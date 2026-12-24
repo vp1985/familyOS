@@ -30,6 +30,7 @@ const mealPlanInputSchema = z.object({
   plannedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   mealKind: z.enum(["BREAKFAST", "LUNCH", "DINNER", "UNSPECIFIED"]).optional().or(z.literal("")),
   note: z.string().trim().optional(),
+  ingredients: z.string().trim().max(2000).optional(),
   familyMemberId: z.string().trim().optional(),
   visibleInNutrition: z.string().optional(),
 });
@@ -57,6 +58,7 @@ export function parseMealPlanInput(input: {
   plannedDate?: string;
   mealKind?: string;
   note?: string;
+  ingredients?: string;
   familyMemberId?: string;
   visibleInNutrition?: string;
 }) {
@@ -71,6 +73,7 @@ export function parseMealPlanInput(input: {
     plannedDate,
     mealKind: (parsed.data.mealKind || "UNSPECIFIED") as MealKind,
     note: parsed.data.note ?? "",
+    ingredients: parsed.data.ingredients ?? "",
     familyMemberId: parsed.data.familyMemberId?.trim() || null,
     visibleInNutrition: parsed.data.visibleInNutrition !== "off",
     sourceApp: "familyos" as const,
@@ -149,6 +152,7 @@ export async function saveMealPlanEntry(formData: FormData, entryId?: string) {
     plannedDate: formData.get("plannedDate")?.toString(),
     mealKind: formData.get("mealKind")?.toString(),
     note: formData.get("note")?.toString(),
+    ingredients: formData.get("ingredients")?.toString(),
     familyMemberId: formData.get("familyMemberId")?.toString(),
     visibleInNutrition: formData.get("visibleInNutrition")?.toString() ?? "off",
   });
@@ -166,6 +170,7 @@ export async function saveMealPlanEntry(formData: FormData, entryId?: string) {
     plannedDate: parsed.plannedDate,
     mealKind: parsed.mealKind,
     note: parsed.note || null,
+    ingredients: parsed.ingredients || null,
     visibleInNutrition: parsed.visibleInNutrition,
   };
   if (entryId) {

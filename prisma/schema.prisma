@@ -378,6 +378,8 @@ model User {
   createdRelationshipContacts     RelationshipContact[]     @relation("RelationshipContactCreatedBy")
   createdRelationshipGiftIdeas    RelationshipGiftIdea[]    @relation("RelationshipGiftIdeaCreatedBy")
   taskReferenceRuns               TaskReferenceRun[]        @relation("TaskReferenceRunCreatedBy")
+  createdShoppingItems            ShoppingItem[]            @relation("ShoppingItemCreatedBy")
+  checkedShoppingItems            ShoppingItem[]            @relation("ShoppingItemCheckedBy")
 }
 
 model Session {
@@ -451,6 +453,7 @@ model Family {
   workAccountEntries         WorkAccountEntry[]
   workPayoutRequests         WorkPayoutRequest[]
   timeMarkImportReceipts     TimeMarkImportReceipt[]
+  shoppingItems              ShoppingItem[]
   taskReferenceRuns          TaskReferenceRun[]
 }
 
@@ -528,22 +531,25 @@ model FamilyMember {
 }
 
 model MealPlanEntry {
-  id                 String   @id @default(cuid())
-  familyId           String
-  familyMemberId     String?
-  dishName           String
-  plannedDate        DateTime
-  mealKind           MealKind @default(UNSPECIFIED)
-  note               String?
-  sourceApp          String   @default("familyos")
-  visibleInNutrition Boolean  @default(true)
-  createdByUserId    String
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                  String    @id @default(cuid())
+  familyId            String
+  familyMemberId      String?
+  dishName            String
+  plannedDate         DateTime
+  mealKind            MealKind  @default(UNSPECIFIED)
+  note                String?
+  ingredients         String?
+  ingredientsListedAt DateTime?
+  sourceApp           String    @default("familyos")
+  visibleInNutrition  Boolean   @default(true)
+  createdByUserId     String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  family    Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  member    FamilyMember? @relation(fields: [familyMemberId], references: [id], onDelete: SetNull)
-  createdBy User          @relation("MealPlanEntryCreatedBy", fields: [createdByUserId], references: [id])
+  family        Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  member        FamilyMember?  @relation(fields: [familyMemberId], references: [id], onDelete: SetNull)
+  createdBy     User           @relation("MealPlanEntryCreatedBy", fields: [createdByUserId], references: [id])
+  shoppingItems ShoppingItem[]
 
   @@index([familyId, plannedDate])
   @@index([familyMemberId, plannedDate])
@@ -1861,4 +1867,42 @@ model CalendarSource {
   @@index([familyId, syncEnabled])
   @@index([familyMemberId])
   @@index([createdByUserId])
+}
+
+enum ShoppingSection {
+  PRODUCE
+  BAKERY
+  MEAT
+  DAIRY
+  FROZEN
+  PANTRY
+  SNACKS
+  DRINKS
+  DRUGSTORE
+  HOUSEHOLD
+  OTHER
+}
+
+model ShoppingItem {
+  id              String          @id @default(cuid())
+  familyId        String
+  name            String
+  quantity        String?
+  section         ShoppingSection @default(OTHER)
+  mealPlanEntryId String?
+  createdByUserId String
+  checkedAt       DateTime?
+  checkedByUserId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  family        Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  mealPlanEntry MealPlanEntry? @relation(fields: [mealPlanEntryId], references: [id], onDelete: SetNull)
+  createdBy     User           @relation("ShoppingItemCreatedBy", fields: [createdByUserId], references: [id])
+  checkedBy     User?          @relation("ShoppingItemCheckedBy", fields: [checkedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([mealPlanEntryId, name])
+  @@index([familyId, checkedAt])
+  @@index([createdByUserId])
+  @@index([checkedByUserId])
 }

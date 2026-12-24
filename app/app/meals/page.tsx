@@ -1,4 +1,5 @@
 import { createMealPlanEntryAction, deleteMealPlanEntryAction, updateMealPlanEntryAction } from "@/app/app/meals/actions";
+import { addMealIngredientsAction } from "@/app/app/shopping/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
@@ -24,7 +25,8 @@ function MealFields({ members, date, plan }: { members: MealsData["members"]; da
         </SelectField>
       </div>
       <MemberSelect members={members} emptyLabel="Ganze Familie" defaultValue={plan?.familyMemberId ?? ""} />
-      <TextareaField label="Notiz (optional)" name="note" placeholder="z. B. Reste verwerten, Rezept-Link, Einkaufshinweis" defaultValue={plan?.note ?? undefined} />
+      <TextareaField label="Notiz (optional)" name="note" placeholder="z. B. Reste verwerten, Rezept-Link" defaultValue={plan?.note ?? undefined} />
+      <TextareaField label="Zutaten (optional)" name="ingredients" hint="Eine pro Zeile. Du kannst sie danach auf die Einkaufsliste setzen." placeholder={"500 g Nudeln\n1 Dose Tomaten"} maxLength={2000} defaultValue={plan?.ingredients ?? undefined} />
       <label className="flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
         <input type="checkbox" name="visibleInNutrition" defaultChecked={plan?.visibleInNutrition ?? true} className="mt-0.5 size-4" />
         Als Gerichte-Vorschlag für VeraVital vormerken
@@ -59,6 +61,12 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
             <p className="font-semibold break-words text-slate-950">{plan.dishName}</p>
             {plan.member ? <p className="text-xs text-slate-500">für {plan.member.name}</p> : null}
             {plan.note ? <p className="mt-1 text-xs break-words text-slate-600">{plan.note}</p> : null}
+            {plan.ingredients ? (
+              <form action={addMealIngredientsAction.bind(null, plan.id)}>
+                <Button type="submit" size="sm" variant="secondary" className="mt-2 h-auto text-left">{plan.ingredientsListedAt ? "Zutaten erneut auf die Liste" : "Zutaten auf die Liste"}</Button>
+                {plan.ingredientsListedAt ? <p className="mt-1 text-xs text-emerald-700">✓ übernommen</p> : null}
+              </form>
+            ) : null}
             {context.canManage ? (
               <div className="-ml-2 flex flex-wrap">
                 <Drawer label="Ändern" title="Gericht ändern" size="sm" variant="ghost" className="min-h-7 px-2">
