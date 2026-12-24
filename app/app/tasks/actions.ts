@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { completeTaskOccurrence, createTaskTemplate, deleteTaskOccurrence, endTaskSeries, updateTaskOccurrenceStatus, type TaskStatus } from "@/lib/tasks";
+import { completeTaskOccurrence, createTaskTemplate, deleteTaskOccurrence, endTaskSeries, updateTaskOccurrenceStatus, updateTaskTemplate, type TaskStatus } from "@/lib/tasks";
 
 export async function createTaskTemplateAction(formData: FormData) {
   await createTaskTemplate(formData);
@@ -33,4 +33,10 @@ export async function deleteTaskOccurrenceAction(occurrenceId: string) {
 export async function endTaskSeriesAction(occurrenceId: string) {
   await endTaskSeries(occurrenceId);
   revalidatePath("/app", "layout");
+}
+
+export async function updateTaskTemplateAction(templateId: string, formData: FormData) {
+  await updateTaskTemplate(templateId, formData);
+  revalidatePath("/app", "layout");
+  redirect("/app/tasks");
 }

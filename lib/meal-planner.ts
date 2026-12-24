@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { requireOneChanged } from "@/lib/owned-record";
 import { formatDayLabel, getWeekRange, parseWeekParam } from "@/lib/calendar";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 
@@ -141,7 +142,7 @@ export async function getMealPlannerPageData(weekParam?: string) {
   return { context, members, week, days: groupMealPlansByDay(plans, week.start) };
 }
 
-export async function createMealPlanEntry(formData: FormData) {
+export async function saveMealPlanEntry(formData: FormData, entryId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = parseMealPlanInput({
     dishName: formData.get("dishName")?.toString(),
@@ -159,19 +160,19 @@ export async function createMealPlanEntry(formData: FormData) {
     if (!member) redirect("/app/meals?error=invalid-member");
   }
 
-  await db.mealPlanEntry.create({
-    data: {
-      familyId: context.family.id,
-      familyMemberId: parsed.familyMemberId,
-      dishName: parsed.dishName,
-      plannedDate: parsed.plannedDate,
-      mealKind: parsed.mealKind,
-      note: parsed.note || null,
-      sourceApp: parsed.sourceApp,
-      visibleInNutrition: parsed.visibleInNutrition,
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = {
+    familyMemberId: parsed.familyMemberId,
+    dishName: parsed.dishName,
+    plannedDate: parsed.plannedDate,
+    mealKind: parsed.mealKind,
+    note: parsed.note || null,
+    visibleInNutrition: parsed.visibleInNutrition,
+  };
+  if (entryId) {
+    requireOneChanged(await db.mealPlanEntry.updateMany({ where: { id: entryId, familyId: context.family.id }, data }), "/app/meals");
+    return;
+  }
+  await db.mealPlanEntry.create({ data: { ...data, sourceApp: parsed.sourceApp, familyId: context.family.id, createdByUserId: context.user.id } });
 }
 
 export async function deleteMealPlanEntry(entryId: string) {

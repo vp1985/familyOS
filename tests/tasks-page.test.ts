@@ -5,7 +5,7 @@ import test from "node:test";
 test("tasks routes expose kanban, recurrence and reward fields", () => {
   const tasksPage = readFileSync("app/app/tasks/page.tsx", "utf8");
   const labels = readFileSync("lib/tasks.ts", "utf8");
-  const newPage = readFileSync("app/app/tasks/new/page.tsx", "utf8");
+  const newPage = readFileSync("app/app/tasks/new/page.tsx", "utf8") + readFileSync("components/tasks/task-form-fields.tsx", "utf8");
   const nav = readFileSync("components/layout/nav-items.ts", "utf8");
   const dashboard = readFileSync("app/app/page.tsx", "utf8");
 

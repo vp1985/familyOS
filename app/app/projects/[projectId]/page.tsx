@@ -6,12 +6,13 @@ import { Drawer } from "@/components/ui/drawer";
 import { FormField, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
 import { formatCents } from "@/lib/money";
-import { getProjectDetail } from "@/lib/projects";
+import { getProjectDetail, projectInvolvedMemberIds } from "@/lib/projects";
 import {
   addProjectGuestsAction,
   createProjectExpenseAction,
   createProjectSettlementPlanAction,
   settleProjectSettlementAction,
+  updateProjectAction,
   updateProjectStatusAction,
   voidProjectExpenseAction,
 } from "../actions";
@@ -30,7 +31,9 @@ function statusLabel(status: string) {
 
 export default async function ProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
-  const { project, balance, settlementSuggestions, availableRelationshipContacts, guestPreferenceSummary } = await getProjectDetail(projectId);
+  const { project, familyMembers, balance, settlementSuggestions, availableRelationshipContacts, guestPreferenceSummary } = await getProjectDetail(projectId);
+  const participantIds = new Set(project.participants.map((participant) => participant.familyMemberId));
+  const involvedIds = projectInvolvedMemberIds(project);
   const openSettlements = project.settlements.filter((settlement) => settlement.status === "open");
   const settledSettlements = project.settlements.filter((settlement) => settlement.status === "settled");
   const invitedIds = new Set(project.relationshipGuests.map((guest) => guest.contactId));
@@ -68,6 +71,23 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
                 </form>
               </Drawer>
             ) : null}
+            <Drawer label="Bearbeiten" title="Projekt bearbeiten" variant="secondary">
+              <form action={updateProjectAction.bind(null, project.id)} className="grid gap-4">
+                <FormField label="Titel" name="title" defaultValue={project.title} minLength={2} required />
+                <TextareaField label="Beschreibung (optional)" name="description" defaultValue={project.description ?? undefined} />
+                <fieldset className="grid gap-2">
+                  <legend className="mb-2 text-sm font-medium">Wer teilt sich die Ausgaben?</legend>
+                  {familyMembers.map((member) => (
+                    <label key={member.id} className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                      {involvedIds.has(member.id) ? <input type="hidden" name="participantIds" value={member.id} /> : null}
+                      <input name="participantIds" value={member.id} type="checkbox" defaultChecked={participantIds.has(member.id)} disabled={involvedIds.has(member.id)} className="size-4" />
+                      <span>{member.icon ?? "👤"} {member.name}{involvedIds.has(member.id) ? <span className="block text-xs text-slate-500">hat schon Ausgaben oder Abrechnungen</span> : null}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <Button type="submit">Projekt speichern</Button>
+              </form>
+            </Drawer>
             {project.status === "active"
               ? <form action={updateProjectStatusAction.bind(null, project.id, "done")}><Button type="submit" variant="secondary">Abschließen</Button></form>
               : <form action={updateProjectStatusAction.bind(null, project.id, "active")}><Button type="submit" variant="secondary">Wieder öffnen</Button></form>}

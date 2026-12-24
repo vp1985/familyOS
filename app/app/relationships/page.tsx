@@ -5,8 +5,12 @@ import {
   createRelationshipPreferenceAction,
   deleteRelationshipContactAction,
   deleteRelationshipGiftIdeaAction,
+  deleteRelationshipGiftListAction,
   deleteRelationshipPreferenceAction,
+  updateRelationshipContactAction,
+  updateRelationshipGiftIdeaAction,
   updateRelationshipGiftIdeaStatusAction,
+  updateRelationshipGiftListAction,
 } from "@/app/app/relationships/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
@@ -15,7 +19,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Badge, PageHeader, Panel } from "@/components/ui/page";
 import { formatWallDate } from "@/lib/local-time";
-import { formatCents } from "@/lib/money";
+import { centsToInput, formatCents } from "@/lib/money";
 import {
   buildPreferenceChips,
   getRelationshipsPageData,
@@ -33,6 +37,20 @@ const occasions = ["BIRTHDAY", "CHRISTMAS", "EASTER", "SCHOOL", "OTHER"] as cons
 
 type Contact = Awaited<ReturnType<typeof getRelationshipsPageData>>["contacts"][number];
 type GiftList = Contact["giftLists"][number];
+type GiftIdea = GiftList["giftIdeas"][number];
+type Members = Awaited<ReturnType<typeof getRelationshipsPageData>>["members"];
+
+function ContactFields({ members, contact }: { members: Members; contact?: Contact }) {
+  return (
+    <>
+      <FormField label="Name" name="name" placeholder="z. B. Max" defaultValue={contact?.name} minLength={2} required />
+      <SelectField label="Beziehung" name="relationshipType" defaultValue={contact?.relationshipType ?? "FRIEND"}>{relationshipTypes.map((value) => <option key={value} value={value}>{relationshipTypeLabel(value)}</option>)}</SelectField>
+      <MemberSelect members={members} name="relatedFamilyMemberId" label="Bezug" emptyLabel="Ganze Familie" defaultValue={contact?.relatedFamilyMemberId ?? ""} />
+      <TextareaField label="Notiz (optional)" name="notes" placeholder="z. B. Schulfreund, Nachbarin" defaultValue={contact?.notes ?? undefined} />
+      <Button type="submit">Person speichern</Button>
+    </>
+  );
+}
 
 function PreferenceForm({ contactId }: { contactId: string }) {
   return (
@@ -54,37 +72,37 @@ function PreferenceForm({ contactId }: { contactId: string }) {
   );
 }
 
-function GiftListForm({ contactId }: { contactId: string }) {
+function GiftListForm({ contactId, list }: { contactId: string; list?: GiftList }) {
   return (
-    <form action={createRelationshipGiftListAction} className="grid gap-4">
+    <form action={list ? updateRelationshipGiftListAction.bind(null, list.id) : createRelationshipGiftListAction} className="grid gap-4">
       <input type="hidden" name="contactId" value={contactId} />
-      <FormField label="Titel" name="title" placeholder="z. B. Geburtstag" required />
+      <FormField label="Titel" name="title" placeholder="z. B. Geburtstag" defaultValue={list?.title} required />
       <div className="grid grid-cols-2 gap-3">
-        <SelectField label="Anlass" name="occasion" defaultValue="BIRTHDAY">{occasions.map((value) => <option key={value} value={value}>{giftOccasionLabel(value)}</option>)}</SelectField>
-        <FormField label="Datum (optional)" name="eventDate" type="date" />
+        <SelectField label="Anlass" name="occasion" defaultValue={list?.occasion ?? "BIRTHDAY"}>{occasions.map((value) => <option key={value} value={value}>{giftOccasionLabel(value)}</option>)}</SelectField>
+        <FormField label="Datum (optional)" name="eventDate" type="date" defaultValue={list?.eventDate?.toISOString().slice(0, 10)} />
       </div>
-      <SelectField label="Sichtbarkeit" name="visibility" defaultValue="HIDDEN_FROM_CHILDREN" hint="Merkhilfe für Eltern. Kinder und Betreuung sehen diesen Bereich nie.">
+      <SelectField label="Sichtbarkeit" name="visibility" defaultValue={list?.visibility ?? "HIDDEN_FROM_CHILDREN"} hint="Merkhilfe für Eltern. Kinder und Betreuung sehen diesen Bereich nie.">
         {(["HIDDEN_FROM_CHILDREN", "ORGANIZERS_ONLY", "FAMILY_INTERNAL"] as const).map((value) => <option key={value} value={value}>{giftListVisibilityLabel(value)}</option>)}
       </SelectField>
-      <Button type="submit">Geschenkliste anlegen</Button>
+      <Button type="submit">Geschenkliste speichern</Button>
     </form>
   );
 }
 
-function GiftIdeaForm({ listId }: { listId: string }) {
+function GiftIdeaForm({ listId, idea }: { listId: string; idea?: GiftIdea }) {
   return (
-    <form action={createRelationshipGiftIdeaAction} className="grid gap-4">
+    <form action={idea ? updateRelationshipGiftIdeaAction.bind(null, idea.id) : createRelationshipGiftIdeaAction} className="grid gap-4">
       <input type="hidden" name="giftListId" value={listId} />
-      <FormField label="Geschenkidee" name="title" placeholder="z. B. Lego-Set" required />
-      <FormField label="Link (optional)" name="url" type="url" placeholder="https://…" />
+      <FormField label="Geschenkidee" name="title" placeholder="z. B. Lego-Set" defaultValue={idea?.title} required />
+      <FormField label="Link (optional)" name="url" type="url" placeholder="https://…" defaultValue={idea?.url ?? undefined} />
       <div className="grid grid-cols-3 gap-3">
-        <FormField label="Preis in €" name="estimatedPrice" placeholder="29,99" inputMode="decimal" />
-        <SelectField label="Priorität" name="priority" defaultValue="3">
+        <FormField label="Preis in €" name="estimatedPrice" placeholder="29,99" inputMode="decimal" defaultValue={centsToInput(idea?.estimatedPriceCents)} />
+        <SelectField label="Priorität" name="priority" defaultValue={String(idea?.priority ?? 3)}>
           <option value="1">1 hoch</option><option value="2">2</option><option value="3">3 normal</option><option value="4">4</option><option value="5">5 niedrig</option>
         </SelectField>
-        <SelectField label="Status" name="status" defaultValue="IDEA">{giftStatuses.map((value) => <option key={value} value={value}>{giftStatusLabel(value)}</option>)}</SelectField>
+        <SelectField label="Status" name="status" defaultValue={idea?.status ?? "IDEA"}>{giftStatuses.map((value) => <option key={value} value={value}>{giftStatusLabel(value)}</option>)}</SelectField>
       </div>
-      <FormField label="Notiz (optional)" name="notes" placeholder="Farbe, Größe, Laden …" />
+      <FormField label="Notiz (optional)" name="notes" placeholder="Farbe, Größe, Laden …" defaultValue={idea?.notes ?? undefined} />
       <Button type="submit">Idee speichern</Button>
     </form>
   );
@@ -100,17 +118,22 @@ function GiftListCard({ list }: { list: GiftList }) {
         </div>
         <Drawer label="Idee" title={`Idee für „${list.title}“`} size="sm" variant="secondary"><GiftIdeaForm listId={list.id} /></Drawer>
       </div>
+      <div className="-ml-2 flex flex-wrap">
+        <Drawer label="Liste bearbeiten" title="Geschenkliste bearbeiten" size="sm" variant="ghost"><GiftListForm contactId={list.contactId} list={list} /></Drawer>
+        <form action={deleteRelationshipGiftListAction.bind(null, list.id)}><ConfirmButton question={`Geschenkliste „${list.title}“ mit allen Ideen löschen?`}>Liste löschen</ConfirmButton></form>
+      </div>
       {list.giftIdeas.map((idea) => (
         <div key={idea.id} className="grid gap-1.5 rounded-xl bg-white px-3 py-2">
           <p className="font-medium break-words">{idea.url && /^https?:\/\//.test(idea.url) ? <a href={idea.url} target="_blank" rel="noreferrer" className="underline decoration-violet-300 underline-offset-2">{idea.title}</a> : idea.title}</p>
           <p className="text-xs text-slate-500">Priorität {idea.priority}{idea.estimatedPriceCents !== null ? ` · ${formatCents(idea.estimatedPriceCents)}` : ""}{idea.notes ? ` · ${idea.notes}` : ""}</p>
           <div className="flex flex-wrap items-center gap-1.5">
             <form action={updateRelationshipGiftIdeaStatusAction.bind(null, idea.id)} className="flex items-center gap-1.5">
-              <select name="status" defaultValue={idea.status} aria-label={`Status von ${idea.title}`} className="min-h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs">
+              <select key={idea.status} name="status" defaultValue={idea.status} aria-label={`Status von ${idea.title}`} className="min-h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs">
                 {giftStatuses.map((value) => <option key={value} value={value}>{giftStatusLabel(value)}</option>)}
               </select>
-              <Button type="submit" size="sm" variant="ghost">Ändern</Button>
+              <Button type="submit" size="sm" variant="ghost">Status setzen</Button>
             </form>
+            <Drawer label="Bearbeiten" title="Geschenkidee bearbeiten" size="sm" variant="ghost"><GiftIdeaForm key={idea.updatedAt.getTime()} listId={list.id} idea={idea} /></Drawer>
             <form action={deleteRelationshipGiftIdeaAction.bind(null, idea.id)}><ConfirmButton question={`„${idea.title}“ löschen?`}>Löschen</ConfirmButton></form>
           </div>
         </div>
@@ -119,7 +142,7 @@ function GiftListCard({ list }: { list: GiftList }) {
   );
 }
 
-function ContactCard({ contact }: { contact: Contact }) {
+function ContactCard({ contact, members }: { contact: Contact; members: Members }) {
   const chips = buildPreferenceChips(contact.preferences);
   return (
     <Panel title={contact.name} action={<Badge>{relationshipTypeLabel(contact.relationshipType)}</Badge>}>
@@ -141,6 +164,9 @@ function ContactCard({ contact }: { contact: Contact }) {
           ))}
         </Drawer>
         <Drawer label="Geschenkliste" title={`Geschenkliste für ${contact.name}`} size="sm" variant="secondary"><GiftListForm contactId={contact.id} /></Drawer>
+        <Drawer label="Bearbeiten" title={`${contact.name} bearbeiten`} size="sm" variant="ghost">
+          <form action={updateRelationshipContactAction.bind(null, contact.id)} className="grid gap-4"><ContactFields members={members} contact={contact} /></form>
+        </Drawer>
         <form action={deleteRelationshipContactAction.bind(null, contact.id)}><ConfirmButton question={`${contact.name} mit allen Vorlieben und Geschenklisten löschen?`}>Löschen</ConfirmButton></form>
       </div>
     </Panel>
@@ -157,19 +183,13 @@ export default async function RelationshipsPage() {
         description="Freunde, Verwandte und Gäste mit Vorlieben, Allergien und Geschenklisten."
         actions={(
           <Drawer label="Person hinzufügen" title="Person hinzufügen">
-            <form action={createRelationshipContactAction} className="grid gap-4">
-              <FormField label="Name" name="name" placeholder="z. B. Max" minLength={2} required />
-              <SelectField label="Beziehung" name="relationshipType" defaultValue="FRIEND">{relationshipTypes.map((value) => <option key={value} value={value}>{relationshipTypeLabel(value)}</option>)}</SelectField>
-              <MemberSelect members={members} name="relatedFamilyMemberId" label="Bezug" emptyLabel="Ganze Familie" />
-              <TextareaField label="Notiz (optional)" name="notes" placeholder="z. B. Schulfreund, Nachbarin" />
-              <Button type="submit">Person speichern</Button>
-            </form>
+            <form action={createRelationshipContactAction} className="grid gap-4"><ContactFields members={members} /></form>
           </Drawer>
         )}
       />
       {contacts.length === 0 ? <EmptyState title="Noch keine Kontakte" description="Mit Kontakten kannst du bei Planungen Gäste einladen und siehst sofort Allergien und Vorlieben." /> : null}
       <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        {contacts.map((contact) => <ContactCard key={contact.id} contact={contact} />)}
+        {contacts.map((contact) => <ContactCard key={contact.id} contact={contact} members={members} />)}
       </div>
     </div>
   );

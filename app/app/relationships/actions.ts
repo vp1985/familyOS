@@ -3,18 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
-  createRelationshipContact,
-  createRelationshipGiftIdea,
-  createRelationshipGiftList,
   createRelationshipPreference,
   deleteRelationshipContact,
   deleteRelationshipGiftIdea,
+  deleteRelationshipGiftList,
   deleteRelationshipPreference,
+  saveRelationshipContact,
+  saveRelationshipGiftIdea,
+  saveRelationshipGiftList,
   updateRelationshipGiftIdeaStatus,
 } from "@/lib/relationships";
 
 export async function createRelationshipContactAction(formData: FormData) {
-  await createRelationshipContact(formData);
+  await saveRelationshipContact(formData);
   revalidatePath("/app/relationships");
   redirect("/app/relationships");
 }
@@ -26,13 +27,13 @@ export async function createRelationshipPreferenceAction(formData: FormData) {
 }
 
 export async function createRelationshipGiftListAction(formData: FormData) {
-  await createRelationshipGiftList(formData);
+  await saveRelationshipGiftList(formData);
   revalidatePath("/app/relationships");
   redirect("/app/relationships");
 }
 
 export async function createRelationshipGiftIdeaAction(formData: FormData) {
-  await createRelationshipGiftIdea(formData);
+  await saveRelationshipGiftIdea(formData);
   revalidatePath("/app/relationships");
   redirect("/app/relationships");
 }
@@ -54,5 +55,25 @@ export async function deleteRelationshipGiftIdeaAction(id: string) {
 
 export async function updateRelationshipGiftIdeaStatusAction(ideaId: string, formData: FormData) {
   await updateRelationshipGiftIdeaStatus(ideaId, formData.get("status")?.toString() ?? "");
+  revalidatePath("/app/relationships");
+}
+
+export async function updateRelationshipContactAction(id: string, formData: FormData) {
+  await saveRelationshipContact(formData, id);
+  revalidatePath("/app/relationships");
+}
+
+export async function updateRelationshipGiftListAction(id: string, formData: FormData) {
+  await saveRelationshipGiftList(formData, id);
+  revalidatePath("/app/relationships");
+}
+
+export async function updateRelationshipGiftIdeaAction(id: string, formData: FormData) {
+  await saveRelationshipGiftIdea(formData, id);
+  revalidatePath("/app/relationships");
+}
+
+export async function deleteRelationshipGiftListAction(id: string) {
+  await deleteRelationshipGiftList(id);
   revalidatePath("/app/relationships");
 }

@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { deactivateChecklistTemplate, archiveChecklistInstance, createChecklistInstance, createChecklistTemplate, importChecklistCatalogTemplate, setChecklistItemChecked } from "@/lib/checklists";
+import { deactivateChecklistTemplate, archiveChecklistInstance, createChecklistInstance, importChecklistCatalogTemplate, saveChecklistTemplate, setChecklistItemChecked } from "@/lib/checklists";
 
 export async function createChecklistTemplateAction(formData: FormData) {
-  await createChecklistTemplate(formData);
+  await saveChecklistTemplate(formData);
   revalidatePath("/app/checklists");
   redirect("/app/checklists");
 }
@@ -48,5 +48,10 @@ export async function archiveChecklistInstanceAction(instanceId: string) {
 
 export async function deactivateChecklistTemplateAction(templateId: string) {
   await deactivateChecklistTemplate(templateId);
+  revalidatePath("/app/checklists");
+}
+
+export async function updateChecklistTemplateAction(templateId: string, formData: FormData) {
+  await saveChecklistTemplate(formData, templateId);
   revalidatePath("/app/checklists");
 }

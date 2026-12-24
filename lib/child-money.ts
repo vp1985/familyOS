@@ -245,7 +245,11 @@ export async function getKidsMoneyData() {
   return { dueMonth, children, ledgerBalances };
 }
 
-export async function createMoneyRule(formData: FormData) {
+/**
+ * Kind und Richtung stehen nach dem Anlegen fest, weil frühere Monate darauf verweisen. Eine Änderung
+ * gilt ab dem laufenden Monat, falls der noch offen ist, sonst ab dem nächsten.
+ */
+export async function saveMoneyRule(formData: FormData, ruleId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = moneyRuleSchema.safeParse({
     childId: formData.get("childId")?.toString(),
@@ -272,20 +276,24 @@ export async function createMoneyRule(formData: FormData) {
     : null;
   if (parsed.data.financeAccountId && !account) redirect("/app/finance?error=invalid-account");
 
-  await db.moneyRule.create({
-    data: {
-      familyId: context.family.id,
-      childId: child.id,
-      financeAccountId: account?.id ?? null,
-      title: parsed.data.title,
-      amountCents,
-      direction: parsed.data.direction as MoneyDirection,
-      destinationLabel: parsed.data.destinationLabel || account?.name || null,
-      autoConfirm: parsed.data.autoConfirm,
-      visibleToChild: parsed.data.visibleToChild,
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = {
+    financeAccountId: account?.id ?? null,
+    title: parsed.data.title,
+    amountCents,
+    destinationLabel: parsed.data.destinationLabel || account?.name || null,
+    autoConfirm: parsed.data.autoConfirm,
+    visibleToChild: parsed.data.visibleToChild,
+  };
+  if (ruleId) {
+    const changed = await db.$transaction(async (tx) => {
+      const { count } = await tx.moneyRule.updateMany({ where: { id: ruleId, familyId: context.family.id, childId: child.id, active: true }, data });
+      if (count === 1) await tx.moneyOccurrence.deleteMany({ where: { ruleId, dueMonth: monthKey(), status: "OPEN", bookedTransactionId: null } });
+      return count === 1;
+    });
+    if (!changed) redirect("/app/finance?error=not-found");
+  } else {
+    await db.moneyRule.create({ data: { ...data, familyId: context.family.id, childId: child.id, direction: parsed.data.direction as MoneyDirection, createdByUserId: context.user.id } });
+  }
 
   await ensureMoneyOccurrencesForMonth(context.family.id, monthKey());
   revalidatePath("/app/finance");

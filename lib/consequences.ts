@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { requireOneChanged } from "@/lib/owned-record";
 import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 
 const consequenceInputSchema = z.object({
@@ -109,7 +110,8 @@ export async function getConsequenceFormData() {
   return { context, members, ruleEvents };
 }
 
-export async function createConsequence(formData: FormData) {
+/** Beim Ändern bleibt die Person fest; Titel, Text, Bezug und Zeitraum lassen sich anpassen. */
+export async function saveConsequence(formData: FormData, consequenceId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = parseConsequenceInput({
     title: formData.get("title")?.toString(),
@@ -134,20 +136,12 @@ export async function createConsequence(formData: FormData) {
   const startDate = parseOptionalDate(parsed.startDate) ?? new Date();
   const endDate = parseOptionalDate(parsed.endDate);
 
-  const consequence = await db.consequence.create({
-    data: {
-      familyId: context.family.id,
-      familyMemberId: parsed.familyMemberId,
-      ruleEventId: parsed.ruleEventId || null,
-      title: parsed.title,
-      description: parsed.description || null,
-      startDate,
-      endDate,
-      createdByUserId: context.user.id,
-    },
-  });
-
-  return consequence.id;
+  const data = { ruleEventId: parsed.ruleEventId || null, title: parsed.title, description: parsed.description || null, startDate, endDate };
+  if (consequenceId) {
+    requireOneChanged(await db.consequence.updateMany({ where: { id: consequenceId, familyId: context.family.id, familyMemberId: member.id, status: "active" }, data }), "/app/consequences");
+    return;
+  }
+  await db.consequence.create({ data: { ...data, familyId: context.family.id, familyMemberId: member.id, createdByUserId: context.user.id } });
 }
 
 export async function updateConsequenceStatus(consequenceId: string, status: string) {

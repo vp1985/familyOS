@@ -20,6 +20,7 @@ import {
   createMediaAllowanceRuleAction,
   createMediaRestrictionAction,
   deactivateMediaAllowanceRuleAction,
+  updateMediaAllowanceRuleAction,
   releaseMediaRestrictionAction,
 } from "./actions";
 
@@ -34,6 +35,25 @@ function ruleLabel(rule: { minutesPerDay: number | null; minutesPerWeek: number 
     rule.minutesPerDay !== null ? `${rule.minutesPerDay} Min./Tag` : null,
     rule.minutesPerWeek !== null ? `${rule.minutesPerWeek} Min./Woche` : null,
   ].filter(Boolean).join(" · ") || "ohne Minutenlimit";
+}
+
+type MediaData = Awaited<ReturnType<typeof getMediaPageData>>;
+
+function AllowanceFields({ members, rule }: { members: MediaData["children"]; rule?: MediaData["rules"][number] }) {
+  return (
+    <>
+      <MemberSelect members={members} name="childId" label="Für wen?" emptyLabel="Alle Kinder (nach Alter)" defaultValue={rule?.childId ?? ""} />
+      <SelectField label="Medienart" name="mediaType" defaultValue={rule?.mediaType ?? "PHONE"}><OptionList options={MEDIA_TYPE_OPTIONS} /></SelectField>
+      <div className="grid grid-cols-3 gap-3">
+        <FormField label="Ab Alter" name="minAgeYears" type="number" min="0" max="25" placeholder="8" defaultValue={rule?.minAgeYears ?? undefined} />
+        <FormField label="Min./Tag" name="minutesPerDay" type="number" min="0" placeholder="30" defaultValue={rule?.minutesPerDay ?? undefined} />
+        <FormField label="Min./Woche" name="minutesPerWeek" type="number" min="0" placeholder="180" defaultValue={rule?.minutesPerWeek ?? undefined} />
+      </div>
+      <p className="text-xs text-slate-500">Altersregeln brauchen einen Geburtstag im Profil.</p>
+      <FormField label="Notiz (optional)" name="note" placeholder="z. B. nur nach Hausaufgaben" defaultValue={rule?.note ?? undefined} />
+      <Button type="submit">Grundzeit speichern</Button>
+    </>
+  );
 }
 
 export default async function MediaPage() {
@@ -51,18 +71,7 @@ export default async function MediaPage() {
         actions={(
           <>
             <Drawer label="Grundzeit anlegen" title="Grundzeit anlegen">
-              <form action={createMediaAllowanceRuleAction} className="grid gap-4">
-                <MemberSelect members={children} name="childId" label="Für wen?" emptyLabel="Alle Kinder (nach Alter)" />
-                <SelectField label="Medienart" name="mediaType" defaultValue="PHONE"><OptionList options={MEDIA_TYPE_OPTIONS} /></SelectField>
-                <div className="grid grid-cols-3 gap-3">
-                  <FormField label="Ab Alter" name="minAgeYears" type="number" min="0" max="25" placeholder="8" />
-                  <FormField label="Min./Tag" name="minutesPerDay" type="number" min="0" placeholder="30" />
-                  <FormField label="Min./Woche" name="minutesPerWeek" type="number" min="0" placeholder="180" />
-                </div>
-                <p className="text-xs text-slate-500">Altersregeln brauchen einen Geburtstag im Profil.</p>
-                <FormField label="Notiz (optional)" name="note" placeholder="z. B. nur nach Hausaufgaben" />
-                <Button type="submit">Grundzeit speichern</Button>
-              </form>
+              <form action={createMediaAllowanceRuleAction} className="grid gap-4"><AllowanceFields members={children} /></form>
             </Drawer>
             <Drawer label="Einschränkung" title="Medien pausieren oder reduzieren" variant="secondary" disabled={children.length === 0}>
               <form action={createMediaRestrictionAction} className="grid gap-4">
@@ -136,7 +145,14 @@ export default async function MediaPage() {
               key={rule.id}
               title={`${mediaTypeLabel(rule.mediaType)}: ${ruleLabel(rule)}`}
               detail={[rule.child ? `nur ${rule.child.name}` : rule.minAgeYears !== null ? `ab ${rule.minAgeYears} Jahren` : "für alle Kinder", rule.note].filter(Boolean).join(" · ")}
-              end={<form action={deactivateMediaAllowanceRuleAction.bind(null, rule.id)}><ConfirmButton question="Diese Grundzeit beenden?">Beenden</ConfirmButton></form>}
+              end={(
+                <>
+                  <Drawer label="Bearbeiten" title="Grundzeit bearbeiten" size="sm" variant="ghost">
+                    <form action={updateMediaAllowanceRuleAction.bind(null, rule.id)} className="grid gap-4"><AllowanceFields members={children} rule={rule} /></form>
+                  </Drawer>
+                  <form action={deactivateMediaAllowanceRuleAction.bind(null, rule.id)}><ConfirmButton question="Diese Grundzeit beenden?">Beenden</ConfirmButton></form>
+                </>
+              )}
             />
           ))}
         </Panel>

@@ -304,6 +304,7 @@ function buildOccurrenceRows(template: TaskSeries, familyMemberIds: string[], fr
     until,
   }).map((occurrence) => ({
     familyId: template.familyId,
+    planningEventId: template.planningEventId,
     ...occurrence,
     drachmenReward: occurrence.drachmenReward || null,
     xpReward: occurrence.xpReward || null,
@@ -343,7 +344,7 @@ export async function refreshTaskSeries(familyId: string, now = wallNow()) {
     await db.$transaction(async (tx) => {
       // Nur ein paralleler Aufruf gewinnt, sonst entstünden doppelte Termine.
       const claimed = await tx.taskTemplate.updateMany({
-        where: { id: template.id, generatedUntil: template.generatedUntil },
+        where: { id: template.id, generatedUntil: template.generatedUntil, updatedAt: template.updatedAt },
         data: { generatedUntil: until },
       });
       if (claimed.count !== 1) return;
@@ -421,6 +422,34 @@ export async function getNewTaskPageData(referenceRunId?: string) {
   return { context, members, referenceRun };
 }
 
+type ParsedTaskTemplate = Exclude<ReturnType<typeof parseTaskTemplateInput>, InvalidInput>;
+
+function templateFields(parsed: ParsedTaskTemplate) {
+  return {
+    title: parsed.title,
+    description: parsed.description || null,
+    category: parsed.category,
+    priority: parsed.priority,
+    requiresConfirmation: parsed.requiresConfirmation,
+    recurrenceType: parsed.recurrenceType,
+    weekdays: parsed.weekdays,
+    startsAt: parsed.startsAt,
+    endsAt: parsed.endsAt ?? null,
+    dueTime: parsed.dueTime ?? null,
+    drachmenReward: parsed.drachmenReward || null,
+    xpReward: parsed.xpReward || null,
+    moneyRewardCents: parsed.moneyRewardCents || null,
+    badgeRewardTitle: parsed.badgeRewardTitle || null,
+    badgeRewardIcon: parsed.badgeRewardIcon || null,
+    payMode: parsed.payMode,
+    fixedAmountCents: parsed.fixedAmountCents,
+    hourlyRateCents: parsed.hourlyRateCents,
+    expectedChildDurationMinutes: parsed.expectedChildDurationMinutes,
+    timerWarningMinutes: parsed.timerWarningMinutes,
+    unpaidTimeRequiresApproval: parsed.unpaidTimeRequiresApproval,
+  };
+}
+
 export async function createTaskTemplate(formData: FormData) {
   const context = await requireFamilyAdmin();
   const parsed = parseTaskTemplateInput(formData);
@@ -438,27 +467,7 @@ export async function createTaskTemplate(formData: FormData) {
     const template = await tx.taskTemplate.create({
       data: {
         familyId: context.family.id,
-        title: parsed.title,
-        description: parsed.description || null,
-        category: parsed.category,
-        priority: parsed.priority,
-        requiresConfirmation: parsed.requiresConfirmation,
-        recurrenceType: parsed.recurrenceType,
-        weekdays: parsed.weekdays,
-        startsAt: parsed.startsAt,
-        endsAt: parsed.endsAt,
-        dueTime: parsed.dueTime,
-        drachmenReward: parsed.drachmenReward || null,
-        xpReward: parsed.xpReward || null,
-        moneyRewardCents: parsed.moneyRewardCents || null,
-        badgeRewardTitle: parsed.badgeRewardTitle || null,
-        badgeRewardIcon: parsed.badgeRewardIcon || null,
-        payMode: parsed.payMode,
-        fixedAmountCents: parsed.fixedAmountCents,
-        hourlyRateCents: parsed.hourlyRateCents,
-        expectedChildDurationMinutes: parsed.expectedChildDurationMinutes,
-        timerWarningMinutes: parsed.timerWarningMinutes,
-        unpaidTimeRequiresApproval: parsed.unpaidTimeRequiresApproval,
+        ...templateFields(parsed),
         generatedUntil: until,
         createdByUserId: context.user.id,
         assignments: { create: parsed.familyMemberIds.map((familyMemberId) => ({ familyMemberId })) },
@@ -474,6 +483,115 @@ export async function createTaskTemplate(formData: FormData) {
     if (referenceRunId) await tx.taskReferenceRun.updateMany({ where: { id: referenceRunId, familyId: context.family.id }, data: { taskTemplateId: template.id } });
     return template.id;
   });
+}
+
+/**
+ * Ändert eine Aufgabe samt ihrer noch offenen Termine. Erledigte und bestätigte Termine bleiben, wie sie waren.
+ * Termine werden nur neu erzeugt, wenn sich Zeitplan oder Personen ändern; einzeln gelöschte kehren sonst nicht zurück.
+ */
+export async function updateTaskSeriesWithTransaction(tx: Prisma.TransactionClient, familyId: string, templateId: string, parsed: ParsedTaskTemplate, now = wallNow()) {
+  // Die Sperre hält das Fortschreiben der Serie und ein zweites Speichern auf.
+  await tx.$queryRaw`SELECT "id" FROM "TaskTemplate" WHERE "id" = ${templateId} FOR UPDATE`;
+  const old = await tx.taskTemplate.findFirst({ where: { id: templateId, familyId, isActive: true }, include: { assignments: true } });
+  if (!old) return false;
+
+  const today = startOfWallDay(now);
+  const once = parsed.recurrenceType === "once";
+  // Zwischen „einmalig“ und Serie gibt es keinen gemeinsamen Zeitplan, daher beginnt alles neu.
+  const switched = (old.recurrenceType === "once") !== once;
+  const fields = templateFields(parsed);
+  if (switched && fields.startsAt < today) fields.startsAt = today;
+  const scheduleChanged = switched
+    || (!once && (old.recurrenceType !== parsed.recurrenceType
+      || old.startsAt?.getTime() !== fields.startsAt.getTime()
+      || old.endsAt?.getTime() !== fields.endsAt?.getTime()
+      || old.weekdays.join() !== fields.weekdays.join()));
+  const oldMemberIds = old.assignments.map((assignment) => assignment.familyMemberId);
+  const addedMemberIds = parsed.familyMemberIds.filter((memberId) => !oldMemberIds.includes(memberId));
+
+  // Verknüpfte Termine tragen Zeiten, Medienzeit oder Listen und werden nur angepasst, nie ersetzt.
+  await tx.taskOccurrence.deleteMany({
+    where: {
+      taskTemplateId: old.id,
+      status: "open",
+      timeEntries: { none: {} },
+      linkedMediaRestrictions: { none: {} },
+      checklistInstances: { none: {} },
+      ...(switched ? {} : scheduleChanged ? { dueAt: { gte: today } } : { familyMemberId: { notIn: parsed.familyMemberIds } }),
+    },
+  });
+
+  const from = !once && fields.startsAt < today ? today : fields.startsAt;
+  const until = scheduleChanged || !old.generatedUntil ? addWallDays(from, TASK_HORIZON_DAYS) : old.generatedUntil;
+  const template = await tx.taskTemplate.update({
+    where: { id: old.id },
+    data: {
+      ...fields,
+      generatedUntil: until,
+      assignments: { deleteMany: { familyMemberId: { notIn: parsed.familyMemberIds } }, create: addedMemberIds.map((familyMemberId) => ({ familyMemberId })) },
+      subtasks: { deleteMany: {}, create: parsed.subtasks.map((title, position) => ({ title, position })) },
+    },
+    include: { subtasks: true, assignments: true },
+  });
+
+  const remaining = await tx.taskOccurrence.findMany({ where: { taskTemplateId: old.id }, include: { _count: { select: { timeEntries: true } } } });
+  for (const occurrence of remaining) {
+    if (occurrence.status !== "open" && occurrence.status !== "in_progress") continue;
+    const day = once ? fields.startsAt : occurrence.dueAt ?? fields.startsAt;
+    await tx.taskOccurrence.update({
+      where: { id: occurrence.id },
+      data: {
+        titleSnapshot: fields.title,
+        dueAt: withTime(day, fields.dueTime),
+        requiresConfirmation: fields.requiresConfirmation,
+        drachmenReward: fields.drachmenReward,
+        xpReward: fields.xpReward,
+        moneyRewardCents: fields.moneyRewardCents,
+        badgeRewardTitle: fields.badgeRewardTitle,
+        badgeRewardIcon: fields.badgeRewardTitle ? fields.badgeRewardIcon : null,
+        expectedChildDurationMinutes: fields.expectedChildDurationMinutes,
+        timerWarningMinutes: fields.timerWarningMinutes,
+        // Sobald Zeit erfasst ist, steht der vereinbarte Lohn fest.
+        ...(occurrence._count.timeEntries > 0 ? {} : {
+          payMode: fields.payMode,
+          fixedAmountCents: fields.fixedAmountCents,
+          hourlyRateCents: fields.hourlyRateCents,
+          unpaidTimeRequiresApproval: fields.unpaidTimeRequiresApproval,
+        }),
+        subtasks: { deleteMany: {}, create: parsed.subtasks.map((titleSnapshot, position) => ({ titleSnapshot, position })) },
+      },
+    });
+  }
+
+  const dayKey = (memberId: string, date: Date | null) => `${memberId} ${date?.toISOString().slice(0, 10)}`;
+  const taken = new Set(remaining.map((occurrence) => dayKey(occurrence.familyMemberId, occurrence.dueAt)));
+  const memberIds = scheduleChanged ? parsed.familyMemberIds : addedMemberIds;
+  for (const data of buildOccurrenceRows(template, memberIds, from, until)) {
+    if (!taken.has(dayKey(data.familyMemberId, data.dueAt))) await tx.taskOccurrence.create({ data });
+  }
+  return true;
+}
+
+export async function updateTaskTemplate(templateId: string, formData: FormData) {
+  const context = await requireFamilyAdmin();
+  const path = `/app/tasks/edit/${templateId}`;
+  const parsed = parseTaskTemplateInput(formData);
+  if (isInvalidInput(parsed)) redirect(`${path}?error=invalid-task`);
+  const members = await ensureMembers(context.family.id, parsed.familyMemberIds);
+  if (!members) redirect(`${path}?error=invalid-member`);
+  if (parsed.payMode !== "NONE" && members.some((member) => member.role !== "child")) redirect(`${path}?error=pay-only-children`);
+  if (!await db.$transaction((tx) => updateTaskSeriesWithTransaction(tx, context.family.id, templateId, parsed), { timeout: 20_000 })) redirect("/app/tasks?error=not-found");
+}
+
+export async function getEditTaskPageData(templateId: string) {
+  const context = await requireFamilyAdmin();
+  const template = await db.taskTemplate.findFirst({
+    where: { id: templateId, familyId: context.family.id, isActive: true },
+    include: { assignments: true, subtasks: { orderBy: { position: "asc" } }, occurrences: { orderBy: { dueAt: "desc" }, take: 1, select: { dueAt: true } } },
+  });
+  if (!template) redirect("/app/tasks?error=not-found");
+  const members = await db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
+  return { template, members };
 }
 
 type TaskActor = { familyId: string; userId: string; role: "owner" | "admin" | "viewer" | "child" };

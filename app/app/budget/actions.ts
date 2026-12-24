@@ -2,18 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createHouseholdBudgetEntry, createHouseholdBudgetPlanItem, deactivateHouseholdBudgetPlanItem, deleteHouseholdBudgetEntry } from "@/lib/household-budget";
+import { deactivateHouseholdBudgetPlanItem, deleteHouseholdBudgetEntry, saveHouseholdBudgetEntry, saveHouseholdBudgetPlanItem } from "@/lib/household-budget";
 
 export async function createHouseholdBudgetPlanItemAction(formData: FormData) {
-  await createHouseholdBudgetPlanItem(formData);
+  await saveHouseholdBudgetPlanItem(formData);
   revalidatePath("/app/budget");
   redirect("/app/budget");
 }
 
 export async function createHouseholdBudgetEntryAction(formData: FormData) {
-  await createHouseholdBudgetEntry(formData);
+  const month = await saveHouseholdBudgetEntry(formData);
   revalidatePath("/app/budget");
-  redirect("/app/budget");
+  redirect(`/app/budget?month=${month}`);
 }
 
 export async function deactivateHouseholdBudgetPlanItemAction(formData: FormData) {
@@ -26,5 +26,15 @@ export async function deactivateHouseholdBudgetPlanItemAction(formData: FormData
 
 export async function deleteHouseholdBudgetEntryAction(entryId: string) {
   await deleteHouseholdBudgetEntry(entryId);
+  revalidatePath("/app/budget");
+}
+
+export async function updateHouseholdBudgetEntryAction(entryId: string, formData: FormData) {
+  await saveHouseholdBudgetEntry(formData, entryId);
+  revalidatePath("/app/budget");
+}
+
+export async function updateHouseholdBudgetPlanItemAction(itemId: string, formData: FormData) {
+  await saveHouseholdBudgetPlanItem(formData, itemId);
   revalidatePath("/app/budget");
 }

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { requireOneChanged } from "@/lib/owned-record";
 import { parseLocalDateTime, toWallTime } from "@/lib/local-time";
 import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 
@@ -206,7 +207,7 @@ export async function getKidsMediaData() {
   return { summaries, rules, restrictions };
 }
 
-export async function createMediaAllowanceRule(formData: FormData) {
+export async function saveMediaAllowanceRule(formData: FormData, ruleId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = mediaRuleSchema.safeParse({
     childId: formString(formData, "childId") || undefined,
@@ -223,18 +224,19 @@ export async function createMediaAllowanceRule(formData: FormData) {
     if (!child) redirect("/app/media?error=invalid-child");
   }
 
-  await db.mediaAllowanceRule.create({
-    data: {
-      familyId: context.family.id,
-      childId: parsed.data.childId || null,
-      mediaType: parsed.data.mediaType,
-      minAgeYears: parseOptionalInt(parsed.data.minAgeYears),
-      minutesPerDay: parseOptionalInt(parsed.data.minutesPerDay),
-      minutesPerWeek: parseOptionalInt(parsed.data.minutesPerWeek),
-      note: parsed.data.note || null,
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = {
+    childId: parsed.data.childId || null,
+    mediaType: parsed.data.mediaType,
+    minAgeYears: parseOptionalInt(parsed.data.minAgeYears),
+    minutesPerDay: parseOptionalInt(parsed.data.minutesPerDay),
+    minutesPerWeek: parseOptionalInt(parsed.data.minutesPerWeek),
+    note: parsed.data.note || null,
+  };
+  if (ruleId) {
+    requireOneChanged(await db.mediaAllowanceRule.updateMany({ where: { id: ruleId, familyId: context.family.id, active: true }, data }), "/app/media");
+    return;
+  }
+  await db.mediaAllowanceRule.create({ data: { ...data, familyId: context.family.id, createdByUserId: context.user.id } });
 }
 
 export async function deactivateMediaAllowanceRule(ruleId: string) {

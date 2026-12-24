@@ -2,13 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createRule, createRuleEvent, createRuleTemplates, setRuleActive } from "@/lib/rules";
+import { createRuleEvent, createRuleTemplates, deleteRuleEvent, saveRule, setRuleActive } from "@/lib/rules";
 
 export async function createRuleAction(formData: FormData) {
-  const ruleId = await createRule(formData);
+  await saveRule(formData);
   revalidatePath("/app");
   revalidatePath("/app/rules");
-  redirect(`/app/rules?created=${ruleId}`);
+  redirect("/app/rules");
 }
 
 export async function importRuleTemplatesAction(formData: FormData) {
@@ -28,4 +28,14 @@ export async function createRuleEventAction(ruleId: string, formData: FormData) 
 export async function toggleRuleAction(ruleId: string, isActive: boolean) {
   await setRuleActive(ruleId, isActive);
   revalidatePath("/app/rules");
+}
+
+export async function updateRuleAction(ruleId: string, formData: FormData) {
+  await saveRule(formData, ruleId);
+  revalidatePath("/app", "layout");
+}
+
+export async function deleteRuleEventAction(eventId: string) {
+  await deleteRuleEvent(eventId);
+  revalidatePath("/app", "layout");
 }

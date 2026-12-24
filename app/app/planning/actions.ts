@@ -11,6 +11,7 @@ import {
   createPlanningCostProject,
   createPlanningDocument,
   createPlanningTask,
+  updatePlanning,
   updatePlanningChecklistItem,
   updatePlanningDocumentStatus,
   updatePlanningStatus,
@@ -93,5 +94,10 @@ export async function checkPlanningChecklistItemAction(planningId: string, itemI
 
 export async function uncheckPlanningChecklistItemAction(planningId: string, itemId: string) {
   await updatePlanningChecklistItem(planningId, itemId, false);
+  revalidatePlanning(planningId);
+}
+
+export async function updatePlanningAction(planningId: string, formData: FormData) {
+  await updatePlanning(planningId, formData);
   revalidatePlanning(planningId);
 }

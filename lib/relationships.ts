@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { requireOneChanged } from "@/lib/owned-record";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { parseEuroToCents } from "@/lib/money";
 
@@ -311,7 +312,7 @@ export async function getRelationshipsPageData() {
   return { context, members, contacts };
 }
 
-export async function createRelationshipContact(formData: FormData) {
+export async function saveRelationshipContact(formData: FormData, contactId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = parseRelationshipContactInput({
     name: formData.get("name")?.toString(),
@@ -327,16 +328,12 @@ export async function createRelationshipContact(formData: FormData) {
     if (!member) redirect("/app/relationships?error=invalid-member");
   }
 
-  await db.relationshipContact.create({
-    data: {
-      familyId: context.family.id,
-      name: parsed.name,
-      relationshipType: parsed.relationshipType,
-      relatedFamilyMemberId: parsed.relatedFamilyMemberId,
-      notes: parsed.notes || null,
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = { name: parsed.name, relationshipType: parsed.relationshipType, relatedFamilyMemberId: parsed.relatedFamilyMemberId, notes: parsed.notes || null };
+  if (contactId) {
+    requireOneChanged(await db.relationshipContact.updateMany({ where: { id: contactId, familyId: context.family.id }, data }), "/app/relationships");
+    return;
+  }
+  await db.relationshipContact.create({ data: { ...data, familyId: context.family.id, createdByUserId: context.user.id } });
 }
 
 export async function createRelationshipPreference(formData: FormData) {
@@ -368,7 +365,7 @@ export async function createRelationshipPreference(formData: FormData) {
   });
 }
 
-export async function createRelationshipGiftList(formData: FormData) {
+export async function saveRelationshipGiftList(formData: FormData, giftListId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = parseGiftListInput({
     contactId: formData.get("contactId")?.toString(),
@@ -384,20 +381,20 @@ export async function createRelationshipGiftList(formData: FormData) {
   const contact = await db.relationshipContact.findFirst({ where: { id: parsed.contactId, familyId: context.family.id } });
   if (!contact) redirect("/app/relationships?error=invalid-contact-ref");
 
-  await db.relationshipGiftList.create({
-    data: {
-      familyId: context.family.id,
-      contactId: parsed.contactId,
-      title: parsed.title,
-      occasion: parsed.occasion,
-      eventDate: parsed.eventDate,
-      visibility: parsed.visibility,
-      notes: parsed.notes || null,
-    },
-  });
+  const data = { title: parsed.title, occasion: parsed.occasion, eventDate: parsed.eventDate, visibility: parsed.visibility, notes: parsed.notes || null };
+  if (giftListId) {
+    requireOneChanged(await db.relationshipGiftList.updateMany({ where: { id: giftListId, familyId: context.family.id, contactId: contact.id }, data }), "/app/relationships");
+    return;
+  }
+  await db.relationshipGiftList.create({ data: { ...data, familyId: context.family.id, contactId: contact.id } });
 }
 
-export async function createRelationshipGiftIdea(formData: FormData) {
+export async function deleteRelationshipGiftList(giftListId: string) {
+  const context = await requireFamilyAdmin();
+  await db.relationshipGiftList.deleteMany({ where: { id: giftListId, familyId: context.family.id } });
+}
+
+export async function saveRelationshipGiftIdea(formData: FormData, ideaId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = parseGiftIdeaInput({
     giftListId: formData.get("giftListId")?.toString(),
@@ -414,19 +411,19 @@ export async function createRelationshipGiftIdea(formData: FormData) {
   const giftList = await db.relationshipGiftList.findFirst({ where: { id: parsed.giftListId, familyId: context.family.id } });
   if (!giftList) redirect("/app/relationships?error=invalid-gift-list-ref");
 
-  await db.relationshipGiftIdea.create({
-    data: {
-      familyId: context.family.id,
-      giftListId: parsed.giftListId,
-      title: parsed.title,
-      url: parsed.url || null,
-      estimatedPriceCents: parsed.estimatedPriceCents,
-      priority: parsed.priority,
-      status: parsed.status,
-      notes: parsed.notes || null,
-      createdByUserId: context.user.id,
-    },
-  });
+  const data = {
+    title: parsed.title,
+    url: parsed.url || null,
+    estimatedPriceCents: parsed.estimatedPriceCents,
+    priority: parsed.priority,
+    status: parsed.status,
+    notes: parsed.notes || null,
+  };
+  if (ideaId) {
+    requireOneChanged(await db.relationshipGiftIdea.updateMany({ where: { id: ideaId, familyId: context.family.id, giftListId: giftList.id }, data }), "/app/relationships");
+    return;
+  }
+  await db.relationshipGiftIdea.create({ data: { ...data, familyId: context.family.id, giftListId: giftList.id, createdByUserId: context.user.id } });
 }
 
 export async function deleteRelationshipPreference(preferenceId: string) {

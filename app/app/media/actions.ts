@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   cancelMediaRestriction,
-  createMediaAllowanceRule,
   createMediaRestriction,
   deactivateMediaAllowanceRule,
   releaseMediaRestriction,
+  saveMediaAllowanceRule,
 } from "@/lib/media-time";
 
 export async function createMediaAllowanceRuleAction(formData: FormData) {
-  await createMediaAllowanceRule(formData);
+  await saveMediaAllowanceRule(formData);
   revalidatePath("/app/media");
   revalidatePath("/app/kids");
   redirect("/app/media");
@@ -43,4 +43,10 @@ export async function cancelMediaRestrictionAction(restrictionId: string) {
   revalidatePath("/app/media");
   revalidatePath("/app/kids");
   revalidatePath("/app");
+}
+
+export async function updateMediaAllowanceRuleAction(ruleId: string, formData: FormData) {
+  await saveMediaAllowanceRule(formData, ruleId);
+  revalidatePath("/app/media");
+  revalidatePath("/app/kids");
 }

@@ -313,7 +313,8 @@ export async function getKidsChecklistData() {
   return { context, instances };
 }
 
-export async function createChecklistTemplate(formData: FormData) {
+/** Beim Ändern werden die Punkte ersetzt. Schon gestartete Listen behalten ihre eigenen Punkte. */
+export async function saveChecklistTemplate(formData: FormData, templateId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = templateSchema.safeParse({
     title: formData.get("title")?.toString(),
@@ -324,17 +325,15 @@ export async function createChecklistTemplate(formData: FormData) {
   });
   if (!parsed.success) redirect("/app/checklists?error=invalid-template");
 
-  await db.checklistTemplate.create({
-    data: {
-      familyId: context.family.id,
-      title: parsed.data.title,
-      description: parsed.data.description || null,
-      category: parsed.data.category,
-      kind: parsed.data.kind,
-      createdByUserId: context.user.id,
-      items: { create: parsed.data.items.map((item, sortOrder) => ({ ...item, note: item.note || null, quantityLabel: item.quantityLabel || null, sortOrder })) },
-    },
-  });
+  const data = { title: parsed.data.title, description: parsed.data.description || null, category: parsed.data.category, kind: parsed.data.kind };
+  const items = parsed.data.items.map((item, sortOrder) => ({ ...item, note: item.note || null, quantityLabel: item.quantityLabel || null, sortOrder }));
+  if (templateId) {
+    const template = await db.checklistTemplate.findFirst({ where: { id: templateId, familyId: context.family.id, active: true }, select: { id: true } });
+    if (!template) redirect("/app/checklists?error=not-found");
+    await db.checklistTemplate.update({ where: { id: template.id }, data: { ...data, items: { deleteMany: {}, create: items } } });
+    return;
+  }
+  await db.checklistTemplate.create({ data: { ...data, familyId: context.family.id, createdByUserId: context.user.id, items: { create: items } } });
 }
 
 

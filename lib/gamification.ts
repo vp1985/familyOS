@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
+import { requireOneChanged } from "@/lib/owned-record";
 
 const pointTransactionInputSchema = z.object({
   familyMemberId: z.string().trim().min(1),
@@ -154,7 +155,7 @@ export async function createPointTransaction(formData: FormData) {
   });
 }
 
-export async function createReward(formData: FormData) {
+export async function saveReward(formData: FormData, rewardId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = parseRewardInput({
     title: formData.get("title")?.toString(),
@@ -163,9 +164,12 @@ export async function createReward(formData: FormData) {
   });
   if (isInvalidInput(parsed)) redirect("/app/rewards?error=invalid-reward");
 
-  await db.reward.create({
-    data: { familyId: context.family.id, title: parsed.title, description: parsed.description || null, costPoints: parsed.costPoints, createdByUserId: context.user.id },
-  });
+  const data = { title: parsed.title, description: parsed.description || null, costPoints: parsed.costPoints };
+  if (rewardId) {
+    requireOneChanged(await db.reward.updateMany({ where: { id: rewardId, familyId: context.family.id, isActive: true }, data }), "/app/rewards");
+    return;
+  }
+  await db.reward.create({ data: { ...data, familyId: context.family.id, createdByUserId: context.user.id } });
 }
 
 export async function redeemReward(formData: FormData) {
@@ -224,4 +228,9 @@ export async function assignBadge(formData: FormData) {
       createdByUserId: context.user.id,
     },
   });
+}
+
+export async function deleteBadge(badgeId: string) {
+  const context = await requireFamilyAdmin();
+  requireOneChanged(await db.badgeAssignment.deleteMany({ where: { id: badgeId, familyId: context.family.id } }), "/app/rewards");
 }

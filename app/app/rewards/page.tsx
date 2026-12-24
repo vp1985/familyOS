@@ -5,7 +5,18 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
 import { getGamificationPageData } from "@/lib/gamification";
-import { assignBadgeAction, createPointTransactionAction, createRewardAction, deactivateRewardAction, redeemRewardAction } from "./actions";
+import { assignBadgeAction, createPointTransactionAction, createRewardAction, deactivateRewardAction, deleteBadgeAction, redeemRewardAction, updateRewardAction } from "./actions";
+
+function RewardFields({ reward }: { reward?: Awaited<ReturnType<typeof getGamificationPageData>>["rewards"][number] }) {
+  return (
+    <>
+      <FormField label="Belohnung" name="title" placeholder="z. B. Filmabend" defaultValue={reward?.title} minLength={2} required />
+      <FormField label="Kosten in Punkten" name="costPoints" type="number" min="1" placeholder="30" defaultValue={reward?.costPoints} required />
+      <FormField label="Beschreibung (optional)" name="description" defaultValue={reward?.description ?? undefined} />
+      <Button type="submit">Belohnung speichern</Button>
+    </>
+  );
+}
 
 export default async function RewardsPage() {
   const { context, members, balances, pointTransactions, rewards, redemptions } = await getGamificationPageData();
@@ -44,12 +55,7 @@ export default async function RewardsPage() {
               </form>
             </Drawer>
             <Drawer label="Belohnung anlegen" title="Belohnung anlegen" variant="secondary">
-              <form action={createRewardAction} className="grid gap-4">
-                <FormField label="Belohnung" name="title" placeholder="z. B. Filmabend" minLength={2} required />
-                <FormField label="Kosten in Punkten" name="costPoints" type="number" min="1" placeholder="30" required />
-                <FormField label="Beschreibung (optional)" name="description" />
-                <Button type="submit">Belohnung speichern</Button>
-              </form>
+              <form action={createRewardAction} className="grid gap-4"><RewardFields /></form>
             </Drawer>
           </>
         ) : null}
@@ -65,6 +71,13 @@ export default async function RewardsPage() {
               {badges.length === 0 ? <span className="text-xs text-slate-400">Noch kein Badge</span> : null}
               {badges.map((badge) => <span key={badge.id} title={badge.description ?? undefined}><Badge tone="amber">{badge.icon} {badge.title}</Badge></span>)}
             </div>
+            {canManage && badges.length > 0 ? (
+              <Drawer label="Badges verwalten" title={`Badges von ${member.name}`} size="sm" variant="ghost" className="justify-self-start">
+                {badges.map((badge) => (
+                  <Row key={badge.id} title={`${badge.icon} ${badge.title}`} detail={badge.visibleToFamily ? "für die Familie sichtbar" : "nur Eltern und Kind"} end={<form action={deleteBadgeAction.bind(null, badge.id)}><ConfirmButton question={`Badge „${badge.title}“ entfernen?`}>Entfernen</ConfirmButton></form>} />
+                ))}
+              </Drawer>
+            ) : null}
           </Panel>
         ))}
       </section>
@@ -85,6 +98,9 @@ export default async function RewardsPage() {
                       <MemberSelect label="Kind" members={balances.map(({ member, points }) => ({ ...member, name: `${member.name} (${points} Punkte)` }))} />
                       <Button type="submit">Für {reward.costPoints} Punkte einlösen</Button>
                     </form>
+                  </Drawer>
+                  <Drawer label="Bearbeiten" title="Belohnung bearbeiten" size="sm" variant="ghost">
+                    <form action={updateRewardAction.bind(null, reward.id)} className="grid gap-4"><RewardFields reward={reward} /></form>
                   </Drawer>
                   <form action={deactivateRewardAction.bind(null, reward.id)}><ConfirmButton question={`„${reward.title}“ entfernen?`}>Entfernen</ConfirmButton></form>
                 </>

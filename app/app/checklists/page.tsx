@@ -5,7 +5,38 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
 import { checklistKindLabel, checklistProgressLabel, getChecklistsPageData } from "@/lib/checklists";
-import { archiveChecklistInstanceAction, checkChecklistItemAction, createChecklistInstanceAction, createChecklistTemplateAction, deactivateChecklistTemplateAction, importChecklistCatalogTemplateAction, uncheckChecklistItemAction } from "./actions";
+import { archiveChecklistInstanceAction, checkChecklistItemAction, createChecklistInstanceAction, createChecklistTemplateAction, deactivateChecklistTemplateAction, importChecklistCatalogTemplateAction, uncheckChecklistItemAction, updateChecklistTemplateAction } from "./actions";
+
+type Template = Awaited<ReturnType<typeof getChecklistsPageData>>["templates"][number];
+
+function TemplateFields({ template }: { template?: Template }) {
+  const items = template?.items ?? [];
+  return (
+    <>
+      <FormField label="Titel" name="title" placeholder="z. B. Schwimmbad" defaultValue={template?.title} minLength={2} required />
+      <div className="grid grid-cols-2 gap-3">
+        <FormField label="Kategorie" name="category" defaultValue={template?.category ?? "Alltag"} required />
+        <SelectField label="Typ" name="kind" defaultValue={template?.kind ?? "PACKING"}>
+          <option value="GENERAL">Checkliste</option>
+          <option value="PACKING">Packliste</option>
+        </SelectField>
+      </div>
+      <TextareaField label="Beschreibung (optional)" name="description" rows={2} defaultValue={template?.description ?? undefined} />
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-sm font-medium">Punkte</legend>
+        {template ? <Hint>Leere Punkte fallen weg. Schon gestartete Listen bleiben unverändert.</Hint> : null}
+        {Array.from({ length: Math.max(10, items.length + 5) }, (_, index) => (
+          <div key={index} className="grid grid-cols-[2fr_1fr] gap-2">
+            <FormField label={`Punkt ${index + 1}`} name="itemTitle" defaultValue={items[index]?.title} required={!template && index === 0} />
+            <FormField label="Menge" name="quantityLabel" defaultValue={items[index]?.quantityLabel ?? undefined} />
+            <input type="hidden" name="itemNote" value={items[index]?.note ?? ""} />
+          </div>
+        ))}
+      </fieldset>
+      <Button type="submit">Vorlage speichern</Button>
+    </>
+  );
+}
 
 export default async function ChecklistsPage() {
   const { context, templates, instances, members, tasks, catalog } = await getChecklistsPageData();
@@ -33,28 +64,7 @@ export default async function ChecklistsPage() {
               </form>
             </Drawer>
             <Drawer label="Eigene Vorlage" title="Eigene Vorlage anlegen" variant="secondary">
-              <form action={createChecklistTemplateAction} className="grid gap-4">
-                <FormField label="Titel" name="title" placeholder="z. B. Schwimmbad" minLength={2} required />
-                <div className="grid grid-cols-2 gap-3">
-                  <FormField label="Kategorie" name="category" defaultValue="Alltag" required />
-                  <SelectField label="Typ" name="kind" defaultValue="PACKING">
-                    <option value="GENERAL">Checkliste</option>
-                    <option value="PACKING">Packliste</option>
-                  </SelectField>
-                </div>
-                <TextareaField label="Beschreibung (optional)" name="description" rows={2} />
-                <fieldset className="grid gap-2">
-                  <legend className="mb-2 text-sm font-medium">Punkte</legend>
-                  {Array.from({ length: 10 }, (_, index) => (
-                    <div key={index} className="grid grid-cols-[2fr_1fr] gap-2">
-                      <FormField label={`Punkt ${index + 1}`} name="itemTitle" required={index === 0} />
-                      <FormField label="Menge" name="quantityLabel" />
-                      <input type="hidden" name="itemNote" value="" />
-                    </div>
-                  ))}
-                </fieldset>
-                <Button type="submit">Vorlage speichern</Button>
-              </form>
+              <form action={createChecklistTemplateAction} className="grid gap-4"><TemplateFields /></form>
             </Drawer>
             <Drawer label="Vorlagenkatalog" title="Fertige Vorlagen übernehmen" variant="secondary">
               <div className="grid gap-3">
@@ -105,7 +115,7 @@ export default async function ChecklistsPage() {
         <Panel title="Vorlagen" badge={templates.length} bodyClassName="lg:grid-cols-2 xl:grid-cols-3">
           {templates.length === 0 ? <Hint>Noch keine Vorlage. Der Katalog hat Listen für Schule, Urlaub und Ausflüge.</Hint> : null}
           {templates.map((template) => (
-            <Row key={template.id} title={template.title} detail={`${checklistKindLabel(template.kind)} · ${template.category} · ${template.items.length} Punkte`} end={<form action={deactivateChecklistTemplateAction.bind(null, template.id)}><ConfirmButton question={`Vorlage „${template.title}“ entfernen? Gestartete Listen bleiben.`}>Entfernen</ConfirmButton></form>} />
+            <Row key={template.id} title={template.title} detail={`${checklistKindLabel(template.kind)} · ${template.category} · ${template.items.length} Punkte`} end={<><Drawer label="Bearbeiten" title="Vorlage bearbeiten" size="sm" variant="ghost"><form action={updateChecklistTemplateAction.bind(null, template.id)} className="grid gap-4"><TemplateFields template={template} /></form></Drawer><form action={deactivateChecklistTemplateAction.bind(null, template.id)}><ConfirmButton question={`Vorlage „${template.title}“ entfernen? Gestartete Listen bleiben.`}>Entfernen</ConfirmButton></form></>} />
           ))}
         </Panel>
       ) : null}

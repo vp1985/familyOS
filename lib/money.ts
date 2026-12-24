@@ -26,6 +26,11 @@ export function formatCents(cents: number): string {
   return `${sign}${euros},${rest} €`;
 }
 
+/** Vorbelegung für Betragsfelder: 1250 → "12,50". */
+export function centsToInput(cents: number | null | undefined): string | undefined {
+  return cents ? formatCents(cents).replace(" €", "") : undefined;
+}
+
 export function applyMoneyTransaction(
   currentBalanceCents: number,
   type: MoneyTransactionType,

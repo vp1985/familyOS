@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
+import { requireOneChanged } from "@/lib/owned-record";
 import {
   getRuleTemplateById,
   parseRuleTemplateSelection,
@@ -100,29 +101,23 @@ export async function getRulesPageData() {
   return { context, rules, members };
 }
 
-export async function createRule(formData: FormData) {
+/** Legt eine Regel an oder ändert die Texte einer vorhandenen. */
+export async function saveRule(formData: FormData, ruleId?: string) {
   const context = await requireFamilyAdmin();
   const parsed = parseRuleInput({
     title: formData.get("title")?.toString(),
     description: formData.get("description")?.toString(),
     category: formData.get("category")?.toString(),
-    isActive: formData.get("isActive")?.toString() ?? true,
   });
 
   if (isInvalidInput(parsed)) redirect("/app/rules?error=invalid-rule");
 
-  const rule = await db.rule.create({
-    data: {
-      familyId: context.family.id,
-      title: parsed.title,
-      description: parsed.description || null,
-      category: parsed.category,
-      isActive: parsed.isActive,
-      createdByUserId: context.user.id,
-    },
-  });
-
-  return rule.id;
+  const data = { title: parsed.title, description: parsed.description || null, category: parsed.category };
+  if (ruleId) {
+    requireOneChanged(await db.rule.updateMany({ where: { id: ruleId, familyId: context.family.id }, data }), "/app/rules");
+    return;
+  }
+  await db.rule.create({ data: { ...data, familyId: context.family.id, createdByUserId: context.user.id } });
 }
 
 export async function createRuleTemplates(formData: FormData) {
@@ -196,4 +191,10 @@ export async function createRuleEvent(ruleId: string, formData: FormData) {
       createdByUserId: context.user.id,
     },
   });
+}
+
+/** Für versehentlich festgehaltene Verstöße. Verknüpfte Folgen bleiben ohne Bezug bestehen. */
+export async function deleteRuleEvent(eventId: string) {
+  const context = await requireFamilyAdmin();
+  requireOneChanged(await db.ruleEvent.deleteMany({ where: { id: eventId, familyId: context.family.id } }), "/app/rules");
 }

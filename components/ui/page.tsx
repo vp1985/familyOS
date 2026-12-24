@@ -53,12 +53,12 @@ export function Badge({ tone = "slate", children }: { tone?: keyof typeof badgeT
 /** Einheitliche Listenzeile: Text links, Betrag oder Aktion rechts. */
 export function Row({ title, detail, end, className }: { title: React.ReactNode; detail?: React.ReactNode; end?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 text-sm lg:rounded-xl", className)}>
-      <div className="min-w-0">
+    <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl bg-slate-50 px-3 py-2.5 text-sm lg:rounded-xl", className)}>
+      <div className="min-w-0 flex-1 basis-32">
         <div className="font-semibold break-words text-slate-950">{title}</div>
         {detail ? <div className="mt-0.5 text-xs break-words text-slate-500">{detail}</div> : null}
       </div>
-      {end ? <div className="flex shrink-0 items-center gap-2 text-right">{end}</div> : null}
+      {end ? <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-2 text-right">{end}</div> : null}
     </div>
   );
 }
