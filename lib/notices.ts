@@ -23,6 +23,7 @@ const errorMessages: Record<string, string> = {
   "invalid-event": "Bitte prüfe Titel, Datum und Uhrzeit.",
   "invalid-source": "Bitte gib Name und Kalender-Link korrekt an.",
   "sync-failed": "Der Kalender konnte nicht geladen werden. Den Grund siehst du unter „Kalender verbinden“.",
+  "invalid-board-name": "Bitte gib dem Gerät einen Namen mit 2 bis 40 Zeichen.",
   "invalid-shopping-item": "Bitte gib an, was auf die Einkaufsliste soll.",
   "no-ingredients": "Für dieses Gericht sind keine Zutaten hinterlegt.",
   "nothing-checked": "Es ist nichts abgehakt. Der Einkauf wurde vielleicht schon abgeschlossen.",

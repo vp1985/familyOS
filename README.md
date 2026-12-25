@@ -11,6 +11,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Alltag | Start, Kalender (mit iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan, gemeinsame Einkaufsliste |
 | Kinder | Kinder-Modus, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
 | Geld | Kinderkonten, Arbeitskonto, Haushaltsbudget, Projekte mit geteilten Ausgaben |
+| Gemeinsames Gerät | Familientafel unter `/tafel`: heutige Termine und Aufgaben je Person, Essen, Einkaufsliste |
 | Organisation | Planung, Beziehungen, Renovierung (abschaltbar), Tools, Familie, Einstellungen |
 
 ## Rollen
@@ -29,6 +30,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 
 - Wer die Familie anlegt, verwaltet auch die Zugänge weiterer Eltern. Weitere Eltern verwalten Betreuungs- und Kinderzugänge.
 - Hakt die Betreuung eine Aufgabe mit Geldbonus ab, müssen die Eltern sie noch bestätigen.
+- Die Familientafel läuft auf einem Tablet oder Fernseher, das Eltern dort unter „Einstellungen“ freigeben. Das Gerät ist nicht angemeldet und zeigt nur die Tafel. Abhaken dort zählt wie bei der Betreuung.
 - Die Liste der sichtbaren Bereiche steht in `lib/family-access-policy.ts`. Jede Datenfunktion prüft die Rolle zusätzlich selbst.
 
 ## Bearbeiten
