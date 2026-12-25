@@ -39,6 +39,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             </form>
           </Panel>
         </div>
+        <details className="rounded-2xl bg-white px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
+          <summary className="cursor-pointer font-semibold text-slate-950">Passwort vergessen?</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>Kinder und Betreuung: Eltern setzen unter „Familie“ ein neues Passwort.</li>
+            <li>Weitere Eltern: Das macht, wer die Familie angelegt hat.</li>
+            <li>Du hast die Familie angelegt: Ein Befehl auf dem Server erzeugt ein neues Passwort. Er steht in der Anleitung „FamilyOS auf dem NAS“.</li>
+          </ul>
+        </details>
         <p className="text-center text-sm text-slate-600">Noch kein Konto? <Link className="font-semibold text-slate-950 hover:underline" href="/register">Familie erstellen</Link></p>
       </div>
     </main>

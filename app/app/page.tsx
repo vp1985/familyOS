@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
+import { getBackupStatus } from "@/lib/backup-status";
 import { eventTimeLabel } from "@/lib/calendar";
 import { formatActivityLine, getCaregiverDashboardData, getDashboardData } from "@/lib/dashboard";
 import { requireFamilyContext } from "@/lib/family-context";
@@ -73,6 +74,7 @@ async function CaregiverDashboard() {
 
 async function ParentDashboard() {
   const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, workReviews } = await getDashboardData();
+  const backup = await getBackupStatus();
 
   return (
     <div className="space-y-5">
@@ -81,6 +83,8 @@ async function ParentDashboard() {
         title={`Hallo ${context.user.name}`}
         actions={<><Button asChild><Link href="/app/tasks/new">Aufgabe anlegen</Link></Button><Button asChild variant="secondary"><Link href="/app/calendar">Kalender</Link></Button></>}
       />
+
+      {backup.state === "stale" ? <Row className="bg-rose-50" title="Die Datensicherung ist überfällig" detail="Prüfe auf dem NAS, ob der Dienst „backup“ läuft." end={<MoreLink href="/app/settings">Details</MoreLink>} /> : null}
 
       {members.length === 0 ? (
         <Panel title="Los geht’s">

@@ -1906,3 +1906,10 @@ model ShoppingItem {
   @@index([createdByUserId])
   @@index([checkedByUserId])
 }
+
+/// Eine Zeile, geschrieben von docker/backup.sh nach jeder Sicherung.
+model BackupStatus {
+  id         Int      @id @default(1)
+  finishedAt DateTime
+  sizeBytes  BigInt
+}

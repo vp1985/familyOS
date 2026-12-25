@@ -49,10 +49,68 @@ Tailscale auf dem Handy einschalten, die Adresse öffnen und dann:
 
 Erscheint „FamilyOS ist nicht erreichbar“, ist meist Tailscale auf dem Handy aus. Am PC bieten Chrome und Edge die Installation in der Adressleiste an.
 
-## Aktualisieren
+## Datensicherung
+
+Der Dienst `backup` sichert die Datenbank beim ersten Start und danach jede Nacht ab 3 Uhr in den Ordner `backups`. War das NAS nachts aus, holt er es nach. Er behält die letzten 14 Tage und die erste Sicherung jedes Monats für ein Jahr. Eltern sehen den letzten Stand unter **Einstellungen**. Nach zwei Tagen ohne Sicherung erscheint eine Warnung auf der Startseite.
+
+- **Anderer Ordner:** `FAMILYOS_BACKUP_DIR=/pfad/zum/ordner` in `.env` ergänzen und FamilyOS neu starten.
+- **Zweite Kopie:** Liegt die Sicherung nur auf dem NAS, hilft sie nicht, wenn das NAS selbst ausfällt. Lass den Ordner zusätzlich auf ein anderes Gerät kopieren, z. B. mit dem Sicherungsprogramm des NAS.
+- **Vertraulich:** Die Dateien enthalten alle Familiendaten und sind nicht verschlüsselt.
+
+Jetzt von Hand sichern:
 
 ```bash
-git pull && docker compose -f compose.nas.yml up -d --build
+docker compose -f compose.nas.yml run --rm backup now
+```
+
+### Wiederherstellen
+
+Das ersetzt alle aktuellen Daten durch den Stand der Datei. Der bisherige Stand wird vorher automatisch als `…-vor-wiederherstellung.dump` gesichert.
+
+Vorhandene Sicherungen zeigen:
+
+```bash
+docker compose -f compose.nas.yml run --rm backup restore
+```
+
+FamilyOS anhalten:
+
+```bash
+docker compose -f compose.nas.yml stop app jobs
+```
+
+Einspielen, mit dem Namen der gewünschten Datei:
+
+```bash
+docker compose -f compose.nas.yml run --rm backup restore familyos-2026-12-27.dump
+```
+
+Wieder starten:
+
+```bash
+docker compose -f compose.nas.yml up -d
+```
+
+## Passwort vergessen
+
+Kinder und Betreuung bekommen ein neues Passwort von den Eltern unter **Familie**, weitere Eltern von der Person, die die Familie angelegt hat. Hat diese Person ihr eigenes vergessen, hilft ein Befehl auf dem NAS:
+
+```bash
+docker compose -f compose.nas.yml exec jobs npx tsx scripts/reset-password.ts name@example.de
+```
+
+Er zeigt ein neues Passwort an und meldet alle Geräte dieses Zugangs ab. Ohne E-Mail zeigt er die vorhandenen Zugänge. Nach vielen Fehlversuchen kann die Anmeldung noch bis zu 15 Minuten gesperrt sein.
+
+## Aktualisieren
+
+Neue Version holen und vorher sichern:
+
+```bash
+git pull && docker compose -f compose.nas.yml run --rm backup now
+```
+
+```bash
+docker compose -f compose.nas.yml up -d --build
 ```
 
 Datenbankänderungen laufen dabei automatisch mit, die Daten bleiben erhalten.
@@ -71,8 +129,6 @@ docker compose -f compose.nas.yml logs --tail 50
 docker compose -f compose.nas.yml down
 ```
 
-`down` behält die Daten. Mit `down -v` wird auch die Datenbank gelöscht.
+`down` behält die Daten. Mit `down -v` wird auch die Datenbank gelöscht, die Dateien im Ordner `backups` bleiben.
 
 Der Dienst `jobs` gleicht verbundene Kalender ab und beendet vergessene Zeitmessungen. Ein eigener Cron ist nicht nötig.
-
-Eine automatische Datensicherung ist noch nicht enthalten. Richte sie ein, bevor ihr euch auf die Daten verlasst.

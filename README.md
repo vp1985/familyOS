@@ -74,7 +74,7 @@ npx prisma migrate reset
 
 ## Auf dem NAS und als Handy-App
 
-`compose.nas.yml` startet FamilyOS samt Datenbank, Migrationen und wiederkehrenden Aufgaben in Docker. Über eine HTTPS-Adresse, z. B. von Tailscale, lässt es sich auf dem Handy wie eine App installieren. Ohne Verbindung erscheint ein Hinweis, Daten werden auf dem Handy nicht gespeichert. Schritt für Schritt: [Anleitung](docs/nas.md).
+`compose.nas.yml` startet FamilyOS samt Datenbank, Migrationen, nächtlicher Datensicherung und wiederkehrenden Aufgaben in Docker. Über eine HTTPS-Adresse, z. B. von Tailscale, lässt es sich auf dem Handy wie eine App installieren. Ohne Verbindung erscheint ein Hinweis, Daten werden auf dem Handy nicht gespeichert. Schritt für Schritt: [Anleitung](docs/nas.md).
 
 ## Prüfen
 

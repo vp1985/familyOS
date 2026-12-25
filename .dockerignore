@@ -9,3 +9,4 @@ tests
 *.md
 Dockerfile
 *compose*.yml
+backups

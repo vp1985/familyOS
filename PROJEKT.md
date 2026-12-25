@@ -4,7 +4,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 
 ## Rahmen
 
-- **Reine Entwicklungsumgebung, keine echten Daten.** Keine Arbeit in Backups oder Datenübernahme stecken. Schemaänderungen trotzdem als Migration, damit CI und frische Datenbanken laufen. Ändert sich das, zuerst diese Zeile anpassen.
+- **Bisher Entwicklungsumgebung, keine echten Daten.** Der Betrieb auf dem NAS ist vorbereitet, darum Schemaänderungen immer als Migration, die auch mit vorhandenen Daten läuft. Keine Arbeit in Datenübernahme stecken. Ändert sich das, zuerst diese Zeile anpassen.
 - **Antworten:** Deutsch, direkt, ohne Wiederholungen. Erst planen, dann bauen. Kritik und eigene Vorschläge sind erwünscht.
 - **Tempo:** Jede fertige Aufgabe endet mit einer klaren Empfehlung, was als Nächstes drankommt und warum.
 - **Ein Chat pro Projekt.** Absprachen zwischen FamilyOS, VeraVital und TimeMark laufen über den FamilyOS-Chat.
@@ -16,7 +16,8 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 - **Kinder:** sehen von Geschwistern nur Punkte und Badges, sonst nur Eigenes und Gemeinsames.
 - **Geld:** Buchungen werden storniert oder korrigiert, nie überschrieben. Lohn entsteht erst durch die Freigabe der Eltern.
 - **Einkaufsliste:** Alle tragen ein und haken ab. Fremde Einträge ändern, Einkauf abschließen und buchen nur Eltern.
-- **Betrieb:** Docker auf dem eigenen NAS, erreichbar nur über Tailscale mit HTTPS ([Anleitung](docs/nas.md)). Eingespielt wird von Hand. Vor der echten Nutzung fehlt noch eine Datensicherung.
+- **Betrieb:** Docker auf dem eigenen NAS, erreichbar nur über Tailscale mit HTTPS ([Anleitung](docs/nas.md)). Eingespielt wird von Hand. Die Datenbank wird nachts gesichert (`docker/backup.sh`), Warnung in der App nach zwei Tagen ohne Sicherung.
+- **Passwort vergessen:** kein öffentliches Rücksetzen und kein E-Mail-Versand. Eltern setzen es unter „Familie“ zurück, für das Hauptkonto gibt es einen Befehl auf dem Server.
 - **Handy:** installierbare Web-App. Der Service Worker speichert nur die Offline-Seite, nie Familiendaten.
 - **TimeMark:** Import nur von Hand durch Eltern, ohne Zugriff auf TimeMark und ohne Verknüpfung von Nutzern. [Regeln](.hermes/plans/references/timemark-familyos-import-contract-v1.md)
 - **Fitness und gemeinsames Training** gehören in VeraVital, nicht hierher.

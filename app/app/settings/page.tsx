@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { PageHeader, Panel } from "@/components/ui/page";
+import { Badge, PageHeader, Panel, Row } from "@/components/ui/page";
+import { getBackupStatus } from "@/lib/backup-status";
 import { updateFamilyBadgeVisibilityAction, updateRenovationModuleSettingAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { formatInstant } from "@/lib/local-time";
 
 function Option({ name, checked, title, children }: { name: string; checked: boolean; title: string; children: React.ReactNode }) {
   return (
@@ -15,6 +17,7 @@ function Option({ name, checked, title, children }: { name: string; checked: boo
 
 export default async function SettingsPage() {
   const { family } = await requireFamilyAdmin();
+  const backup = await getBackupStatus();
 
   return (
     <div className="space-y-5">
@@ -32,6 +35,15 @@ export default async function SettingsPage() {
             <Button type="submit" className="justify-self-start">Speichern</Button>
           </form>
         </Panel>
+        {backup.state !== "disabled" ? (
+          <Panel title="Datensicherung">
+            <Row
+              title={backup.finishedAt ? `Zuletzt am ${formatInstant(backup.finishedAt)}` : "Noch keine Sicherung"}
+              detail={backup.sizeBytes !== null ? `${Math.max(1, Math.round(backup.sizeBytes / 1024)).toLocaleString("de-DE")} KB, jede Nacht auf dem NAS` : "Jede Nacht auf dem NAS"}
+              end={backup.state === "ok" ? <Badge tone="green">aktuell</Badge> : <Badge tone="red">überfällig</Badge>}
+            />
+          </Panel>
+        ) : null}
       </div>
       <Link href="/app/health" className="text-sm font-semibold text-emerald-700 hover:underline">Technischer Status</Link>
     </div>
