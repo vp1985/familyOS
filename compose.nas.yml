@@ -22,7 +22,7 @@ services:
 
   migrate:
     build: { context: ., target: tools }
-    image: familyos-tools
+    image: ${FAMILYOS_IMAGE:-ghcr.io/vp1985/familyos}-tools:${FAMILYOS_VERSION:-lokal}
     environment: *database-url
     command: ["npx", "prisma", "migrate", "deploy"]
     depends_on:
@@ -30,7 +30,7 @@ services:
 
   app:
     build: { context: ., target: app }
-    image: familyos-app
+    image: ${FAMILYOS_IMAGE:-ghcr.io/vp1985/familyos}-app:${FAMILYOS_VERSION:-lokal}
     restart: unless-stopped
     environment:
       <<: *database-url
@@ -49,7 +49,7 @@ services:
       start_period: 20s
 
   jobs:
-    image: familyos-tools
+    image: ${FAMILYOS_IMAGE:-ghcr.io/vp1985/familyos}-tools:${FAMILYOS_VERSION:-lokal}
     restart: unless-stopped
     environment:
       <<: *database-url

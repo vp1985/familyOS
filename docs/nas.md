@@ -4,9 +4,21 @@ FamilyOS läuft in Docker auf dem NAS und ist nur über dein Tailscale-Netz erre
 
 ## Voraussetzungen
 
-- Docker mit Compose auf dem NAS und Zugang per SSH. Je nach Einrichtung brauchen die `docker`-Befehle `sudo`.
+- Docker mit Compose und Git auf dem NAS, dazu Zugang per SSH. Je nach Einrichtung brauchen die `docker`-Befehle `sudo`.
+- Zugriff auf die fertigen Images, siehe unten.
 - Tailscale auf dem NAS und auf jedem Handy oder PC, der FamilyOS öffnen soll.
 - In der [Tailscale-Verwaltung](https://login.tailscale.com/admin/dns) unter **DNS**: MagicDNS und HTTPS-Zertifikate eingeschaltet. Der Name des NAS steht danach in öffentlichen Zertifikatslisten, erreichbar ist es dadurch nicht.
+
+## Zugriff auf die Images
+
+GitHub baut nach jeder geprüften Änderung zwei Images (`familyos-app` und `familyos-tools`, für Intel/AMD und ARM). Neue Pakete sind dort zunächst privat. Einer von zwei Wegen:
+
+- **Öffentlich machen (einfacher):** auf GitHub unter **Packages** beide Pakete öffnen → **Package settings** → **Change visibility** → **Public**. Sie enthalten nur den ohnehin öffentlichen Code, keine Familiendaten und keine Passwörter.
+- **Privat lassen:** auf GitHub ein klassisches Zugriffstoken nur mit dem Recht `read:packages` anlegen und auf dem NAS einmal anmelden. Das Token bei der Passwortfrage einfügen. Läuft es ab, bleiben Updates aus.
+
+```bash
+sudo docker login ghcr.io -u DEIN-GITHUB-NAME
+```
 
 ## Einrichten
 
@@ -22,10 +34,10 @@ Datenbank-Passwort einmalig erzeugen. Es bleibt in `.env` auf dem NAS:
 test -e .env || (umask 077; echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env)
 ```
 
-Bauen und starten. Der erste Bau dauert einige Minuten:
+Laden und starten:
 
 ```bash
-docker compose -f compose.nas.yml up -d --build
+sudo sh docker/update.sh
 ```
 
 Verschlüsselte Adresse im Tailscale-Netz freigeben:
@@ -111,17 +123,29 @@ Er zeigt ein neues Passwort an und meldet alle Geräte dieses Zugangs ab. Ohne E
 
 ## Aktualisieren
 
-Neue Version holen und vorher sichern:
+Von Hand, jederzeit:
 
 ```bash
-git pull && docker compose -f compose.nas.yml run --rm backup now
+sudo sh docker/update.sh
 ```
+
+Das Skript lädt die neue Version, sichert die Datenbank, stellt sie um und schaltet erst dann um. Schlägt vorher etwas fehl, läuft die bisherige Version weiter.
+
+Automatisch jede Nacht um 4:30 Uhr, einmalig im Ordner `familyOS` einrichten:
 
 ```bash
-docker compose -f compose.nas.yml up -d --build
+echo "30 4 * * * root cd '$PWD' && sh docker/update.sh >> update.log 2>&1" | sudo tee /etc/cron.d/familyos
 ```
 
-Datenbankänderungen laufen dabei automatisch mit, die Daten bleiben erhalten.
+Ob es geklappt hat, steht in `update.log`. Nach einem Systemupdate des NAS kann der Eintrag fehlen, dann den Befehl wiederholen. Abschalten:
+
+```bash
+sudo rm /etc/cron.d/familyos
+```
+
+Automatische Updates bedeuten: Was in `main` landet, läuft nachts mit vollen Rechten auf dem NAS. Schütze dein GitHub-Konto deshalb mit Zwei-Faktor-Anmeldung.
+
+Ohne GitHub-Images geht es auch: `docker compose -f compose.nas.yml up -d --build` baut auf dem NAS, solange `FAMILYOS_VERSION` nicht in `.env` steht.
 
 ## Nachsehen und stoppen
 
