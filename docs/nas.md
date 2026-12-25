@@ -91,6 +91,14 @@ Wieder starten:
 docker compose -f compose.nas.yml up -d
 ```
 
+## Mitteilungen
+
+Jede Person schaltet sie auf jedem Gerät selbst ein: **Mehr → Mitteilungen → Einschalten**, danach „Test senden“. Auf iPhone und iPad geht das nur in der installierten App vom Home-Bildschirm.
+
+- Das NAS braucht dafür Internet. Zugestellt wird verschlüsselt über Google, Apple, Mozilla oder Microsoft, je nach Browser.
+- Die Meldung kommt auch ohne Tailscale an. Zum Öffnen muss Tailscale unterwegs laufen.
+- Kommt auf Apple-Geräten kein Test an, eine erreichbare Kontaktadresse in `.env` eintragen und neu starten: `FAMILYOS_PUSH_CONTACT=mailto:name@example.de`. Apple und Google sehen diese Adresse.
+
 ## Passwort vergessen
 
 Kinder und Betreuung bekommen ein neues Passwort von den Eltern unter **Familie**, weitere Eltern von der Person, die die Familie angelegt hat. Hat diese Person ihr eigenes vergessen, hilft ein Befehl auf dem NAS:

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { completeTaskOccurrence, createTaskTemplate, deleteTaskOccurrence, endTaskSeries, updateTaskOccurrenceStatus, updateTaskTemplate, type TaskStatus } from "@/lib/tasks";
+import { announceTask } from "@/lib/push-events";
 
 export async function createTaskTemplateAction(formData: FormData) {
   await createTaskTemplate(formData);
@@ -13,11 +14,13 @@ export async function createTaskTemplateAction(formData: FormData) {
 /** Auch vom Ziehen im Board aufgerufen, daher ohne Weiterleitung. */
 export async function moveTaskAction(occurrenceId: string, status: TaskStatus) {
   await updateTaskOccurrenceStatus(occurrenceId, status);
+  await announceTask(occurrenceId);
   revalidatePath("/app", "layout");
 }
 
 export async function doneTaskOccurrenceAction(occurrenceId: string) {
   await completeTaskOccurrence(occurrenceId);
+  await announceTask(occurrenceId);
   revalidatePath("/app", "layout");
 }
 

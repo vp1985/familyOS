@@ -21,6 +21,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Aufgaben | verwalten, bestätigen | sehen, abhaken | nur eigene, abhaken |
 | Listen | verwalten | abhaken | eigene, im Kinder-Modus |
 | Einkaufsliste | alles, Einkauf abschließen und buchen | eintragen, abhaken | eintragen, abhaken |
+| Mitteilungen | wenn ein Kind wartet | keine | wenn die Eltern geantwortet haben |
 | Punkte und Badges | vergeben | nein | Rangliste und Badges aller Kinder |
 | Geld, Medienzeit, Folgen | alle | nein | nur eigene |
 | Aufgabenzeit und Arbeitskonto | messen, freigeben, auszahlen | nein | eigene messen, Auszahlung beantragen |
@@ -74,7 +75,7 @@ npx prisma migrate reset
 
 ## Auf dem NAS und als Handy-App
 
-`compose.nas.yml` startet FamilyOS samt Datenbank, Migrationen, nächtlicher Datensicherung und wiederkehrenden Aufgaben in Docker. Über eine HTTPS-Adresse, z. B. von Tailscale, lässt es sich auf dem Handy wie eine App installieren. Ohne Verbindung erscheint ein Hinweis, Daten werden auf dem Handy nicht gespeichert. Schritt für Schritt: [Anleitung](docs/nas.md).
+`compose.nas.yml` startet FamilyOS samt Datenbank, Migrationen, nächtlicher Datensicherung und wiederkehrenden Aufgaben in Docker. Über eine HTTPS-Adresse, z. B. von Tailscale, lässt es sich auf dem Handy wie eine App installieren und verschickt Mitteilungen. Ohne Verbindung erscheint ein Hinweis, Daten werden auf dem Handy nicht gespeichert. Schritt für Schritt: [Anleitung](docs/nas.md).
 
 ## Prüfen
 
