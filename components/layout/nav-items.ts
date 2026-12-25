@@ -43,6 +43,7 @@ const groups: NavGroup[] = [
       { href: "/app/tools", label: "Tools", icon: "🧰" },
       { href: "/app/family", label: "Familie", icon: "👨‍👩‍👧" },
       { href: "/app/settings", label: "Einstellungen", icon: "⚙️" },
+      { href: "/app/notifications", label: "Mitteilungen", icon: "🔔" },
       { href: "/app/account", label: "Mein Konto", icon: "👤" },
     ],
   },

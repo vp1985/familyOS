@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { completeTaskOccurrence, updateTaskOccurrenceStatus } from "@/lib/tasks";
+import { announceTask } from "@/lib/push-events";
 
 function readOccurrenceId(formData: FormData) {
   const occurrenceId = formData.get("occurrenceId")?.toString();
@@ -11,13 +12,17 @@ function readOccurrenceId(formData: FormData) {
 }
 
 export async function markDashboardTaskDoneAction(formData: FormData) {
-  await completeTaskOccurrence(readOccurrenceId(formData));
+  const occurrenceId = readOccurrenceId(formData);
+  await completeTaskOccurrence(occurrenceId);
+  await announceTask(occurrenceId);
   revalidatePath("/app", "layout");
   redirect("/app");
 }
 
 export async function confirmDashboardTaskAction(formData: FormData) {
-  await updateTaskOccurrenceStatus(readOccurrenceId(formData), "confirmed");
+  const occurrenceId = readOccurrenceId(formData);
+  await updateTaskOccurrenceStatus(occurrenceId, "confirmed");
+  await announceTask(occurrenceId);
   revalidatePath("/app", "layout");
   redirect("/app");
 }

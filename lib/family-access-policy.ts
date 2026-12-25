@@ -49,7 +49,7 @@ export function isManagerRole(role: FamilyAccessRole): boolean {
  */
 const AREAS_BY_ROLE: Record<"viewer" | "child", readonly string[]> = {
   viewer: ["/app", "/app/calendar", "/app/tasks", "/app/checklists", "/app/meals", "/app/shopping", "/app/rules", "/app/tools", "/app/account"],
-  child: ["/app/kids", "/app/calendar", "/app/meals", "/app/shopping", "/app/rules", "/app/rewards", "/app/work-account", "/app/tools"],
+  child: ["/app/kids", "/app/calendar", "/app/meals", "/app/shopping", "/app/rules", "/app/rewards", "/app/work-account", "/app/tools", "/app/notifications"],
 };
 
 export function canSeeArea(role: FamilyAccessRole, href: string): boolean {

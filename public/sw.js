@@ -18,3 +18,30 @@ self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate" || event.request.method !== "GET") return;
   event.respondWith(fetch(event.request).catch(async () => (await caches.match(OFFLINE_URL)) ?? Response.error()));
 });
+
+self.addEventListener("push", (event) => {
+  let message = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    // Unlesbare Nachricht: Browser verlangen trotzdem eine sichtbare Meldung.
+  }
+  event.waitUntil(self.registration.showNotification(message.title || "FamilyOS", {
+    body: message.body || "Es gibt etwas Neues.",
+    tag: message.tag,
+    icon: "/icons/icon-192.png",
+    data: { url: message.url },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/app", self.location.origin);
+  const url = target.origin === self.location.origin ? target.href : self.location.origin;
+  event.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (!open) return self.clients.openWindow(url);
+    await open.focus().catch(() => undefined);
+    return open.navigate(url).catch(() => self.clients.openWindow(url));
+  })());
+});

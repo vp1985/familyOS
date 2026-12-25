@@ -35,6 +35,7 @@ services:
     environment:
       <<: *database-url
       FAMILYOS_BACKUP: "on"
+      FAMILYOS_PUSH_CONTACT: ${FAMILYOS_PUSH_CONTACT:-}
     # Nur auf dem NAS selbst erreichbar. Nach außen geht es verschlüsselt über Tailscale.
     ports:
       - "127.0.0.1:${FAMILYOS_PORT:-3000}:3000"

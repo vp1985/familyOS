@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireFamilyActor } from "@/lib/family-context";
+import { announceTime } from "@/lib/push-events";
 import { runOrRedirect } from "@/lib/task-time-errors";
 import { applyExpectedDuration } from "@/lib/task-time-statistics";
 import { addManualTaskTime, applyTimerAction, startTaskTime } from "@/lib/task-time-store";
@@ -17,16 +18,18 @@ export async function startTimerAction(occurrenceId: string) {
 export async function timerAction(occurrenceId: string, entryId: string, action: "PAUSE" | "RESUME" | "COMPLETE" | "CANCEL", formData: FormData) {
   const actor = await requireFamilyActor();
   await runOrRedirect(timePath(occurrenceId), () => applyTimerAction(actor, entryId, action, formData.get("reason")?.toString()));
+  if (action === "COMPLETE") announceTime(actor, entryId);
   revalidatePath("/app", "layout");
 }
 
 export async function addManualTimeAction(occurrenceId: string, formData: FormData) {
   const actor = await requireFamilyActor();
-  await runOrRedirect(timePath(occurrenceId), () => addManualTaskTime(actor, occurrenceId, {
+  const entryId = await runOrRedirect(timePath(occurrenceId), () => addManualTaskTime(actor, occurrenceId, {
     startedAt: formData.get("startedAt")?.toString() ?? "",
     minutes: formData.get("minutes")?.toString() ?? "",
     note: formData.get("note")?.toString(),
   }));
+  announceTime(actor, entryId);
   revalidatePath("/app", "layout");
 }
 

@@ -58,6 +58,14 @@ export async function createSession(userId: string) {
   await setSessionCookie(token, expiresAt);
 }
 
+/** Die laufende Anmeldung dieses Geräts, z. B. um Benachrichtigungen daran zu binden. */
+export async function getCurrentSessionId(userId: string) {
+  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+  const session = await db.session.findFirst({ where: { tokenHash: hashSessionToken(token), userId, expiresAt: { gt: new Date() } }, select: { id: true } });
+  return session?.id ?? null;
+}
+
 export async function getCurrentUser() {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
 

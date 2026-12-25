@@ -327,6 +327,7 @@ model User {
   email                           String                    @unique
   name                            String
   passwordHash                    String
+  mutedPushKinds                  String[]                  @default([])
   createdAt                       DateTime                  @default(now())
   updatedAt                       DateTime                  @updatedAt
   familyUsers                     FamilyUser[]
@@ -390,7 +391,8 @@ model Session {
   createdAt  DateTime @default(now())
   lastSeenAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDevice PushDevice?
 
   @@index([userId])
   @@index([expiresAt])
@@ -1912,4 +1914,23 @@ model BackupStatus {
   id         Int      @id @default(1)
   finishedAt DateTime
   sizeBytes  BigInt
+}
+
+/// Ein Gerät mit eingeschalteten Benachrichtigungen. Hängt an der Anmeldung und verschwindet mit ihr.
+model PushDevice {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+/// Schlüsselpaar, mit dem sich dieser Server bei den Push-Diensten ausweist. Entsteht beim ersten Gebrauch.
+model PushKey {
+  id         Int    @id @default(1)
+  publicKey  String
+  privateKey String
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { completeTaskOccurrence } from "@/lib/tasks";
+import { announceTask } from "@/lib/push-events";
 import { createChildLedgerEntry, deleteChildLedgerEntry } from "@/lib/child-ledger";
 import { createChildCashAccount } from "@/lib/finances";
 import { setChecklistItemChecked } from "@/lib/checklists";
@@ -11,6 +12,7 @@ export async function markKidsTaskDoneAction(formData: FormData) {
   const occurrenceId = formData.get("occurrenceId")?.toString();
   if (!occurrenceId) redirect("/app/kids?error=invalid-task");
   await completeTaskOccurrence(occurrenceId);
+  await announceTask(occurrenceId);
   revalidatePath("/app", "layout");
 }
 

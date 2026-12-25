@@ -4,6 +4,7 @@ import { BottomNav } from "@/components/layout/bottom-nav";
 import { mobilePrimaryItems, navGroupsForRole } from "@/components/layout/nav-items";
 import { Notice } from "@/components/layout/notice";
 import { Sidebar } from "@/components/layout/sidebar";
+import { PushSync } from "@/components/notifications/push-device";
 import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/lib/auth";
 import { accountRoleLabel } from "@/lib/family-accounts";
@@ -23,6 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
       </main>
       <BottomNav primary={mobilePrimaryItems(context.role, groups)} groups={groups} />
+      {context.role === "viewer" ? null : <PushSync />}
     </div>
   );
 }
