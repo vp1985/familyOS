@@ -59,6 +59,8 @@ jobs:
           docker compose -f compose.nas.yml up -d --no-build --wait --wait-timeout 120
           curl -fsS http://127.0.0.1:3000/login > /dev/null
           curl -fsS http://127.0.0.1:3000/manifest.webmanifest > /dev/null
+      - name: Terminerinnerungen laufen im Paket
+        run: docker compose -f compose.nas.yml exec -T jobs npx tsx scripts/send-event-reminders.ts
       - name: Sicherung und Wiederherstellung
         run: |
           C="docker compose -f compose.nas.yml"

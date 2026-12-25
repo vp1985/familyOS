@@ -21,7 +21,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Aufgaben | verwalten, bestätigen | sehen, abhaken | nur eigene, abhaken |
 | Listen | verwalten | abhaken | eigene, im Kinder-Modus |
 | Einkaufsliste | alles, Einkauf abschließen und buchen | eintragen, abhaken | eintragen, abhaken |
-| Mitteilungen | wenn ein Kind wartet | keine | wenn die Eltern geantwortet haben |
+| Mitteilungen | Termine, wenn ein Kind wartet | keine | eigene und gemeinsame Termine, Antworten der Eltern |
 | Punkte und Badges | vergeben | nein | Rangliste und Badges aller Kinder |
 | Geld, Medienzeit, Folgen | alle | nein | nur eigene |
 | Aufgabenzeit und Arbeitskonto | messen, freigeben, auszahlen | nein | eigene messen, Auszahlung beantragen |

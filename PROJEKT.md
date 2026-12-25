@@ -19,7 +19,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 - **Betrieb:** Docker auf dem eigenen NAS, erreichbar nur über Tailscale mit HTTPS ([Anleitung](docs/nas.md)). Eingespielt wird von Hand. Die Datenbank wird nachts gesichert (`docker/backup.sh`), Warnung in der App nach zwei Tagen ohne Sicherung.
 - **Passwort vergessen:** kein öffentliches Rücksetzen und kein E-Mail-Versand. Eltern setzen es unter „Familie“ zurück, für das Hauptkonto gibt es einen Befehl auf dem Server.
 - **Handy:** installierbare Web-App. Der Service Worker speichert nur die Offline-Seite, nie Familiendaten.
-- **Mitteilungen:** nur, wenn jemand auf jemanden wartet, nie mit Beträgen oder Begründungen. Das Gerät hängt an der Anmeldung und endet mit ihr. Betreuung bekommt keine. Neue Ereignisse kommen in `lib/push-events.ts`.
+- **Mitteilungen:** nur, wenn jemand auf jemanden wartet oder ein Termin ansteht (`lib/event-reminders.ts`), nie mit Beträgen oder Begründungen. Das Gerät hängt an der Anmeldung und endet mit ihr. Betreuung bekommt keine. Neue Ereignisse kommen in `lib/push-events.ts`.
 - **TimeMark:** Import nur von Hand durch Eltern, ohne Zugriff auf TimeMark und ohne Verknüpfung von Nutzern. [Regeln](.hermes/plans/references/timemark-familyos-import-contract-v1.md)
 - **Fitness und gemeinsames Training** gehören in VeraVital, nicht hierher.
 - **Prisma bleibt auf 6:** Version 7.10 hatte im Dezember 2026 selbst hohe Sicherheitsmeldungen. Die `overrides` in `package.json` beheben die Lücken der CLI und können weg, sobald Prisma nachzieht.

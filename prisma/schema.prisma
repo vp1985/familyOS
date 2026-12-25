@@ -328,6 +328,7 @@ model User {
   name                            String
   passwordHash                    String
   mutedPushKinds                  String[]                  @default([])
+  reminderMinutes                 Int                       @default(60)
   createdAt                       DateTime                  @default(now())
   updatedAt                       DateTime                  @updatedAt
   familyUsers                     FamilyUser[]
@@ -381,6 +382,7 @@ model User {
   taskReferenceRuns               TaskReferenceRun[]        @relation("TaskReferenceRunCreatedBy")
   createdShoppingItems            ShoppingItem[]            @relation("ShoppingItemCreatedBy")
   checkedShoppingItems            ShoppingItem[]            @relation("ShoppingItemCheckedBy")
+  eventReminders                  EventReminder[]
 }
 
 model Session {
@@ -1736,6 +1738,7 @@ model CalendarEvent {
   source        CalendarSource? @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   createdBy     User            @relation(fields: [createdByUserId], references: [id])
   planningEvent PlanningEvent?
+  reminders     EventReminder[]
 
   @@unique([sourceId, externalEventId])
   @@index([familyId, startsAt])
@@ -1933,4 +1936,18 @@ model PushKey {
   id         Int    @id @default(1)
   publicKey  String
   privateKey String
+}
+
+/// Vermerk, dass jemand an einen Termin erinnert wurde. Mit Beginn, damit ein verschobener Termin neu erinnert.
+model EventReminder {
+  eventId  String
+  userId   String
+  startsAt DateTime
+
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId, startsAt])
+  @@index([userId])
+  @@index([startsAt])
 }
