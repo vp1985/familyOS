@@ -102,6 +102,11 @@ export function announcePayout(actor: Actor, requestId: string) {
   later(() => notifyPayout(actor, requestId));
 }
 
+/** An der Familientafel ist niemand angemeldet, darum erfahren es alle Eltern. */
+export function announceBoardTask(familyId: string, occurrenceId: string) {
+  later(() => notifyTask({ familyId, userId: "", role: "viewer" }, occurrenceId));
+}
+
 export async function announceTask(occurrenceId: string) {
   const { family, user, role } = await requireFamilyContext();
   later(() => notifyTask({ familyId: family.id, userId: user.id, role }, occurrenceId));

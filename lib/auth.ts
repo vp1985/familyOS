@@ -197,13 +197,18 @@ export async function loginAction(formData: FormData) {
   redirect(homePathForRole(link.role));
 }
 
-export async function logoutAction() {
-  "use server";
-
+/** Meldet nur dieses Gerät ab. */
+export async function endCurrentSession() {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (token) {
     await db.session.delete({ where: { tokenHash: hashSessionToken(token) } }).catch(() => null);
   }
   await clearSessionCookie();
+}
+
+export async function logoutAction() {
+  "use server";
+
+  await endCurrentSession();
   redirect("/login");
 }

@@ -383,6 +383,7 @@ model User {
   createdShoppingItems            ShoppingItem[]            @relation("ShoppingItemCreatedBy")
   checkedShoppingItems            ShoppingItem[]            @relation("ShoppingItemCheckedBy")
   eventReminders                  EventReminder[]
+  boardDevices                    BoardDevice[]             @relation("BoardDeviceCreatedBy")
 }
 
 model Session {
@@ -459,6 +460,7 @@ model Family {
   timeMarkImportReceipts     TimeMarkImportReceipt[]
   shoppingItems              ShoppingItem[]
   taskReferenceRuns          TaskReferenceRun[]
+  boardDevices               BoardDevice[]
 }
 
 model FamilyUser {
@@ -1920,6 +1922,23 @@ model BackupStatus {
 }
 
 /// Ein Gerät mit eingeschalteten Benachrichtigungen. Hängt an der Anmeldung und verschwindet mit ihr.
+/// Gemeinsames Gerät (Tablet, Fernseher), das ohne Anmeldung nur die Familientafel zeigt.
+model BoardDevice {
+  id              String   @id @default(cuid())
+  familyId        String
+  name            String
+  tokenHash       String   @unique
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  lastSeenAt      DateTime @default(now())
+
+  family    Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdBy User   @relation("BoardDeviceCreatedBy", fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([createdByUserId])
+}
+
 model PushDevice {
   id        String   @id @default(cuid())
   sessionId String   @unique

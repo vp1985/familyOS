@@ -675,22 +675,21 @@ export async function updateTaskOccurrenceStatus(occurrenceId: string, status: T
   if (!changed) redirect("/app/tasks?error=invalid-task");
 }
 
+/** Ohne eigene Rechteprüfung: Der Aufrufer legt fest, wer handelt und welche Aufgaben erreichbar sind. */
+export async function completeOpenTask(actor: TaskActor, occurrenceId: string, reachable: Prisma.TaskOccurrenceWhereInput = {}) {
+  const occurrence = await db.taskOccurrence.findFirst({
+    where: { AND: [reachable, { id: occurrenceId, familyId: actor.familyId, status: { in: ["open", "in_progress"] } }] },
+    select: { id: true },
+  });
+  return occurrence ? changeTaskStatus(actor, occurrence.id, "done") : false;
+}
+
 /** Abhaken: Eltern und Betreuer für alle, Kinder nur für eigene offene Aufgaben. */
 export async function completeTaskOccurrence(occurrenceId: string) {
   const context = await requireEverydayContext();
   const errorPath = context.childMemberId ? "/app/kids?error=invalid-task" : "/app/tasks?error=invalid-task";
-  const occurrence = await db.taskOccurrence.findFirst({
-    where: {
-      id: occurrenceId,
-      familyId: context.family.id,
-      ...(context.childMemberId ? { familyMemberId: context.childMemberId } : {}),
-      status: { in: ["open", "in_progress"] },
-    },
-    select: { id: true },
-  });
-  if (!occurrence) redirect(errorPath);
-  const changed = await changeTaskStatus({ familyId: context.family.id, userId: context.user.id, role: context.role }, occurrence.id, "done");
-  if (!changed) redirect(errorPath);
+  const actor = { familyId: context.family.id, userId: context.user.id, role: context.role };
+  if (!await completeOpenTask(actor, occurrenceId, context.childMemberId ? { familyMemberId: context.childMemberId } : {})) redirect(errorPath);
 }
 
 /** Entfernt einen einzelnen, noch nicht bestätigten Termin. */

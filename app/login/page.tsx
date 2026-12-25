@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Panel } from "@/components/ui/page";
 import { loginAction } from "@/lib/auth";
+import { hasBoardDevice } from "@/lib/board";
 import { childLoginAction } from "@/lib/family-access";
 
 const errorTexts: Record<string, string> = {
@@ -13,6 +14,7 @@ const errorTexts: Record<string, string> = {
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
+  const isBoard = await hasBoardDevice();
 
   return (
     <main className="flex min-h-screen flex-col justify-center bg-slate-100 px-5 py-8">
@@ -21,6 +23,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="text-sm font-medium text-emerald-700">FamilyOS</p>
           <h1 className="text-2xl font-bold text-slate-950">Einloggen</h1>
         </div>
+        {isBoard ? <a href="/tafel" className="rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-emerald-700 ring-1 ring-slate-200 hover:underline">Zur Familientafel</a> : null}
         {error ? <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-200">{errorTexts[error] ?? errorTexts.invalid}</p> : null}
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <Panel title="Erwachsene" className="lg:p-6">

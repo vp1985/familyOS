@@ -58,13 +58,18 @@ export async function addShoppingItems(formData: FormData) {
   });
 }
 
+/** Ohne eigene Rechteprüfung. `userId` ist leer, wenn an der Familientafel niemand Bestimmtes abhakt. */
+export async function setFamilyShoppingItemChecked(familyId: string, userId: string | null, itemId: string, checked: boolean) {
+  await db.shoppingItem.updateMany({
+    where: { id: itemId, familyId, checkedAt: checked ? null : { not: null } },
+    data: checked ? { checkedAt: new Date(), checkedByUserId: userId } : { checkedAt: null, checkedByUserId: null },
+  });
+}
+
 /** Setzt den Zustand ausdrücklich, damit zwei Personen sich beim Abhaken nicht gegenseitig zurücksetzen. */
 export async function setShoppingItemChecked(itemId: string, checked: boolean) {
   const context = await requireEverydayContext();
-  await db.shoppingItem.updateMany({
-    where: { id: itemId, familyId: context.family.id, checkedAt: checked ? null : { not: null } },
-    data: checked ? { checkedAt: new Date(), checkedByUserId: context.user.id } : { checkedAt: null, checkedByUserId: null },
-  });
+  await setFamilyShoppingItemChecked(context.family.id, context.user.id, itemId, checked);
 }
 
 function editableItemFilter(context: Awaited<ReturnType<typeof requireEverydayContext>>, itemId: string) {

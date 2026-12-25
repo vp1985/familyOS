@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { FormField } from "@/components/ui/form-field";
 import { Badge, PageHeader, Panel, Row } from "@/components/ui/page";
+import { deleteBoardDeviceAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
 import { getBackupStatus } from "@/lib/backup-status";
+import { getBoardDevices } from "@/lib/board";
 import { updateFamilyBadgeVisibilityAction, updateRenovationModuleSettingAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { formatInstant } from "@/lib/local-time";
@@ -17,7 +21,7 @@ function Option({ name, checked, title, children }: { name: string; checked: boo
 
 export default async function SettingsPage() {
   const { family } = await requireFamilyAdmin();
-  const backup = await getBackupStatus();
+  const [backup, boards] = await Promise.all([getBackupStatus(), getBoardDevices(family.id)]);
 
   return (
     <div className="space-y-5">
@@ -33,6 +37,16 @@ export default async function SettingsPage() {
           <form action={updateFamilyBadgeVisibilityAction} className="grid gap-3">
             <Option name="showPositiveBadgesToFamily" checked={family.showPositiveBadgesToFamily} title="Badges unter Geschwistern zeigen">Ist das aus, sehen nur Eltern und das jeweilige Kind den Badge.</Option>
             <Button type="submit" className="justify-self-start">Speichern</Button>
+          </form>
+        </Panel>
+        <Panel title="Familientafel" action={<a href="/tafel" className="text-sm font-semibold text-emerald-700 hover:underline">Ansehen</a>}>
+          <p className="text-sm text-slate-600">Zeigt auf einem gemeinsamen Tablet oder Fernseher den Tag der ganzen Familie. Jeder sieht dort alle Termine und Aufgaben und darf abhaken. Geld, Punkte, Folgen und Aufgaben aus Planungen fehlen.</p>
+          {boards.map((board) => (
+            <Row key={board.id} title={board.name} detail={`Zuletzt aktiv: ${formatInstant(board.lastSeenAt)}`} end={<form action={deleteBoardDeviceAction.bind(null, board.id)}><ConfirmButton question={`${board.name} entfernen? Das Gerät zeigt die Tafel dann nicht mehr.`}>Entfernen</ConfirmButton></form>} />
+          ))}
+          <form action={releaseBoardDeviceAction} className="grid gap-3">
+            <FormField label="Name für dieses Gerät" name="name" placeholder="Tablet Küche" minLength={2} maxLength={40} hint="Mach das direkt auf dem Tablet oder Fernseher. Du wirst dort abgemeldet, das Gerät zeigt danach nur noch die Tafel." required />
+            <ConfirmButton variant="primary" size="md" className="justify-self-start" question="Dieses Gerät zur Familientafel machen? Du wirst hier abgemeldet.">Dieses Gerät zur Tafel machen</ConfirmButton>
           </form>
         </Panel>
         {backup.state !== "disabled" ? (

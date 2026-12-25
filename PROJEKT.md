@@ -20,6 +20,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 - **Passwort vergessen:** kein öffentliches Rücksetzen und kein E-Mail-Versand. Eltern setzen es unter „Familie“ zurück, für das Hauptkonto gibt es einen Befehl auf dem Server.
 - **Handy:** installierbare Web-App. Der Service Worker speichert nur die Offline-Seite, nie Familiendaten.
 - **Mitteilungen:** nur, wenn jemand auf jemanden wartet oder ein Termin ansteht (`lib/event-reminders.ts`), nie mit Beträgen oder Begründungen. Das Gerät hängt an der Anmeldung und endet mit ihr. Betreuung bekommt keine. Neue Ereignisse kommen in `lib/push-events.ts`.
+- **Familientafel** (`/tafel`): eigener Schlüssel je Gerät (`BoardDevice`) statt Anmeldung, immer mit den Rechten der Betreuung. Alle in der Wohnung sehen dort die Aufgaben aller, darum kein Geld, keine Punkte, Folgen, Notizen und Planungsaufgaben. Neue Inhalte daran messen. Abruf über eigene Adressen statt Server Actions, weil die Seite Updates übersteht.
 - **TimeMark:** Import nur von Hand durch Eltern, ohne Zugriff auf TimeMark und ohne Verknüpfung von Nutzern. [Regeln](.hermes/plans/references/timemark-familyos-import-contract-v1.md)
 - **Fitness und gemeinsames Training** gehören in VeraVital, nicht hierher.
 - **Prisma bleibt auf 6:** Version 7.10 hatte im Dezember 2026 selbst hohe Sicherheitsmeldungen. Die `overrides` in `package.json` beheben die Lücken der CLI und können weg, sobald Prisma nachzieht.

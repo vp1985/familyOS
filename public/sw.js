@@ -1,5 +1,5 @@
 // Zeigt ohne Verbindung einen Hinweis statt der Fehlerseite des Browsers. Familiendaten werden nie gespeichert.
-const CACHE = "familyos-offline-v1";
+const CACHE = "familyos-offline-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
