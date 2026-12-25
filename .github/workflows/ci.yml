@@ -59,6 +59,18 @@ jobs:
           docker compose -f compose.nas.yml up -d --no-build --wait --wait-timeout 120
           curl -fsS http://127.0.0.1:3000/login > /dev/null
           curl -fsS http://127.0.0.1:3000/manifest.webmanifest > /dev/null
+      - name: Sicherung und Wiederherstellung
+        run: |
+          C="docker compose -f compose.nas.yml"
+          sql() { $C exec -T postgres psql -U familyos -d familyos -Atc "$1"; }
+          sql "INSERT INTO \"Family\" (id, name, \"loginSlug\", \"updatedAt\") VALUES ('ci', 'Vorher', 'ci', now())"
+          $C run --rm backup now
+          sql "UPDATE \"Family\" SET name = 'Nachher'"
+          $C stop app jobs
+          $C run --rm backup restore "$(sudo ls backups | grep manuell)"
+          $C up -d --no-build --wait --wait-timeout 120
+          test "$(sql 'SELECT name FROM "Family"')" = Vorher
+          curl -fsS http://127.0.0.1:3000/login > /dev/null
       - name: Protokoll bei Fehlern
         if: failure()
         run: docker compose -f compose.nas.yml logs
