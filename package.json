@@ -12,6 +12,7 @@
     "db:studio": "prisma studio",
     "calendar:sync": "tsx scripts/sync-calendar-sources.ts",
     "password:reset": "tsx scripts/reset-password.ts",
+    "reminders:send": "tsx scripts/send-event-reminders.ts",
     "timers:close": "tsx scripts/close-overdue-timers.ts",
     "test": "tsx --test tests/*.test.ts"
   },

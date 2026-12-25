@@ -1,17 +1,21 @@
 import { PushDevice } from "@/components/notifications/push-device";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel } from "@/components/ui/page";
+import { SelectField } from "@/components/ui/form-field";
 import { db } from "@/lib/db";
+import { reminderOptions } from "@/lib/event-reminders";
 import { requireFamilyRole } from "@/lib/family-context";
 import type { PushKind } from "@/lib/push";
 import { savePushKindsAction } from "./actions";
 
 const kindTexts: Record<"parent" | "child", { kind: PushKind; title: string; detail: string }[]> = {
   parent: [
+    { kind: "events", title: "Termine", detail: "Alle Termine der Familie. Ganztägige am Abend davor um 18 Uhr." },
     { kind: "work", title: "Zeiten und Auszahlungen", detail: "Ein Kind wartet auf eine Freigabe." },
     { kind: "tasks", title: "Erledigte Aufgaben", detail: "Eine Aufgabe ist abgehakt und wartet auf Bestätigung." },
   ],
   child: [
+    { kind: "events", title: "Termine", detail: "Deine und die der ganzen Familie. Ganztägige am Abend davor um 18 Uhr." },
     { kind: "work", title: "Zeiten und Auszahlungen", detail: "Deine Eltern haben geantwortet." },
     { kind: "tasks", title: "Bestätigte Aufgaben", detail: "Eine Aufgabe von dir wurde bestätigt." },
   ],
@@ -19,7 +23,7 @@ const kindTexts: Record<"parent" | "child", { kind: PushKind; title: string; det
 
 export default async function NotificationsPage() {
   const context = await requireFamilyRole(["owner", "admin", "child"]);
-  const { mutedPushKinds } = await db.user.findUniqueOrThrow({ where: { id: context.user.id }, select: { mutedPushKinds: true } });
+  const { mutedPushKinds, reminderMinutes } = await db.user.findUniqueOrThrow({ where: { id: context.user.id }, select: { mutedPushKinds: true, reminderMinutes: true } });
 
   return (
     <div className="space-y-5">
@@ -34,6 +38,9 @@ export default async function NotificationsPage() {
                 <span><span className="block font-semibold text-slate-950">{title}</span><span className="text-slate-600">{detail}</span></span>
               </label>
             ))}
+            <SelectField label="An Termine erinnern" name="reminderMinutes" defaultValue={String(reminderMinutes)}>
+              {reminderOptions.map((option) => <option key={option.minutes} value={option.minutes}>{option.label}</option>)}
+            </SelectField>
             <p className="px-1 text-xs text-slate-500">Gilt für alle deine Geräte. Beträge stehen nie in der Meldung.</p>
             <Button type="submit" className="justify-self-start">Speichern</Button>
           </form>

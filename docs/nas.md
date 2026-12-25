@@ -139,4 +139,4 @@ docker compose -f compose.nas.yml down
 
 `down` behält die Daten. Mit `down -v` wird auch die Datenbank gelöscht, die Dateien im Ordner `backups` bleiben.
 
-Der Dienst `jobs` gleicht verbundene Kalender ab und beendet vergessene Zeitmessungen. Ein eigener Cron ist nicht nötig.
+Der Dienst `jobs` verschickt Terminerinnerungen, gleicht verbundene Kalender ab und beendet vergessene Zeitmessungen. Ein eigener Cron ist nicht nötig.

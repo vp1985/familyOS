@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentSessionId } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { requireFamilyRole } from "@/lib/family-context";
+import { reminderOptions } from "@/lib/event-reminders";
 import { getPushKey, parsePushSubscription, pushKinds, savePushDevice, sendPush } from "@/lib/push";
 
 /** Betreuung bekommt keine Benachrichtigungen, weil niemand auf sie wartet. */
@@ -40,6 +41,10 @@ export async function testPushAction() {
 export async function savePushKindsAction(formData: FormData) {
   const { context } = await requireDevice();
   const wanted = formData.getAll("kind").map(String);
-  await db.user.update({ where: { id: context.user.id }, data: { mutedPushKinds: pushKinds.filter((kind) => !wanted.includes(kind)) } });
+  const reminder = reminderOptions.find((option) => String(option.minutes) === formData.get("reminderMinutes")?.toString());
+  await db.user.update({
+    where: { id: context.user.id },
+    data: { mutedPushKinds: pushKinds.filter((kind) => !wanted.includes(kind)), ...(reminder ? { reminderMinutes: reminder.minutes } : {}) },
+  });
   revalidatePath("/app/notifications");
 }

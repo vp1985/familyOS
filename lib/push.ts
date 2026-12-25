@@ -5,10 +5,10 @@ import { db } from "@/lib/db";
 
 /** Versand an die Push-Dienste der Browser. Inhalte sind bis zum Gerät verschlüsselt. */
 
-export const pushKinds = ["work", "tasks"] as const;
+export const pushKinds = ["events", "work", "tasks"] as const;
 export type PushKind = (typeof pushKinds)[number];
 export type PushMessage = { title: string; body: string; url: string; tag: string };
-export type PushSender = (device: { endpoint: string; p256dh: string; auth: string }, payload: string) => Promise<unknown>;
+export type PushSender = (device: { endpoint: string; p256dh: string; auth: string }, payload: string, ttlSeconds: number) => Promise<unknown>;
 
 const DAY_SECONDS = 24 * 60 * 60;
 const pushHosts = ["fcm.googleapis.com", "web.push.apple.com", ".push.apple.com", ".push.services.mozilla.com", ".notify.windows.com"];
@@ -49,23 +49,23 @@ export async function savePushDevice(sessionId: string, device: { endpoint: stri
   });
 }
 
-const sendWithWebPush: PushSender = async (device, payload) => {
+const sendWithWebPush: PushSender = async (device, payload, ttlSeconds) => {
   const { publicKey, privateKey } = await getPushKey();
   await sendNotification({ endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } }, payload, {
     // Apple und Google verlangen eine Kontaktangabe. Ohne eigene Angabe steht hier bewusst nichts Persönliches.
     vapidDetails: { subject: process.env.FAMILYOS_PUSH_CONTACT || "mailto:admin@example.com", publicKey, privateKey },
-    TTL: DAY_SECONDS,
+    TTL: ttlSeconds,
     urgency: "high",
     timeout: 10_000,
   });
 };
 
 /** Schickt an alle passenden Geräte. Wirft nie: Eine ausgefallene Benachrichtigung darf nichts anderes stören. */
-export async function sendPush(where: Prisma.PushDeviceWhereInput, message: PushMessage, send: PushSender = sendWithWebPush) {
+export async function sendPush(where: Prisma.PushDeviceWhereInput, message: PushMessage, send: PushSender = sendWithWebPush, ttlSeconds = DAY_SECONDS) {
   const devices = await db.pushDevice.findMany({ where: { AND: [where, { session: { expiresAt: { gt: new Date() } } }] } });
   const results = await Promise.all(devices.map(async (device) => {
     try {
-      await send(device, JSON.stringify(message));
+      await send(device, JSON.stringify(message), ttlSeconds);
       return true;
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;

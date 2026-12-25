@@ -51,7 +51,9 @@ services:
   jobs:
     image: familyos-tools
     restart: unless-stopped
-    environment: *database-url
+    environment:
+      <<: *database-url
+      FAMILYOS_PUSH_CONTACT: ${FAMILYOS_PUSH_CONTACT:-}
     command: ["sh", "docker/jobs.sh"]
     depends_on:
       migrate: { condition: service_completed_successfully }
