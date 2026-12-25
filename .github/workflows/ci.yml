@@ -76,3 +76,47 @@ jobs:
       - name: Protokoll bei Fehlern
         if: failure()
         run: docker compose -f compose.nas.yml logs
+
+  # Nur geprüfte Stände aus main. Das NAS holt sie mit docker/update.sh ab.
+  images:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, docker]
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - name: Bauen und hochladen
+        run: |
+          for target in app tools; do
+            tag="ghcr.io/vp1985/familyos-$target:$GITHUB_SHA-${{ matrix.arch }}"
+            docker build --target "$target" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$tag" .
+            docker push "$tag"
+          done
+
+  publish:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - name: Beide Prozessorarten unter einem Namen veröffentlichen
+        run: |
+          for target in tools app; do
+            image="ghcr.io/vp1985/familyos-$target"
+            docker buildx imagetools create -t "$image:$GITHUB_SHA" "$image:$GITHUB_SHA-amd64" "$image:$GITHUB_SHA-arm64"
+          done
