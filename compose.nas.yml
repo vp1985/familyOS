@@ -36,9 +36,9 @@ services:
       <<: *database-url
       FAMILYOS_BACKUP: "on"
       FAMILYOS_PUSH_CONTACT: ${FAMILYOS_PUSH_CONTACT:-}
-    # Nur auf dem NAS selbst erreichbar. Nach außen geht es verschlüsselt über Tailscale.
+    # Ohne FAMILYOS_BIND nur auf dem Gerät selbst erreichbar. Nach außen geht es verschlüsselt über Tailscale oder einen Reverse Proxy.
     ports:
-      - "127.0.0.1:${FAMILYOS_PORT:-3000}:3000"
+      - "${FAMILYOS_BIND:-127.0.0.1}:${FAMILYOS_PORT:-3000}:3000"
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

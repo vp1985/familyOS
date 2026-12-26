@@ -52,6 +52,19 @@ Der Befehl zeigt die Adresse an, z. B. `https://nas.dein-netz.ts.net`. Dort unte
 - **Port 3000 ist belegt:** `FAMILYOS_PORT=3080` in `.env` ergänzen, neu starten und `tailscale serve --bg 3080` verwenden.
 - **`http://192.168…` geht absichtlich nicht:** Die Anmeldung braucht HTTPS. Nutze auch zu Hause die Tailscale-Adresse.
 
+### Reverse Proxy statt Tailscale-Adresse
+
+Wer schon einen Reverse Proxy mit eigener Domain und Zertifikaten betreibt, z. B. den Nginx Proxy Manager, trägt FamilyOS dort ein und lässt `tailscale serve` weg:
+
+- **Ziel:** `http`, Adresse des Geräts mit FamilyOS und dessen `FAMILYOS_PORT`. Zertifikat und „Force SSL“ einschalten, Zugriff auf das Heimnetz beschränken.
+- **Proxy auf einem anderen Gerät:** `FAMILYOS_BIND=0.0.0.0` in `.env` ergänzen und übernehmen:
+
+```bash
+sudo docker compose -f compose.nas.yml up -d --no-build
+```
+
+Der Port ist dann im ganzen Heimnetz offen, anmelden kann man sich trotzdem nur über die HTTPS-Adresse. Am Router keinen Port dafür freigeben. Unterwegs geht es weiter über Tailscale, wenn es das Heimnetz mit einschließt.
+
 ## Aufs Handy bringen
 
 Tailscale auf dem Handy einschalten, die Adresse öffnen und dann:
