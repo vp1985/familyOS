@@ -36,6 +36,7 @@ function TaskCard({ task, today, canManage }: { task: Task; today: Date; canMana
       <p className="mt-0.5 text-xs text-slate-500">
         {task.member.icon ?? "👤"} {task.member.name} · <span className={overdue ? "font-semibold text-rose-700" : undefined}>{overdue ? "überfällig seit " : ""}{formatDue(task.dueAt)}</span>
         {isSeries ? <span title="Wiederkehrende Aufgabe"> · 🔁</span> : null}
+        {task.taskTemplate.requiredForUnlock ? <span title="Vor dem Freischalten nötig"> · 🔓</span> : null}
       </p>
       {task.taskTemplate.description && isOpen ? <p className="mt-2 text-xs break-words text-slate-600">{task.taskTemplate.description}</p> : null}
       {task.subtasks.length > 0 && isOpen ? (

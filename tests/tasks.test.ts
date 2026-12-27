@@ -63,6 +63,7 @@ test("parseTaskTemplateInput normalizes assignments, recurrence, subtasks and op
     badgeRewardTitle: "Gartenhelfer",
     badgeRewardIcon: "🌱",
     requiresConfirmation: true,
+    requiredForUnlock: false,
     payMode: "NONE",
     fixedAmountCents: null,
     hourlyRateCents: null,

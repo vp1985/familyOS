@@ -384,6 +384,7 @@ model User {
   checkedShoppingItems            ShoppingItem[]            @relation("ShoppingItemCheckedBy")
   eventReminders                  EventReminder[]
   boardDevices                    BoardDevice[]             @relation("BoardDeviceCreatedBy")
+  unlockBridges                   UnlockBridge[]
 }
 
 model Session {
@@ -461,6 +462,8 @@ model Family {
   shoppingItems              ShoppingItem[]
   taskReferenceRuns          TaskReferenceRun[]
   boardDevices               BoardDevice[]
+  unlockBridge               UnlockBridge?
+  screenUnlocks              ScreenUnlock[]
 }
 
 model FamilyUser {
@@ -501,6 +504,7 @@ model FamilyMember {
 
   family                 Family                @relation(fields: [familyId], references: [id], onDelete: Cascade)
   userAccounts           FamilyUser[]
+  screenUnlocks          ScreenUnlock[]
   financeAccounts        FinanceAccount[]
   moneyTransactions      MoneyTransaction[]
   moneyRules             MoneyRule[]           @relation("MoneyRuleChild")
@@ -1344,6 +1348,7 @@ model TaskTemplate {
   category                     String
   priority                     String             @default("medium")
   requiresConfirmation         Boolean            @default(true)
+  requiredForUnlock            Boolean            @default(false)
   recurrenceType               TaskRecurrenceType @default(once)
   weekdays                     Int[]              @default([])
   startsAt                     DateTime?
@@ -1937,6 +1942,42 @@ model BoardDevice {
 
   @@index([familyId])
   @@index([createdByUserId])
+}
+
+/// Zugang für den Freigabe-Assistenten. Höchstens einer pro Familie, ein neuer ersetzt den alten.
+model UnlockBridge {
+  id              String    @id @default(cuid())
+  familyId        String    @unique
+  tokenHash       String    @unique
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  lastSeenAt      DateTime?
+
+  family    Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@index([createdByUserId])
+}
+
+/// Protokoll: Was hat sich ein Kind im Freigabe-Assistenten freigeschaltet?
+model ScreenUnlock {
+  id             String   @id @default(cuid())
+  familyId       String
+  familyMemberId String
+  requestKey     String
+  services       String[]
+  devices        String[]
+  startsAt       DateTime
+  endsAt         DateTime
+  tasksChecked   Boolean
+  createdAt      DateTime @default(now())
+
+  family Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  member FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, requestKey])
+  @@index([familyId, startsAt])
+  @@index([familyMemberId])
 }
 
 model PushDevice {

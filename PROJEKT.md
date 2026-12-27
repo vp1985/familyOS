@@ -4,7 +4,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 
 ## Rahmen
 
-- **Bisher Entwicklungsumgebung, keine echten Daten.** Der Betrieb auf dem NAS ist vorbereitet, darum Schemaänderungen immer als Migration, die auch mit vorhandenen Daten läuft. Keine Arbeit in Datenübernahme stecken. Ändert sich das, zuerst diese Zeile anpassen.
+- **Läuft auf dem NAS mit echten Daten** (seit Dezember 2026). Schemaänderungen immer als Migration, die vorhandene Daten unverändert lässt.
 - **Antworten:** Deutsch, direkt, ohne Wiederholungen. Erst planen, dann bauen. Kritik und eigene Vorschläge sind erwünscht.
 - **Tempo:** Jede fertige Aufgabe endet mit einer klaren Empfehlung, was als Nächstes drankommt und warum.
 - **Ein Chat pro Projekt.** Absprachen zwischen FamilyOS, VeraVital und TimeMark laufen über den FamilyOS-Chat.
@@ -21,6 +21,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 - **Handy:** installierbare Web-App. Der Service Worker speichert nur die Offline-Seite, nie Familiendaten.
 - **Mitteilungen:** nur, wenn jemand auf jemanden wartet oder ein Termin ansteht (`lib/event-reminders.ts`), nie mit Beträgen oder Begründungen. Das Gerät hängt an der Anmeldung und endet mit ihr. Betreuung bekommt keine. Neue Ereignisse kommen in `lib/push-events.ts`.
 - **Familientafel** (`/tafel`): eigener Schlüssel je Gerät (`BoardDevice`) statt Anmeldung, immer mit den Rechten der Betreuung. Alle in der Wohnung sehen dort die Aufgaben aller, darum kein Geld, keine Punkte, Folgen, Notizen und Planungsaufgaben. Neue Inhalte daran messen. Abruf über eigene Adressen statt Server Actions, weil die Seite Updates übersteht.
+- **Freigabe-Assistent** (Repo `family-access`): eigener Schlüssel statt Anmeldung (`UnlockBridge`), Adresse `/api/freigabe`. Er sieht nur Aufgaben mit „Vor dem Freischalten nötig“, darf sie abhaken, aber nie bestätigen, und meldet Freischaltungen. Geräte und DNS bleiben komplett dort. Pro Freischaltung gibt es genau eine Mitteilung.
 - **TimeMark:** Import nur von Hand durch Eltern, ohne Zugriff auf TimeMark und ohne Verknüpfung von Nutzern. [Regeln](.hermes/plans/references/timemark-familyos-import-contract-v1.md)
 - **Fitness und gemeinsames Training** gehören in VeraVital, nicht hierher.
 - **Prisma bleibt auf 6:** Version 7.10 hatte im Dezember 2026 selbst hohe Sicherheitsmeldungen. Die `overrides` in `package.json` beheben die Lücken der CLI und können weg, sobald Prisma nachzieht.

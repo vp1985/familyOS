@@ -6,9 +6,10 @@ import { getBackupStatus } from "@/lib/backup-status";
 import { eventTimeLabel } from "@/lib/calendar";
 import { formatActivityLine, getCaregiverDashboardData, getDashboardData } from "@/lib/dashboard";
 import { requireFamilyContext } from "@/lib/family-context";
-import { startOfWallDay, wallNow } from "@/lib/local-time";
+import { formatInstant, startOfWallDay, wallNow } from "@/lib/local-time";
 import { formatCents } from "@/lib/money";
-import { confirmDashboardTaskAction, markDashboardTaskDoneAction } from "./actions";
+import type { UnlockSummary } from "@/lib/unlocks";
+import { confirmDashboardTaskAction, markDashboardTaskDoneAction, returnDashboardTaskAction } from "./actions";
 
 function todayLabel() {
   return new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(wallNow());
@@ -49,6 +50,37 @@ function DoneButton({ occurrenceId }: { occurrenceId: string }) {
   );
 }
 
+function ReviewButtons({ occurrenceId }: { occurrenceId: string }) {
+  return (
+    <form className="flex gap-1.5">
+      <input type="hidden" name="occurrenceId" value={occurrenceId} />
+      <Button type="submit" size="sm" formAction={confirmDashboardTaskAction}>Stimmt</Button>
+      <Button type="submit" size="sm" variant="secondary" formAction={returnDashboardTaskAction}>Stimmt nicht</Button>
+    </form>
+  );
+}
+
+function UnlocksPanel({ children }: { children: UnlockSummary[] }) {
+  const time = (date: Date) => formatInstant(date, { timeStyle: "short" });
+  return (
+    <Panel title="Heute freigeschaltet">
+      {children.map((child) => (
+        <div key={child.id} className="grid gap-2">
+          <h4 className="px-1 text-sm font-semibold text-slate-700">{child.icon ?? "👤"} {child.name}</h4>
+          {child.unlocks.map((unlock) => (
+            <Row key={unlock.id} title={unlock.services.join(", ")} detail={`${time(unlock.startsAt)} bis ${time(unlock.endsAt)} Uhr · ${unlock.devices.join(", ")}`} end={unlock.tasksChecked ? null : <Badge tone="red">Aufgaben nicht geprüft</Badge>} />
+          ))}
+          {child.tasks.length === 0 ? <Hint>Keine Aufgaben vor dem Freischalten nötig.</Hint> : null}
+          {child.tasks.map((task) => (
+            <Row key={task.id} className={task.status === "done" ? "bg-amber-50" : undefined} title={task.title} detail={task.status === "done" ? "als erledigt gemeldet" : undefined}
+              end={task.status === "done" ? <ReviewButtons occurrenceId={task.id} /> : task.status === "confirmed" ? <Badge tone="green">bestätigt</Badge> : <Badge tone="red">offen</Badge>} />
+          ))}
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
 export default async function AppDashboardPage() {
   const { role } = await requireFamilyContext();
   if (role === "child") redirect("/app/kids");
@@ -73,7 +105,9 @@ async function CaregiverDashboard() {
 }
 
 async function ParentDashboard() {
-  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, workReviews } = await getDashboardData();
+  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, workReviews, unlocks } = await getDashboardData();
+  const shownAbove = new Set(unlocks.flatMap((child) => child.tasks.map((task) => task.id)));
+  const confirmations = agenda.pendingConfirmations.filter((item) => !shownAbove.has(item.id));
   const backup = await getBackupStatus();
 
   return (
@@ -101,27 +135,24 @@ async function ParentDashboard() {
       </section>
 
       <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        {unlocks.length > 0 ? <UnlocksPanel>{unlocks}</UnlocksPanel> : null}
+
         <Panel title="Fällige Aufgaben" action={<MoreLink href="/app/tasks" />}>
           {agenda.todayTasks.length === 0 ? <Hint>Heute ist nichts offen.</Hint> : null}
           {agenda.todayTasks.map((task) => <Row key={task.id} title={task.title} detail={task.memberName} end={<DoneButton occurrenceId={task.id} />} />)}
         </Panel>
 
-        {agenda.pendingConfirmations.length + workReviews.times + workReviews.payouts > 0 ? (
+        {confirmations.length + workReviews.times + workReviews.payouts > 0 ? (
           <Panel title="Zu bestätigen">
             {workReviews.times > 0 ? <Row className="bg-amber-50" title={`${workReviews.times} Arbeitszeit${workReviews.times === 1 ? "" : "en"} prüfen`} end={<MoreLink href="/app/work-account" />} /> : null}
             {workReviews.payouts > 0 ? <Row className="bg-amber-50" title={`${workReviews.payouts} Auszahlung${workReviews.payouts === 1 ? "" : "en"} offen`} end={<MoreLink href="/app/work-account" />} /> : null}
-            {agenda.pendingConfirmations.map((item) => (
+            {confirmations.map((item) => (
               <Row
                 key={item.id}
                 className="bg-amber-50"
                 title={item.title}
                 detail={item.memberName}
-                end={(
-                  <form action={confirmDashboardTaskAction}>
-                    <input type="hidden" name="occurrenceId" value={item.id} />
-                    <Button type="submit" size="sm">Bestätigen</Button>
-                  </form>
-                )}
+                end={<ReviewButtons occurrenceId={item.id} />}
               />
             ))}
           </Panel>

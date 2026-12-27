@@ -13,11 +13,12 @@ const kindTexts: Record<"parent" | "child", { kind: PushKind; title: string; det
     { kind: "events", title: "Termine", detail: "Alle Termine der Familie. Ganztägige am Abend davor um 18 Uhr." },
     { kind: "work", title: "Zeiten und Auszahlungen", detail: "Ein Kind wartet auf eine Freigabe." },
     { kind: "tasks", title: "Erledigte Aufgaben", detail: "Eine Aufgabe ist abgehakt und wartet auf Bestätigung." },
+    { kind: "unlocks", title: "Freischaltungen", detail: "Ein Kind hat sich im Freigabe-Assistenten Zeit freigeschaltet, mit den gemeldeten Aufgaben." },
   ],
   child: [
     { kind: "events", title: "Termine", detail: "Deine und die der ganzen Familie. Ganztägige am Abend davor um 18 Uhr." },
     { kind: "work", title: "Zeiten und Auszahlungen", detail: "Deine Eltern haben geantwortet." },
-    { kind: "tasks", title: "Bestätigte Aufgaben", detail: "Eine Aufgabe von dir wurde bestätigt." },
+    { kind: "tasks", title: "Bestätigte Aufgaben", detail: "Eine Aufgabe von dir wurde bestätigt oder ist wieder offen." },
   ],
 };
 

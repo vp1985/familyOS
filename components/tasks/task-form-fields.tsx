@@ -96,6 +96,10 @@ export function TaskFormFields({ members, defaults = {} }: { members: Array<{ id
             <input type="radio" name="approvalMode" value="auto" defaultChecked={defaults.requiresConfirmation === false} className="mt-0.5 size-4" />
             <span><strong className="block">Automatisch bestätigen</strong><span className="text-slate-600">Abhaken bucht die Belohnung sofort. Haken Betreuer ab, bestätigen bei Geldbonus trotzdem die Eltern.</span></span>
           </label>
+          <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+            <input type="checkbox" name="requiredForUnlock" defaultChecked={defaults.requiredForUnlock} className="mt-0.5 size-4" />
+            <span><strong className="block">Vor dem Freischalten nötig</strong><span className="text-slate-600">Kinder müssen die Aufgabe im Freigabe-Assistenten als erledigt melden, bevor sie sich Zeit freischalten. Eltern bestätigen sie immer selbst.</span></span>
+          </label>
         </Panel>
       </div>
     </div>

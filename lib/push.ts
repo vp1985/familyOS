@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 
 /** Versand an die Push-Dienste der Browser. Inhalte sind bis zum Gerät verschlüsselt. */
 
-export const pushKinds = ["events", "work", "tasks"] as const;
+export const pushKinds = ["events", "work", "tasks", "unlocks"] as const;
 export type PushKind = (typeof pushKinds)[number];
 export type PushMessage = { title: string; body: string; url: string; tag: string };
 export type PushSender = (device: { endpoint: string; p256dh: string; auth: string }, payload: string, ttlSeconds: number) => Promise<unknown>;
