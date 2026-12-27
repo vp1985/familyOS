@@ -7,7 +7,7 @@ import { db } from "../lib/db";
 import { savePushDevice, type PushMessage, type PushSender } from "../lib/push";
 import { notifyTaskReturned, notifyUnlock } from "../lib/push-events";
 import { parseTaskTemplateInput, updateTaskSeriesWithTransaction } from "../lib/tasks";
-import { findUnlockBridge, getTodayUnlocks, getUnlockTasks, parseBridgeRequest, recordUnlock, reportTasksDone, reportedTasksToday } from "../lib/unlocks";
+import { findUnlockBridge, getTodayUnlocks, getUnlockTasks, parseBridgeRequest, parseUnlockUrl, recordUnlock, reportTasksDone, reportedTasksToday } from "../lib/unlocks";
 
 const skip = Boolean(process.env.DATABASE_URL) || existsSync(".env") ? false : "DATABASE_URL oder .env nötig";
 const prefix = `unlock-${randomUUID()}`;
@@ -162,4 +162,12 @@ test("nur bekannte Anfragen werden angenommen", () => {
   assert.ok(parseBridgeRequest({ type: "done", child: "a", tasks: ["b"] }));
   for (const bad of [null, {}, { type: "confirm", child: "a", tasks: ["b"] }, { type: "done", child: "a", tasks: [] }, { type: "done", child: "a", tasks: [{ not: "" }] },
     unlock({ services: [] }), unlock({ key: "" }), unlock({ endsAt: new Date(0).toISOString() }), unlock({ startsAt: "gestern" }), unlock({ tasksChecked: "ja" })]) assert.equal(parseBridgeRequest(bad), null);
+});
+
+test("Knopf „Freigeben“ nimmt nur https-Adressen ohne Zugangsdaten", () => {
+  assert.equal(parseUnlockUrl(" https://freigabe.example.test "), "https://freigabe.example.test/");
+  assert.equal(parseUnlockUrl("  "), null);
+  for (const bad of ["http://freigabe.example.test", "javascript:alert(1)", "freigabe.example.test", "https://a:b@example.test", `https://example.test/${"x".repeat(300)}`]) {
+    assert.equal(parseUnlockUrl(bad), undefined, bad);
+  }
 });

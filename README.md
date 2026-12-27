@@ -51,6 +51,7 @@ Aufgaben mit „Vor dem Freischalten nötig“ fragt der Freigabe-Assistent (`fa
 - Jede Freischaltung steht auf der Startseite und kommt als eine Mitteilung, zusammen mit den gemeldeten Aufgaben.
 - „Stimmt nicht“ öffnet die Aufgabe wieder. Eine laufende Freischaltung endet dadurch nicht, die nächste ist aber gesperrt.
 - Eingerichtet wird das unter **Einstellungen → Freigabe-Assistent**. Die Schnittstelle beschreibt [docs/freigabe.md](docs/freigabe.md).
+- Ist dort die Adresse des Assistenten eingetragen, sehen Eltern auf der Startseite den Knopf „Freigeben“, der ihn öffnet.
 
 ## Aufgabenzeit und Lohn
 

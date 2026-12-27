@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { deleteBoardDevice, releaseBoardDevice } from "@/lib/board";
-import { connectUnlockBridge, disconnectUnlockBridge } from "@/lib/unlocks";
+import { connectUnlockBridge, disconnectUnlockBridge, saveUnlockUrl } from "@/lib/unlocks";
 
 export async function releaseBoardDeviceAction(formData: FormData) {
   await releaseBoardDevice(formData);
@@ -20,6 +20,12 @@ export async function connectUnlockBridgeAction() {
   const access = await connectUnlockBridge();
   revalidatePath("/app/settings");
   return access;
+}
+
+export async function saveUnlockUrlAction(formData: FormData) {
+  await saveUnlockUrl(formData);
+  revalidatePath("/app");
+  revalidatePath("/app/settings");
 }
 
 export async function disconnectUnlockBridgeAction() {

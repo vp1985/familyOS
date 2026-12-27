@@ -128,6 +128,22 @@ export function getUnlockBridge(familyId: string) {
   return db.unlockBridge.findUnique({ where: { familyId }, select: { lastSeenAt: true } });
 }
 
+/** Leer entfernt den Knopf. Ungültige Adressen ergeben undefined. */
+export function parseUnlockUrl(input: string): string | null | undefined {
+  const text = input.trim();
+  if (!text) return null;
+  const url = text.length <= 300 ? URL.parse(text) : null;
+  return url?.protocol === "https:" && !url.username && !url.password ? url.href : undefined;
+}
+
+/** Adresse für den Knopf „Freigeben“ auf der Startseite der Eltern. PIN und Regeln bleiben beim Assistenten. */
+export async function saveUnlockUrl(formData: FormData) {
+  const { family } = await requireFamilyAdmin();
+  const unlockUrl = parseUnlockUrl(formData.get("unlockUrl")?.toString() ?? "");
+  if (unlockUrl === undefined) throw new Error("Die Adresse muss mit https:// beginnen.");
+  await db.family.update({ where: { id: family.id }, data: { unlockUrl } });
+}
+
 /** Neuer Schlüssel samt Zuordnung der Kinder. Ein vorhandener Schlüssel gilt danach nicht mehr. */
 export async function connectUnlockBridge() {
   const { family, user } = await requireFamilyAdmin();

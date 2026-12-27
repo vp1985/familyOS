@@ -115,7 +115,7 @@ async function ParentDashboard() {
       <PageHeader
         eyebrow={todayLabel()}
         title={`Hallo ${context.user.name}`}
-        actions={<><Button asChild><Link href="/app/tasks/new">Aufgabe anlegen</Link></Button><Button asChild variant="secondary"><Link href="/app/calendar">Kalender</Link></Button></>}
+        actions={<><Button asChild><Link href="/app/tasks/new">Aufgabe anlegen</Link></Button>{context.family.unlockUrl ? <Button asChild variant="secondary"><a href={context.family.unlockUrl} target="_blank" rel="noreferrer">Freigeben</a></Button> : null}<Button asChild variant="secondary"><Link href="/app/calendar">Kalender</Link></Button></>}
       />
 
       {backup.state === "stale" ? <Row className="bg-rose-50" title="Die Datensicherung ist überfällig" detail="Prüfe auf dem NAS, ob der Dienst „backup“ läuft." end={<MoreLink href="/app/settings">Details</MoreLink>} /> : null}

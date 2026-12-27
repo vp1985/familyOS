@@ -408,6 +408,8 @@ model Family {
   loginSlug                  String?                   @unique
   showPositiveBadgesToFamily Boolean                   @default(true)
   renovationModuleEnabled    Boolean                   @default(false)
+  /// Adresse des Freigabe-Assistenten für den Knopf „Freigeben“. Leer: kein Knopf.
+  unlockUrl                  String?
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
   users                      FamilyUser[]

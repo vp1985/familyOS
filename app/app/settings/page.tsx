@@ -4,7 +4,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { FormField } from "@/components/ui/form-field";
 import { Badge, PageHeader, Panel, Row } from "@/components/ui/page";
 import { UnlockBridgePanel } from "@/components/settings/unlock-bridge";
-import { deleteBoardDeviceAction, disconnectUnlockBridgeAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
+import { deleteBoardDeviceAction, disconnectUnlockBridgeAction, releaseBoardDeviceAction, saveUnlockUrlAction } from "@/app/app/settings/actions";
 import { getBackupStatus } from "@/lib/backup-status";
 import { getBoardDevices } from "@/lib/board";
 import { updateFamilyBadgeVisibilityAction, updateRenovationModuleSettingAction } from "@/lib/family-access";
@@ -55,6 +55,10 @@ export default async function SettingsPage() {
           <p className="text-sm text-slate-600">Fragt Kinder vor dem Freischalten nach ihren Aufgaben und meldet jede Freischaltung hierher. Er sieht nur Aufgaben mit „Vor dem Freischalten nötig“ und darf sie abhaken, nicht bestätigen.</p>
           {bridge ? <Row title="Verbunden" detail={bridge.lastSeenAt ? `Zuletzt aktiv: ${formatInstant(bridge.lastSeenAt)}` : "Hat sich noch nicht gemeldet"} end={<form action={disconnectUnlockBridgeAction}><ConfirmButton question="Verbindung trennen? Der Assistent fragt dann keine Aufgaben mehr ab.">Trennen</ConfirmButton></form>} /> : null}
           <UnlockBridgePanel connected={Boolean(bridge)} />
+          <form action={saveUnlockUrlAction} className="mt-2 grid gap-3">
+            <FormField label="Adresse für den Knopf „Freigeben“" name="unlockUrl" type="url" pattern="https://.+" title="Die Adresse muss mit https:// beginnen." maxLength={300} placeholder="https://" defaultValue={family.unlockUrl ?? undefined} hint="Der Knopf öffnet den Assistenten und steht nur für Eltern auf der Startseite. Leer: kein Knopf." />
+            <Button type="submit" variant="secondary" className="justify-self-start">Adresse speichern</Button>
+          </form>
         </Panel>
         {backup.state !== "disabled" ? (
           <Panel title="Datensicherung">
