@@ -98,7 +98,11 @@ export function TaskFormFields({ members, defaults = {} }: { members: Array<{ id
           </label>
           <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
             <input type="checkbox" name="requiredForUnlock" defaultChecked={defaults.requiredForUnlock} className="mt-0.5 size-4" />
-            <span><strong className="block">Vor dem Freischalten nötig</strong><span className="text-slate-600">Kinder müssen die Aufgabe im Freigabe-Assistenten als erledigt melden, bevor sie sich Zeit freischalten. Eltern bestätigen sie immer selbst.</span></span>
+            <span><strong className="block">Vor dem Freischalten nötig</strong><span className="text-slate-600">Kinder müssen die Aufgabe als erledigt melden, bevor sie sich Handyzeit oder Spiele freischalten. Eltern bestätigen sie immer selbst.</span></span>
+          </label>
+          <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+            <input type="checkbox" name="unlockNeedsConfirmation" defaultChecked={defaults.unlockNeedsConfirmation} className="mt-0.5 size-4" />
+            <span><strong className="block">Freischalten erst nach Bestätigung</strong><span className="text-slate-600">Nur zusammen mit „Vor dem Freischalten nötig“. Die Meldung des Kindes reicht dann nicht.</span></span>
           </label>
         </Panel>
       </div>

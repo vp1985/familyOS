@@ -27,21 +27,30 @@ export async function findUnlockBridge(authorization: string | null, now = new D
   return { familyId: bridge.familyId, userId: bridge.createdByUserId };
 }
 
-/** Offene Pflichtaufgaben bis heute Abend, oder null, wenn es das Kind in dieser Familie nicht gibt. */
+/** Pflichtaufgaben bis heute Abend, die das Freischalten noch sperren, oder null, wenn es das Kind in dieser Familie nicht gibt. */
 export async function getUnlockTasks(familyId: string, childId: string, instant = new Date()) {
   const child = await db.familyMember.findFirst({ where: { id: childId, familyId, role: "child", archivedAt: null }, select: { id: true } });
   if (!child) return null;
   const now = wallNow(instant);
   await refreshTaskSeries(familyId, now);
   const tasks = await db.taskOccurrence.findMany({
-    where: { ...required, familyId, familyMemberId: child.id, status: { in: ["open", "in_progress"] }, OR: [{ dueAt: null }, { dueAt: { lte: endOfWallDay(now) } }] },
+    where: {
+      ...required, familyId, familyMemberId: child.id,
+      AND: [
+        { OR: [{ dueAt: null }, { dueAt: { lte: endOfWallDay(now) } }] },
+        { OR: [{ status: { in: ["open", "in_progress"] } }, { status: "done", taskTemplate: { unlockNeedsConfirmation: true } }] },
+      ],
+    },
     orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
-    select: { id: true, titleSnapshot: true, dueAt: true, subtasks: { orderBy: { position: "asc" }, select: { titleSnapshot: true } } },
+    select: { id: true, titleSnapshot: true, dueAt: true, status: true, taskTemplate: { select: { unlockNeedsConfirmation: true } }, subtasks: { orderBy: { position: "asc" }, select: { titleSnapshot: true } } },
   });
   return tasks.map((task) => ({
     id: task.id,
     title: task.titleSnapshot,
     steps: task.subtasks.map((step) => step.titleSnapshot),
+    /** Gemeldet, aber die Eltern müssen erst bestätigen. */
+    waiting: task.status === "done",
+    needsConfirmation: task.taskTemplate.unlockNeedsConfirmation,
     overdue: task.dueAt && task.dueAt < startOfWallDay(now) ? `seit ${formatDue(startOfWallDay(task.dueAt))}` : null,
   }));
 }
@@ -100,12 +109,13 @@ export async function recordUnlock(familyId: string, input: Extract<BridgeReques
 export async function getTodayUnlocks(familyId: string, instant = new Date()) {
   const wallDay = startOfWallDay(wallNow(instant));
   const today = fromWallTime(wallDay);
+  const shown = { startsAt: { gte: today }, byParent: false, status: { not: "failed" as const } };
   const children = await db.familyMember.findMany({
-    where: { familyId, role: "child", archivedAt: null, screenUnlocks: { some: { startsAt: { gte: today } } } },
+    where: { familyId, role: "child", archivedAt: null, screenUnlocks: { some: shown } },
     orderBy: { createdAt: "asc" },
     select: {
       id: true, name: true, icon: true,
-      screenUnlocks: { where: { startsAt: { gte: today } }, orderBy: { startsAt: "desc" }, take: 5, select: { id: true, services: true, devices: true, startsAt: true, endsAt: true, tasksChecked: true } },
+      screenUnlocks: { where: shown, orderBy: { startsAt: "desc" }, take: 10, select: { id: true, services: true, devices: true, startsAt: true, endsAt: true, tasksChecked: true, status: true } },
       taskOccurrences: {
         where: { ...required, OR: [
           { status: { in: ["done", "confirmed"] }, doneAt: { gte: today } },

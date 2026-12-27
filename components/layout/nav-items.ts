@@ -19,6 +19,7 @@ const groups: NavGroup[] = [
     title: "Kinder",
     items: [
       { href: "/app/kids", label: "Kids", icon: "🧒" },
+      { href: "/app/unlock", label: "Freischalten", icon: "🔓" },
       { href: "/app/media", label: "Medien", icon: "📱" },
       { href: "/app/rules", label: "Regeln", icon: "📏" },
       { href: "/app/consequences", label: "Folgen", icon: "⏳" },

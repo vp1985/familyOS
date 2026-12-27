@@ -35,6 +35,8 @@ services:
     environment:
       <<: *database-url
       FAMILYOS_BACKUP: "on"
+      FAMILYOS_UNLOCK_URL: ${FAMILYOS_UNLOCK_URL:-}
+      FAMILYOS_UNLOCK_TOKEN: ${FAMILYOS_UNLOCK_TOKEN:-}
       FAMILYOS_PUSH_CONTACT: ${FAMILYOS_PUSH_CONTACT:-}
     # Ohne FAMILYOS_BIND nur auf dem Gerät selbst erreichbar. Nach außen geht es verschlüsselt über Tailscale oder einen Reverse Proxy.
     ports:

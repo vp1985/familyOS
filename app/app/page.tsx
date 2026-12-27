@@ -68,7 +68,7 @@ function UnlocksPanel({ children }: { children: UnlockSummary[] }) {
         <div key={child.id} className="grid gap-2">
           <h4 className="px-1 text-sm font-semibold text-slate-700">{child.icon ?? "👤"} {child.name}</h4>
           {child.unlocks.map((unlock) => (
-            <Row key={unlock.id} title={unlock.services.join(", ")} detail={`${time(unlock.startsAt)} bis ${time(unlock.endsAt)} Uhr · ${unlock.devices.join(", ")}`} end={unlock.tasksChecked ? null : <Badge tone="red">Aufgaben nicht geprüft</Badge>} />
+            <Row key={unlock.id} title={unlock.services.join(", ")} detail={`${time(unlock.startsAt)} bis ${time(unlock.endsAt)} Uhr · ${unlock.devices.join(", ")}`} end={!unlock.tasksChecked ? <Badge tone="red">Aufgaben nicht geprüft</Badge> : unlock.status !== "confirmed" ? <Badge tone="amber">nicht bestätigt</Badge> : null} />
           ))}
           {child.tasks.length === 0 ? <Hint>Keine Aufgaben vor dem Freischalten nötig.</Hint> : null}
           {child.tasks.map((task) => (

@@ -1,6 +1,14 @@
 /** Texte zu den Codes, die Server Actions an ?error= und ?saved= hängen. */
 const errorMessages: Record<string, string> = {
   invalid: "Bitte prüfe die Eingaben.",
+  "unlock-offline": "Freischalten geht gerade nicht. Versuche es später noch einmal.",
+  "unlock-not-allowed": "Das ist für dich nicht freigegeben. Frag deine Eltern.",
+  "unlock-tasks": "Erledige zuerst deine Aufgaben.",
+  "unlock-hours": "Um diese Uhrzeit geht das nicht mehr oder noch nicht.",
+  "unlock-limit": "So viel Zeit ist heute nicht mehr übrig.",
+  "unlock-running": "Das ist schon freigeschaltet.",
+  "unlock-unclear": "Die letzte Freischaltung ist noch nicht bestätigt. Es wurde keine weitere gesendet.",
+  "invalid-unlock-rules": "Bitte prüfe Uhrzeiten und Minuten. Wer Minuten bekommt, braucht auch ein Gerät.",
   "invalid-amount": "Bitte gib einen gültigen Betrag ein, z. B. 5 oder 5,50.",
   "invalid-member": "Bitte prüfe Name und Person.",
   "invalid-child": "Bitte wähle ein Kind aus.",

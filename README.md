@@ -44,13 +44,17 @@ Eltern ändern Einträge über „Bearbeiten“ im selben Formular wie beim Anle
 - **Projekte:** Wer Ausgaben oder Abrechnungen hat, bleibt beteiligt.
 - **Buchungen auf Kinder- und Arbeitskonten:** Sie werden storniert oder korrigiert, nie überschrieben.
 
-## Aufgaben vor dem Freischalten
+## Freischalten
 
-Aufgaben mit „Vor dem Freischalten nötig“ fragt der Freigabe-Assistent (`family-access`) ab, bevor sich ein Kind Zeit freischaltet. Meldet das Kind sie als erledigt, sind sie abgehakt und warten auf die Eltern.
+Kinder schalten sich unter „Freischalten“ selbst Handyzeit, Spiele oder andere Dienste frei. Eltern legen je Kind und Kategorie die Minuten pro Tag, die Geräte und die erlaubte Uhrzeit fest. Ohne Regel ist nichts erlaubt.
 
+- Aufgaben mit „Vor dem Freischalten nötig“ kommen zuerst. Meldet das Kind sie als erledigt, sind sie abgehakt und warten auf die Eltern. Mit „Freischalten erst nach Bestätigung“ reicht die Meldung nicht.
+- Eltern schalten ohne Limit, Uhrzeit und Aufgaben frei. Das zählt nicht zum Limit des Kindes.
+- Ist ein Ergebnis unklar, zählen die Minuten mit, und das Kind kann dasselbe bis zum geplanten Ende nicht erneut anfordern.
+- Geschaltet wird in Family Access (`family-access`). Ohne diese Verbindung sehen Kinder den Knopf nicht. Einrichten: [docs/freigabe.md](docs/freigabe.md).
 - Jede Freischaltung steht auf der Startseite und kommt als eine Mitteilung, zusammen mit den gemeldeten Aufgaben.
 - „Stimmt nicht“ öffnet die Aufgabe wieder. Eine laufende Freischaltung endet dadurch nicht, die nächste ist aber gesperrt.
-- Eingerichtet wird das unter **Einstellungen → Freigabe-Assistent**. Die Schnittstelle beschreibt [docs/freigabe.md](docs/freigabe.md).
+- Der ältere Freigabe-Assistent mit PIN fragt dieselben Aufgaben ab. Er wird unter **Einstellungen → Freigabe-Assistent** verbunden.
 
 ## Aufgabenzeit und Lohn
 

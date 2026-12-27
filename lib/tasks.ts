@@ -60,6 +60,7 @@ const taskTemplateSchema = z.object({
   badgeRewardIcon: z.string().trim().optional(),
   requiresConfirmation: z.boolean().default(true),
   requiredForUnlock: z.boolean().default(false),
+  unlockNeedsConfirmation: z.boolean().default(false),
 });
 
 function invalid(): InvalidInput {
@@ -146,6 +147,7 @@ export function parseTaskTemplateInput(formData: FormData) {
     badgeRewardIcon: normalizeOptionalText(formData.get("badgeRewardIcon")),
     requiresConfirmation: formData.get("approvalMode") !== "auto" && formData.get("requiresConfirmation") !== "false",
     requiredForUnlock: formData.get("requiredForUnlock") === "on",
+    unlockNeedsConfirmation: formData.get("requiredForUnlock") === "on" && formData.get("unlockNeedsConfirmation") === "on",
   });
 
   if (!parsed.success) return invalid();
@@ -436,6 +438,7 @@ function templateFields(parsed: ParsedTaskTemplate) {
     priority: parsed.priority,
     requiresConfirmation: parsed.requiresConfirmation,
     requiredForUnlock: parsed.requiredForUnlock,
+    unlockNeedsConfirmation: parsed.unlockNeedsConfirmation,
     recurrenceType: parsed.recurrenceType,
     weekdays: parsed.weekdays,
     startsAt: parsed.startsAt,

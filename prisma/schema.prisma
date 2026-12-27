@@ -464,6 +464,7 @@ model Family {
   boardDevices               BoardDevice[]
   unlockBridge               UnlockBridge?
   screenUnlocks              ScreenUnlock[]
+  unlockRules                UnlockRule[]
 }
 
 model FamilyUser {
@@ -498,6 +499,9 @@ model FamilyMember {
   birthday                   DateTime?
   childCanCreateCashAccounts Boolean          @default(true)
   childCashAccountLimit      Int              @default(5)
+  /// In dieser Zeit darf sich das Kind selbst etwas freischalten, Uhrzeit der Familie.
+  unlockFrom                 String           @default("07:00")
+  unlockUntil                String           @default("20:00")
   archivedAt                 DateTime?
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
@@ -505,6 +509,7 @@ model FamilyMember {
   family                 Family                @relation(fields: [familyId], references: [id], onDelete: Cascade)
   userAccounts           FamilyUser[]
   screenUnlocks          ScreenUnlock[]
+  unlockRules            UnlockRule[]
   financeAccounts        FinanceAccount[]
   moneyTransactions      MoneyTransaction[]
   moneyRules             MoneyRule[]           @relation("MoneyRuleChild")
@@ -1349,6 +1354,8 @@ model TaskTemplate {
   priority                     String             @default("medium")
   requiresConfirmation         Boolean            @default(true)
   requiredForUnlock            Boolean            @default(false)
+  /// Erst freischalten, wenn Eltern bestätigt haben. Sonst reicht die Meldung des Kindes.
+  unlockNeedsConfirmation      Boolean            @default(false)
   recurrenceType               TaskRecurrenceType @default(once)
   weekdays                     Int[]              @default([])
   startsAt                     DateTime?
@@ -1959,9 +1966,33 @@ model UnlockBridge {
   @@index([createdByUserId])
 }
 
-/// Protokoll: Was hat sich ein Kind im Freigabe-Assistenten freigeschaltet?
-model ScreenUnlock {
+/// Was darf sich ein Kind selbst freischalten? Ohne Eintrag: nichts. Kategorien und Geräte kommen von Family Access.
+model UnlockRule {
   id             String   @id @default(cuid())
+  familyId       String
+  familyMemberId String
+  category       String
+  categoryName   String
+  deviceIds      String[]
+  minutesPerDay  Int
+
+  family Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  member FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([familyMemberId, category])
+  @@index([familyId])
+}
+
+enum ScreenUnlockStatus {
+  pending
+  confirmed
+  failed
+  unknown
+}
+
+/// Freischaltungen, aus FamilyOS oder vom Freigabe-Assistenten gemeldet (dann ohne category und minutes).
+model ScreenUnlock {
+  id             String             @id @default(cuid())
   familyId       String
   familyMemberId String
   requestKey     String
@@ -1970,7 +2001,12 @@ model ScreenUnlock {
   startsAt       DateTime
   endsAt         DateTime
   tasksChecked   Boolean
-  createdAt      DateTime @default(now())
+  category       String?
+  deviceId       String?
+  minutes        Int?
+  status         ScreenUnlockStatus @default(confirmed)
+  byParent       Boolean            @default(false)
+  createdAt      DateTime           @default(now())
 
   family Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
   member FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
