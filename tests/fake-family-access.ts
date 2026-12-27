@@ -4,12 +4,19 @@ import type { Catalog, UnlockOrder } from "../lib/unlock-gateway";
 
 /** Nachgebautes Family Access für Tests und Entwicklung: `npx tsx tests/fake-family-access.ts 4010` */
 export const fakeToken = "nur-fuer-tests-kein-echter-schluessel";
+const online = ["youtube", "netflix", "prime-video", "social-media", "playstation"];
 export const fakeCatalog: Catalog = {
-  durations: [15, 30, 60, 120],
-  categories: [{ id: "phone", name: "Handyzeit", kind: "phone" }, { id: "Gaming", name: "Spiele", kind: "service" }, { id: "YouTube", name: "YouTube", kind: "service" }],
+  durations: [15, 30, 45, 60, 90, 120],
+  dailyMinutes: 240,
+  services: [
+    { id: "phone", name: "Handyzeit", kind: "phone" }, { id: "youtube", name: "YouTube", kind: "service" }, { id: "netflix", name: "Netflix", kind: "service" },
+    { id: "prime-video", name: "Prime Video", kind: "service" }, { id: "social-media", name: "Social Media", kind: "service" }, { id: "playstation", name: "PlayStation", kind: "service" },
+  ],
   devices: [
-    { id: "handy-mika", name: "Handy", owner: "Mika", categories: ["phone", "YouTube"] },
-    { id: "konsole", name: "Konsole", owner: "Familie", categories: ["Gaming", "YouTube"] },
+    { id: "handy-mika", name: "Handy", owner: "Mika", services: ["phone"] },
+    { id: "tablet-mika", name: "Tablet", owner: "Mika", services: online },
+    { id: "konsole", name: "Konsole", owner: "Familie", services: online },
+    { id: "tv", name: "Fernseher", owner: "Familie", services: online },
   ],
 };
 

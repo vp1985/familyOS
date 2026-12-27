@@ -1,12 +1,14 @@
 import { RefreshWhilePending } from "@/components/unlock/refresh-while-pending";
+import { CategorySettings, DeviceLimitForm, RulesForm } from "@/components/unlock/settings-forms";
+import { UnlockStats } from "@/components/unlock/unlock-stats";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
-import { FormField, SelectField } from "@/components/ui/form-field";
+import { SelectField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
 import { formatInstant } from "@/lib/local-time";
-import { getUnlockPageData, type UnlockChild } from "@/lib/screen-time";
+import { getUnlockPageData, type UnlockCategoryView, type UnlockChild } from "@/lib/screen-time";
 import type { Catalog } from "@/lib/unlock-gateway";
-import { reportOwnTaskAction, saveUnlockRulesAction, startUnlockAction } from "./actions";
+import { reportOwnTaskAction, startUnlockAction } from "./actions";
 
 const time = (date: Date) => formatInstant(date, { timeStyle: "short" });
 
@@ -51,40 +53,43 @@ function ChildView({ child, reachable }: { child: UnlockChild; reachable: boolea
           {child.rules.length > 0 && !reachable ? <Hint>Freischalten geht gerade nicht. Versuche es später noch einmal oder frag deine Eltern.</Hint> : null}
           {child.rules.length > 0 && reachable && !child.open ? <Hint>Freischalten geht von {child.unlockFrom} bis {child.unlockUntil} Uhr.</Hint> : null}
           {reachable && child.open ? child.rules.map((rule) => (
-            <form key={rule.id} action={startUnlockAction} className="grid gap-3 rounded-2xl bg-slate-50 p-4">
+            <article key={rule.id} className="grid gap-3 rounded-2xl bg-slate-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-lg font-bold text-slate-950">{rule.categoryName}</h4><Badge tone={rule.left > 0 ? "green" : "slate"}>noch {rule.left} von {rule.minutesPerDay} Min.</Badge></div>
-              {rule.devices.length === 0 ? <p className="text-sm text-slate-600">Das Gerät ist gerade nicht verfügbar.</p> : rule.durations.length === 0 ? <p className="text-sm text-slate-600">Heute geht hier nichts mehr.</p> : (
-                <>
-                  {rule.devices.length === 1 ? <input type="hidden" name="target" value={`${rule.category}|${rule.devices[0].id}`} /> : (
-                    <SelectField label="Gerät" name="target">{rule.devices.map((device) => <option key={device.id} value={`${rule.category}|${device.id}`}>{device.name}</option>)}</SelectField>
+              {rule.devices.length === 0 ? <p className="text-sm text-slate-600">Das Gerät ist gerade nicht verfügbar.</p> : null}
+              {rule.devices.map((device) => (
+                <form key={device.id} action={startUnlockAction} className="grid gap-2">
+                  <input type="hidden" name="target" value={`${rule.categoryId}|${device.id}`} />
+                  <p className="text-sm text-slate-600">{device.name}{device.runningUntil ? `, frei bis etwa ${time(device.runningUntil)} Uhr` : ""}</p>
+                  {device.durations.length === 0 ? <p className="text-sm text-slate-600">Heute geht hier nichts mehr.</p> : (
+                    <div className="flex flex-wrap gap-2">{device.durations.map((minutes) => <Button key={minutes} type="submit" name="minutes" value={minutes} className="min-h-12 flex-1 text-base whitespace-nowrap">{device.runningUntil ? "+" : ""}{minutes} Min.</Button>)}</div>
                   )}
-                  <div className="flex flex-wrap gap-2">{rule.durations.map((minutes) => <Button key={minutes} type="submit" name="minutes" value={minutes} className="min-h-12 flex-1 text-base whitespace-nowrap">{minutes} Min.</Button>)}</div>
-                </>
-              )}
-            </form>
+                </form>
+              ))}
+            </article>
           )) : null}
         </Panel>
       )}
       <Panel title="Heute">
         {child.unlocks.length === 0 ? <Hint>Heute noch nichts freigeschaltet.</Hint> : null}
         <TodayList unlocks={child.unlocks} />
+        {child.stats.length > 0 ? <UnlockStats stats={child.stats} /> : null}
       </Panel>
     </div>
   );
 }
 
-function ParentUnlockForm({ child, catalog }: { child: UnlockChild; catalog: Catalog }) {
+function ParentUnlockForm({ child, categories, catalog }: { child: UnlockChild; categories: UnlockCategoryView[]; catalog: Catalog }) {
   return (
     <form action={startUnlockAction} className="grid gap-4">
       <input type="hidden" name="childId" value={child.id} />
       <SelectField label="Was und wo?" name="target">
-        {catalog.categories.map((category) => (
+        {categories.map((category) => (
           <optgroup key={category.id} label={category.name}>
-            {catalog.devices.filter((device) => device.categories.includes(category.id)).map((device) => <option key={device.id} value={`${category.id}|${device.id}`}>{category.name}: {device.owner}, {device.name}</option>)}
+            {category.devices.map((device) => <option key={device.id} value={`${category.id}|${device.id}`}>{category.name}: {device.owner}, {device.name}</option>)}
           </optgroup>
         ))}
       </SelectField>
-      <SelectField label="Wie lange?" name="minutes" hint="Zählt nicht zum Limit des Kindes und fragt keine Aufgaben ab.">
+      <SelectField label="Wie lange?" name="minutes" hint="Läuft schon etwas, wird es verlängert. Zählt nicht zum Limit des Kindes und fragt keine Aufgaben ab.">
         {catalog.durations.map((minutes) => <option key={minutes} value={minutes}>{minutes} Minuten</option>)}
       </SelectField>
       <Button type="submit">Freischalten</Button>
@@ -92,45 +97,15 @@ function ParentUnlockForm({ child, catalog }: { child: UnlockChild; catalog: Cat
   );
 }
 
-function RulesForm({ child, catalog }: { child: UnlockChild; catalog: Catalog }) {
-  return (
-    <form action={saveUnlockRulesAction} className="grid gap-4">
-      <input type="hidden" name="childId" value={child.id} />
-      <div className="grid grid-cols-2 gap-3">
-        <FormField label="Erlaubt ab" name="unlockFrom" type="time" defaultValue={child.unlockFrom} required />
-        <FormField label="Schluss um" name="unlockUntil" type="time" defaultValue={child.unlockUntil} required />
-      </div>
-      <p className="text-xs text-slate-500">Jede Freischaltung muss bis „Schluss um“ enden. Kürzeste Dauer: {Math.min(...catalog.durations)} Minuten.</p>
-      {catalog.categories.map((category) => {
-        const rule = child.rules.find((entry) => entry.category === category.id);
-        return (
-          <fieldset key={category.id} className="grid gap-3 rounded-2xl bg-slate-50 p-3">
-            <legend className="sr-only">{category.name}</legend>
-            <FormField label={`${category.name}: Minuten pro Tag`} name={`minutes|${category.id}`} type="number" min="0" max="480" placeholder="nicht erlaubt" defaultValue={rule?.minutesPerDay} />
-            <div className="grid gap-1.5">
-              {catalog.devices.filter((device) => device.categories.includes(category.id)).map((device) => (
-                <label key={device.id} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name={`device|${category.id}`} value={device.id} defaultChecked={rule?.deviceIds.includes(device.id)} className="size-4" /> {device.owner}, {device.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        );
-      })}
-      <Button type="submit">Speichern</Button>
-    </form>
-  );
-}
-
-function ParentView({ children: kids, catalog }: { children: UnlockChild[]; catalog: Catalog | null }) {
+function ParentView({ children: kids, categories, catalog }: { children: UnlockChild[]; categories: UnlockCategoryView[]; catalog: Catalog | null }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
       {kids.length === 0 ? <Hint>Noch keine Kinderprofile angelegt.</Hint> : null}
       {kids.map((child) => (
         <Panel key={child.id} title={`${child.icon ?? "👤"} ${child.name}`} action={catalog ? (
           <div className="flex gap-2">
-            <Drawer label="Regeln" title={`Regeln für ${child.name}`} size="sm" variant="secondary"><RulesForm child={child} catalog={catalog} /></Drawer>
-            <Drawer label="Freischalten" title={`Für ${child.name} freischalten`} size="sm"><ParentUnlockForm child={child} catalog={catalog} /></Drawer>
+            <Drawer label="Regeln" title={`Regeln für ${child.name}`} size="sm" variant="secondary"><RulesForm child={child} categories={categories} catalog={catalog} /></Drawer>
+            <Drawer label="Freischalten" title={`Für ${child.name} freischalten`} size="sm" disabled={!categories.some((category) => category.devices.length > 0)}><ParentUnlockForm child={child} categories={categories.filter((category) => category.devices.length > 0)} catalog={catalog} /></Drawer>
           </div>
         ) : null}>
           {child.rules.length === 0 ? <Hint>Darf sich noch nichts selbst freischalten.</Hint> : <p className="px-1 text-xs text-slate-500">Selbst freischalten von {child.unlockFrom} bis {child.unlockUntil} Uhr</p>}
@@ -138,6 +113,7 @@ function ParentView({ children: kids, catalog }: { children: UnlockChild[]; cata
           {child.tasks.length > 0 ? <Row className="bg-amber-50" title={`Gesperrt bis: ${child.tasks.map((task) => task.title).join(", ")}`} /> : null}
           {child.unlocks.length > 0 ? <h4 className="px-1 pt-2 text-sm font-semibold text-slate-700">Heute</h4> : null}
           <TodayList unlocks={child.unlocks} />
+          {child.stats.length > 0 ? <UnlockStats stats={child.stats} /> : null}
         </Panel>
       ))}
     </div>
@@ -145,13 +121,19 @@ function ParentView({ children: kids, catalog }: { children: UnlockChild[]; cata
 }
 
 export default async function UnlockPage() {
-  const { isChild, connected, catalog, children } = await getUnlockPageData();
+  const { isChild, connected, catalog, children, categories, limits } = await getUnlockPageData();
   return (
     <div className="space-y-5">
-      <PageHeader title="Freischalten" description={isChild ? undefined : "Was sich Kinder pro Tag selbst freischalten dürfen, je Kategorie."} />
+      <PageHeader title="Freischalten" description={isChild ? undefined : "Was sich Kinder pro Tag selbst freischalten dürfen, je Kategorie."} actions={!isChild && catalog ? (
+        <>
+          <Drawer label="Kategorien" title="Kategorien" size="sm" variant="secondary"><CategorySettings categories={categories} catalog={catalog} /></Drawer>
+          <Drawer label="Geräte" title="Obergrenze je Gerät" size="sm" variant="secondary"><DeviceLimitForm catalog={catalog} limits={limits} /></Drawer>
+        </>
+      ) : null} />
+      {!isChild && catalog && categories.length === 0 ? <Hint>Lege zuerst unter „Kategorien“ fest, was sich freischalten lässt.</Hint> : null}
       {children.some((child) => child.unlocks.some((unlock) => unlock.status === "pending")) ? <RefreshWhilePending /> : null}
       {!isChild && !catalog ? <Hint>{connected ? "Family Access ist gerade nicht erreichbar. Regeln und Freischalten gehen erst wieder, wenn die Verbindung steht." : "Family Access ist noch nicht verbunden. Bis dahin sehen Kinder den Knopf „Freischalten“ nicht."}</Hint> : null}
-      {isChild ? children.map((child) => <ChildView key={child.id} child={child} reachable={catalog !== null} />) : <ParentView catalog={catalog}>{children}</ParentView>}
+      {isChild ? children.map((child) => <ChildView key={child.id} child={child} reachable={catalog !== null} />) : <ParentView catalog={catalog} categories={categories}>{children}</ParentView>}
     </div>
   );
 }

@@ -8,11 +8,13 @@ const id = z.string().regex(/^[^|]{1,64}$/);
 const name = z.string().trim().min(1).max(80);
 const catalogSchema = z.object({
   durations: z.array(z.number().int().min(1).max(480)).min(1).max(20),
-  categories: z.array(z.object({ id, name, kind: z.enum(["phone", "service"]) })).max(50),
-  devices: z.array(z.object({ id, name, owner: name, categories: z.array(id) })).max(100),
+  /** Obergrenze von Family Access je Gerät und Dienst. */
+  dailyMinutes: z.number().int().min(1).max(1440),
+  services: z.array(z.object({ id, name, kind: z.enum(["phone", "service"]) })).max(50),
+  devices: z.array(z.object({ id, name, owner: name, services: z.array(id) })).max(100),
 });
 export type Catalog = z.infer<typeof catalogSchema>;
-export type UnlockOrder = { key: string; category: string; device: string; minutes: number };
+export type UnlockOrder = { key: string; services: string[]; device: string; minutes: number };
 export type UnlockOutcome = { status: "confirmed"; endsAt: Date } | { status: "failed" | "unknown" };
 export type Gateway = (order: UnlockOrder) => Promise<UnlockOutcome>;
 

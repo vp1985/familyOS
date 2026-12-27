@@ -465,6 +465,8 @@ model Family {
   unlockBridge               UnlockBridge?
   screenUnlocks              ScreenUnlock[]
   unlockRules                UnlockRule[]
+  unlockCategories           UnlockCategory[]
+  unlockDeviceLimits         UnlockDeviceLimit[]
 }
 
 model FamilyUser {
@@ -1967,20 +1969,51 @@ model UnlockBridge {
 }
 
 /// Was darf sich ein Kind selbst freischalten? Ohne Eintrag: nichts. Kategorien und Geräte kommen von Family Access.
-model UnlockRule {
-  id             String   @id @default(cuid())
-  familyId       String
-  familyMemberId String
-  category       String
-  categoryName   String
-  deviceIds      String[]
-  minutesPerDay  Int
+/// Was Eltern zusammen freigeben, z. B. „Social Media“. services sind Kennungen aus Family Access.
+model UnlockCategory {
+  id        String   @id @default(cuid())
+  familyId  String
+  name      String
+  services  String[]
+  createdAt DateTime @default(now())
 
   family Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  member FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
+  rules  UnlockRule[]
 
-  @@unique([familyMemberId, category])
   @@index([familyId])
+}
+
+model UnlockRule {
+  id              String   @id @default(cuid())
+  familyId        String
+  familyMemberId  String
+  categoryId      String
+  deviceIds       String[]
+  minutesPerDay   Int
+  /// Auswahl beim ersten Mal am Tag, danach extendDurations. Leer heißt: nur einmal am Tag.
+  durations       Int[]
+  extendDurations Int[]
+  /// Ohne Angabe beliebig oft, solange Minuten übrig sind.
+  timesPerDay     Int?
+
+  family   Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  member   FamilyMember   @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
+  category UnlockCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([familyMemberId, categoryId])
+  @@index([familyId])
+  @@index([categoryId])
+}
+
+/// Obergrenze für ein Gerät, das sich mehrere Kinder teilen.
+model UnlockDeviceLimit {
+  familyId      String
+  deviceId      String
+  minutesPerDay Int
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@id([familyId, deviceId])
 }
 
 enum ScreenUnlockStatus {
