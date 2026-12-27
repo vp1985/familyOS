@@ -3,12 +3,14 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { FormField } from "@/components/ui/form-field";
 import { Badge, PageHeader, Panel, Row } from "@/components/ui/page";
-import { deleteBoardDeviceAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
+import { UnlockBridgePanel } from "@/components/settings/unlock-bridge";
+import { deleteBoardDeviceAction, disconnectUnlockBridgeAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
 import { getBackupStatus } from "@/lib/backup-status";
 import { getBoardDevices } from "@/lib/board";
 import { updateFamilyBadgeVisibilityAction, updateRenovationModuleSettingAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { formatInstant } from "@/lib/local-time";
+import { getUnlockBridge } from "@/lib/unlocks";
 
 function Option({ name, checked, title, children }: { name: string; checked: boolean; title: string; children: React.ReactNode }) {
   return (
@@ -21,7 +23,7 @@ function Option({ name, checked, title, children }: { name: string; checked: boo
 
 export default async function SettingsPage() {
   const { family } = await requireFamilyAdmin();
-  const [backup, boards] = await Promise.all([getBackupStatus(), getBoardDevices(family.id)]);
+  const [backup, boards, bridge] = await Promise.all([getBackupStatus(), getBoardDevices(family.id), getUnlockBridge(family.id)]);
 
   return (
     <div className="space-y-5">
@@ -48,6 +50,11 @@ export default async function SettingsPage() {
             <FormField label="Name für dieses Gerät" name="name" placeholder="Tablet Küche" minLength={2} maxLength={40} hint="Mach das direkt auf dem Tablet oder Fernseher. Du wirst dort abgemeldet, das Gerät zeigt danach nur noch die Tafel." required />
             <ConfirmButton variant="primary" size="md" className="justify-self-start" question="Dieses Gerät zur Familientafel machen? Du wirst hier abgemeldet.">Dieses Gerät zur Tafel machen</ConfirmButton>
           </form>
+        </Panel>
+        <Panel title="Freigabe-Assistent">
+          <p className="text-sm text-slate-600">Fragt Kinder vor dem Freischalten nach ihren Aufgaben und meldet jede Freischaltung hierher. Er sieht nur Aufgaben mit „Vor dem Freischalten nötig“ und darf sie abhaken, nicht bestätigen.</p>
+          {bridge ? <Row title="Verbunden" detail={bridge.lastSeenAt ? `Zuletzt aktiv: ${formatInstant(bridge.lastSeenAt)}` : "Hat sich noch nicht gemeldet"} end={<form action={disconnectUnlockBridgeAction}><ConfirmButton question="Verbindung trennen? Der Assistent fragt dann keine Aufgaben mehr ab.">Trennen</ConfirmButton></form>} /> : null}
+          <UnlockBridgePanel connected={Boolean(bridge)} />
         </Panel>
         {backup.state !== "disabled" ? (
           <Panel title="Datensicherung">

@@ -22,7 +22,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Aufgaben | verwalten, bestätigen | sehen, abhaken | nur eigene, abhaken |
 | Listen | verwalten | abhaken | eigene, im Kinder-Modus |
 | Einkaufsliste | alles, Einkauf abschließen und buchen | eintragen, abhaken | eintragen, abhaken |
-| Mitteilungen | Termine, wenn ein Kind wartet | keine | eigene und gemeinsame Termine, Antworten der Eltern |
+| Mitteilungen | Termine, wenn ein Kind wartet oder sich Zeit freischaltet | keine | eigene und gemeinsame Termine, Antworten der Eltern |
 | Punkte und Badges | vergeben | nein | Rangliste und Badges aller Kinder |
 | Geld, Medienzeit, Folgen | alle | nein | nur eigene |
 | Aufgabenzeit und Arbeitskonto | messen, freigeben, auszahlen | nein | eigene messen, Auszahlung beantragen |
@@ -43,6 +43,14 @@ Eltern ändern Einträge über „Bearbeiten“ im selben Formular wie beim Anle
 - **Kinderkonten:** Name und Buchungsrecht lassen sich ändern. Löschen geht nur bei leeren, unbenutzten Konten.
 - **Projekte:** Wer Ausgaben oder Abrechnungen hat, bleibt beteiligt.
 - **Buchungen auf Kinder- und Arbeitskonten:** Sie werden storniert oder korrigiert, nie überschrieben.
+
+## Aufgaben vor dem Freischalten
+
+Aufgaben mit „Vor dem Freischalten nötig“ fragt der Freigabe-Assistent (`family-access`) ab, bevor sich ein Kind Zeit freischaltet. Meldet das Kind sie als erledigt, sind sie abgehakt und warten auf die Eltern.
+
+- Jede Freischaltung steht auf der Startseite und kommt als eine Mitteilung, zusammen mit den gemeldeten Aufgaben.
+- „Stimmt nicht“ öffnet die Aufgabe wieder. Eine laufende Freischaltung endet dadurch nicht, die nächste ist aber gesperrt.
+- Eingerichtet wird das unter **Einstellungen → Freigabe-Assistent**. Die Schnittstelle beschreibt [docs/freigabe.md](docs/freigabe.md).
 
 ## Aufgabenzeit und Lohn
 

@@ -1,6 +1,8 @@
 import { after } from "next/server";
 import type { FamilyUserRole, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { formatInstant } from "@/lib/local-time";
+import { reportedTasksToday } from "@/lib/unlocks";
 import { isManagerRole } from "@/lib/family-access-policy";
 import { requireFamilyContext } from "@/lib/family-context";
 import { sendPush, type PushKind, type PushMessage, type PushSender } from "@/lib/push";
@@ -89,6 +91,28 @@ export async function notifyTask(actor: Actor, occurrenceId: string, send?: Push
   }, send);
 }
 
+/** Eine Meldung pro Freischaltung. Das Abhaken im Assistenten davor meldet sich deshalb nicht einzeln. */
+export async function notifyUnlock(familyId: string, unlockId: string, send?: PushSender) {
+  const unlock = await db.screenUnlock.findFirst({ where: { id: unlockId, familyId }, include: { member: { select: { name: true } } } });
+  if (!unlock) return;
+  const tasks = await reportedTasksToday(familyId, unlock.familyMemberId, unlock.startsAt);
+  const time = (date: Date) => formatInstant(date, { timeStyle: "short" });
+  const report = !unlock.tasksChecked ? "Aufgaben nicht geprüft"
+    : tasks.length > 0 ? `Als erledigt gemeldet: ${tasks.map((task) => task.titleSnapshot).join(", ")}` : "Keine Aufgaben nötig";
+  await notify({ familyId, userId: "", role: "child" }, managersOf({ familyId, userId: "", role: "child" }), "unlocks", {
+    title: `${unlock.member.name}: ${unlock.services.join(", ")}`,
+    body: `${time(unlock.startsAt)} bis ${time(unlock.endsAt)} Uhr. ${report}`,
+    url: "/app",
+    tag: `unlock-${unlock.id}`,
+  }, send);
+}
+
+export async function notifyTaskReturned(actor: Actor, occurrenceId: string, send?: PushSender) {
+  const task = await db.taskOccurrence.findFirst({ where: { id: occurrenceId, familyId: actor.familyId, status: "open", member: { role: "child" } }, select: { id: true, titleSnapshot: true, familyMemberId: true } });
+  if (!task) return;
+  await notify(actor, childLogin(actor, task.familyMemberId), "tasks", { title: "Aufgabe ist wieder offen", body: task.titleSnapshot, url: "/app/kids", tag: `task-${task.id}` }, send);
+}
+
 /** Nach der Antwort an den Browser, damit niemand auf Google oder Apple wartet. */
 function later(work: () => Promise<unknown>) {
   after(() => work().catch((error) => console.error("Benachrichtigung fehlgeschlagen:", (error as Error).message)));
@@ -110,4 +134,13 @@ export function announceBoardTask(familyId: string, occurrenceId: string) {
 export async function announceTask(occurrenceId: string) {
   const { family, user, role } = await requireFamilyContext();
   later(() => notifyTask({ familyId: family.id, userId: user.id, role }, occurrenceId));
+}
+
+export function announceUnlock(familyId: string, unlockId: string) {
+  later(() => notifyUnlock(familyId, unlockId));
+}
+
+export async function announceTaskReturned(occurrenceId: string) {
+  const { family, user, role } = await requireFamilyContext();
+  later(() => notifyTaskReturned({ familyId: family.id, userId: user.id, role }, occurrenceId));
 }

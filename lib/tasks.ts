@@ -59,6 +59,7 @@ const taskTemplateSchema = z.object({
   badgeRewardTitle: z.string().trim().optional(),
   badgeRewardIcon: z.string().trim().optional(),
   requiresConfirmation: z.boolean().default(true),
+  requiredForUnlock: z.boolean().default(false),
 });
 
 function invalid(): InvalidInput {
@@ -144,6 +145,7 @@ export function parseTaskTemplateInput(formData: FormData) {
     badgeRewardTitle: normalizeOptionalText(formData.get("badgeRewardTitle")),
     badgeRewardIcon: normalizeOptionalText(formData.get("badgeRewardIcon")),
     requiresConfirmation: formData.get("approvalMode") !== "auto" && formData.get("requiresConfirmation") !== "false",
+    requiredForUnlock: formData.get("requiredForUnlock") === "on",
   });
 
   if (!parsed.success) return invalid();
@@ -153,6 +155,8 @@ export function parseTaskTemplateInput(formData: FormData) {
     ...parsed.data,
     description: parsed.data.description ?? "",
     subtasks: parsed.data.subtasks,
+    // Was vor dem Freischalten nötig ist, prüfen immer die Eltern.
+    requiresConfirmation: parsed.data.requiresConfirmation || parsed.data.requiredForUnlock,
     weekdays: Array.from(new Set(parsed.data.weekdays)).sort((a, b) => a - b),
     drachmenReward: parsed.data.drachmenReward ?? 0,
     xpReward: parsed.data.xpReward ?? 0,
@@ -376,7 +380,7 @@ export async function getTasksPageData(filter: { memberId?: string; showAll?: bo
   const memberFilter = { member: { archivedAt: null }, ...(filter.memberId ? { familyMemberId: filter.memberId } : {}) };
   const include = {
     member: true,
-    taskTemplate: { select: { recurrenceType: true, isActive: true, description: true } },
+    taskTemplate: { select: { recurrenceType: true, isActive: true, description: true, requiredForUnlock: true } },
     subtasks: { orderBy: { position: "asc" as const } },
     checklistInstances: { include: { items: true }, orderBy: { createdAt: "desc" as const } },
     timeEntries: { where: { status: { in: ["RUNNING" as const, "PAUSED" as const] } }, select: { id: true } },
@@ -431,6 +435,7 @@ function templateFields(parsed: ParsedTaskTemplate) {
     category: parsed.category,
     priority: parsed.priority,
     requiresConfirmation: parsed.requiresConfirmation,
+    requiredForUnlock: parsed.requiredForUnlock,
     recurrenceType: parsed.recurrenceType,
     weekdays: parsed.weekdays,
     startsAt: parsed.startsAt,
