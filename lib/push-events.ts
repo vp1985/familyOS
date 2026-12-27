@@ -2,6 +2,7 @@ import { after } from "next/server";
 import type { FamilyUserRole, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { formatInstant } from "@/lib/local-time";
+import { carryOutUnlock } from "@/lib/screen-time";
 import { reportedTasksToday } from "@/lib/unlocks";
 import { isManagerRole } from "@/lib/family-access-policy";
 import { requireFamilyContext } from "@/lib/family-context";
@@ -100,8 +101,8 @@ export async function notifyUnlock(familyId: string, unlockId: string, send?: Pu
   const report = !unlock.tasksChecked ? "Aufgaben nicht geprüft"
     : tasks.length > 0 ? `Als erledigt gemeldet: ${tasks.map((task) => task.titleSnapshot).join(", ")}` : "Keine Aufgaben nötig";
   await notify({ familyId, userId: "", role: "child" }, managersOf({ familyId, userId: "", role: "child" }), "unlocks", {
-    title: `${unlock.member.name}: ${unlock.services.join(", ")}`,
-    body: `${time(unlock.startsAt)} bis ${time(unlock.endsAt)} Uhr. ${report}`,
+    title: `${unlock.member.name}: ${unlock.services.join(", ")}${unlock.minutes ? `, ${unlock.minutes} Min.` : ""}`,
+    body: `${time(unlock.startsAt)} bis ${time(unlock.endsAt)} Uhr. ${unlock.status === "confirmed" ? "" : "Noch nicht bestätigt. "}${report}`,
     url: "/app",
     tag: `unlock-${unlock.id}`,
   }, send);
@@ -138,6 +139,13 @@ export async function announceTask(occurrenceId: string) {
 
 export function announceUnlock(familyId: string, unlockId: string) {
   later(() => notifyUnlock(familyId, unlockId));
+}
+
+/** Schalten kann über eine Minute dauern. Der Browser wartet nicht, die Seite fragt den Stand nach. */
+export function carryOutAndAnnounceUnlock(familyId: string, unlockId: string) {
+  later(async () => {
+    if (await carryOutUnlock(unlockId)) await notifyUnlock(familyId, unlockId);
+  });
 }
 
 export async function announceTaskReturned(occurrenceId: string) {
