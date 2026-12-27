@@ -48,6 +48,8 @@ Eltern ändern Einträge über „Bearbeiten“ im selben Formular wie beim Anle
 
 Kinder schalten sich unter „Freischalten“ selbst Handyzeit, Spiele oder andere Dienste frei. Ohne Regel ist nichts erlaubt.
 
+Eingeschaltet wird das unter **Einstellungen → Module**, getrennt für Family Link (Handyzeit) und DNS (Internetdienste). Was aus oder nicht mit Family Access verbunden ist, erscheint nirgends. Kategorien und Regeln bleiben beim Ausschalten erhalten, eine laufende Freischaltung endet normal.
+
 - **Kategorien** legen Eltern selbst an, z. B. „Social Media“ oder „Filme und Serien“, und ordnen ihnen Dienste zu.
 - **Je Kind und Kategorie:** Geräte, Minuten pro Tag, die Auswahl beim ersten Mal am Tag, die Auswahl zum Verlängern und wie oft es geht. Dazu je Kind die erlaubte Uhrzeit.
 - **Je Gerät:** eine Obergrenze für alle Kinder zusammen, z. B. für den Fernseher. Die Minuten zählen für das Kind, das freischaltet.
@@ -55,10 +57,10 @@ Kinder schalten sich unter „Freischalten“ selbst Handyzeit, Spiele oder ande
 - Aufgaben mit „Vor dem Freischalten nötig“ kommen zuerst. Meldet das Kind sie als erledigt, sind sie abgehakt und warten auf die Eltern. Mit „Freischalten erst nach Bestätigung“ reicht die Meldung nicht.
 - Eltern schalten ohne Limit, Uhrzeit und Aufgaben frei. Das zählt nicht zum Limit des Kindes.
 - Ist ein Ergebnis unklar, zählen die Minuten mit, und das Kind kann dasselbe bis zum geplanten Ende nicht erneut anfordern.
-- Geschaltet wird in Family Access (`family-access`). Ohne diese Verbindung sehen Kinder den Knopf nicht. Einrichten: [docs/freigabe.md](docs/freigabe.md).
+- Geschaltet wird in Family Access (`family-access`). Einrichten: [docs/freigabe.md](docs/freigabe.md).
 - Jede Freischaltung steht auf der Startseite und kommt als eine Mitteilung, zusammen mit den gemeldeten Aufgaben.
 - „Stimmt nicht“ öffnet die Aufgabe wieder. Eine laufende Freischaltung endet dadurch nicht, die nächste ist aber gesperrt.
-- Der ältere Freigabe-Assistent mit PIN fragt dieselben Aufgaben ab. Er wird unter **Einstellungen → Freigabe-Assistent** verbunden.
+- Der ältere Freigabe-Assistent mit PIN fragt dieselben Aufgaben ab. Er wird unter **Einstellungen → Freigabe-Assistent** verbunden, sobald ein Modul zum Freischalten aktiv ist.
 
 ## Aufgabenzeit und Lohn
 

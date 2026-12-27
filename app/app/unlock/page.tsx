@@ -121,7 +121,7 @@ function ParentView({ children: kids, categories, catalog }: { children: UnlockC
 }
 
 export default async function UnlockPage() {
-  const { isChild, connected, catalog, children, categories, limits } = await getUnlockPageData();
+  const { isChild, catalog, children, categories, limits } = await getUnlockPageData();
   return (
     <div className="space-y-5">
       <PageHeader title="Freischalten" description={isChild ? undefined : "Was sich Kinder pro Tag selbst freischalten dürfen, je Kategorie."} actions={!isChild && catalog ? (
@@ -132,7 +132,7 @@ export default async function UnlockPage() {
       ) : null} />
       {!isChild && catalog && categories.length === 0 ? <Hint>Lege zuerst unter „Kategorien“ fest, was sich freischalten lässt.</Hint> : null}
       {children.some((child) => child.unlocks.some((unlock) => unlock.status === "pending")) ? <RefreshWhilePending /> : null}
-      {!isChild && !catalog ? <Hint>{connected ? "Family Access ist gerade nicht erreichbar. Regeln und Freischalten gehen erst wieder, wenn die Verbindung steht." : "Family Access ist noch nicht verbunden. Bis dahin sehen Kinder den Knopf „Freischalten“ nicht."}</Hint> : null}
+      {!isChild && !catalog ? <Hint>Family Access ist gerade nicht erreichbar. Regeln und Freischalten gehen erst wieder, wenn die Verbindung steht.</Hint> : null}
       {isChild ? children.map((child) => <ChildView key={child.id} child={child} reachable={catalog !== null} />) : <ParentView catalog={catalog} categories={categories}>{children}</ParentView>}
     </div>
   );

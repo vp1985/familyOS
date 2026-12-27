@@ -12,8 +12,8 @@ type TaskDefaults = Partial<Omit<TaskTemplate, "startsAt" | "endsAt">> & {
   subtasks?: string[];
 };
 
-/** Dieselben Felder beim Anlegen und Bearbeiten. */
-export function TaskFormFields({ members, defaults = {} }: { members: Array<{ id: string; name: string; icon: string | null }>; defaults?: TaskDefaults }) {
+/** Dieselben Felder beim Anlegen und Bearbeiten. Ohne `showUnlock` bleiben die Angaben zum Freischalten unsichtbar erhalten. */
+export function TaskFormFields({ members, showUnlock, defaults = {} }: { showUnlock: boolean; members: Array<{ id: string; name: string; icon: string | null }>; defaults?: TaskDefaults }) {
   const steps = defaults.subtasks ?? [];
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
@@ -96,14 +96,19 @@ export function TaskFormFields({ members, defaults = {} }: { members: Array<{ id
             <input type="radio" name="approvalMode" value="auto" defaultChecked={defaults.requiresConfirmation === false} className="mt-0.5 size-4" />
             <span><strong className="block">Automatisch bestätigen</strong><span className="text-slate-600">Abhaken bucht die Belohnung sofort. Haken Betreuer ab, bestätigen bei Geldbonus trotzdem die Eltern.</span></span>
           </label>
-          <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
-            <input type="checkbox" name="requiredForUnlock" defaultChecked={defaults.requiredForUnlock} className="mt-0.5 size-4" />
-            <span><strong className="block">Vor dem Freischalten nötig</strong><span className="text-slate-600">Kinder müssen die Aufgabe als erledigt melden, bevor sie sich Handyzeit oder Spiele freischalten. Eltern bestätigen sie immer selbst.</span></span>
-          </label>
-          <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
-            <input type="checkbox" name="unlockNeedsConfirmation" defaultChecked={defaults.unlockNeedsConfirmation} className="mt-0.5 size-4" />
-            <span><strong className="block">Freischalten erst nach Bestätigung</strong><span className="text-slate-600">Nur zusammen mit „Vor dem Freischalten nötig“. Die Meldung des Kindes reicht dann nicht.</span></span>
-          </label>
+          {showUnlock ? <>
+            <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+              <input type="checkbox" name="requiredForUnlock" defaultChecked={defaults.requiredForUnlock} className="mt-0.5 size-4" />
+              <span><strong className="block">Vor dem Freischalten nötig</strong><span className="text-slate-600">Kinder müssen die Aufgabe als erledigt melden, bevor sie sich Handyzeit oder Spiele freischalten. Eltern bestätigen sie immer selbst.</span></span>
+            </label>
+            <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+              <input type="checkbox" name="unlockNeedsConfirmation" defaultChecked={defaults.unlockNeedsConfirmation} className="mt-0.5 size-4" />
+              <span><strong className="block">Freischalten erst nach Bestätigung</strong><span className="text-slate-600">Nur zusammen mit „Vor dem Freischalten nötig“. Die Meldung des Kindes reicht dann nicht.</span></span>
+            </label>
+          </> : <>
+            {defaults.requiredForUnlock ? <input type="hidden" name="requiredForUnlock" value="on" /> : null}
+            {defaults.unlockNeedsConfirmation ? <input type="hidden" name="unlockNeedsConfirmation" value="on" /> : null}
+          </>}
         </Panel>
       </div>
     </div>

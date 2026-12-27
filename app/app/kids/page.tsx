@@ -12,7 +12,7 @@ import { getKidsTaskData } from "@/lib/dashboard";
 import { canChildCreateCashAccount, childCashAccountNameSuggestions, formatCents } from "@/lib/finances";
 import { formatDue, formatInstant, formatWallDate } from "@/lib/local-time";
 import { educationCategoryLabel, getKidsMediaData, mediaRestrictionStatusLabel, mediaRestrictionTypeLabel, mediaTypeLabel } from "@/lib/media-time";
-import { gatewayConfig } from "@/lib/unlock-gateway";
+import { unlockModules } from "@/lib/unlock-modules";
 import { createChildCashAccountAction, createChildLedgerEntryAction, deleteChildLedgerEntryAction, markKidsTaskDoneAction, toggleKidsChecklistItemAction } from "./actions";
 
 type KidsTask = Awaited<ReturnType<typeof getKidsTaskData>>["view"]["children"][number]["tasks"][number];
@@ -62,7 +62,7 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow={isChild ? undefined : "Kinder-Modus"} title={`${child.icon ?? "⭐"} ${isChild ? `Hallo ${child.name}` : child.name}`} actions={isChild && gatewayConfig() ? <Button asChild><Link href="/app/unlock">🔓 Freischalten</Link></Button> : undefined} />
+      <PageHeader eyebrow={isChild ? undefined : "Kinder-Modus"} title={`${child.icon ?? "⭐"} ${isChild ? `Hallo ${child.name}` : child.name}`} actions={isChild && unlockModules(context.family).any ? <Button asChild><Link href="/app/unlock">🔓 Freischalten</Link></Button> : undefined} />
       {!isChild && view.children.length > 1 ? (
         <nav aria-label="Kind wählen" className="flex flex-wrap gap-2">
           {view.children.map((entry) => (

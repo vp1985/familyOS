@@ -3,11 +3,14 @@ import { updateTaskTemplateAction } from "@/app/app/tasks/actions";
 import { TaskFormFields } from "@/components/tasks/task-form-fields";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
+import { requireFamilyContext } from "@/lib/family-context";
 import { todayKey } from "@/lib/local-time";
 import { getEditTaskPageData } from "@/lib/tasks";
+import { usesUnlockTasks } from "@/lib/unlock-modules";
 
 export default async function EditTaskPage({ params }: { params: Promise<{ templateId: string }> }) {
   const { template, members } = await getEditTaskPageData((await params).templateId);
+  const showUnlock = await usesUnlockTasks((await requireFamilyContext()).family);
   const { startsAt, endsAt, ...fields } = template;
   const start = startsAt ?? template.occurrences[0]?.dueAt;
 
@@ -21,6 +24,7 @@ export default async function EditTaskPage({ params }: { params: Promise<{ templ
       />
       <TaskFormFields
         members={members}
+        showUnlock={showUnlock}
         defaults={{
           ...fields,
           startDate: start?.toISOString().slice(0, 10) ?? todayKey(),

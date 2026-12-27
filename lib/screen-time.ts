@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireChildContext, requireFamilyAdminOrChild } from "@/lib/family-context";
 import { addWallDays, fromWallTime, startOfWallDay, wallNow } from "@/lib/local-time";
-import { gatewayConfig, getCatalog, sendUnlock, type Catalog, type Gateway } from "@/lib/unlock-gateway";
+import { sendUnlock, type Catalog, type Gateway } from "@/lib/unlock-gateway";
+import { getActiveCatalog, isCategoryActive, unlockModules } from "@/lib/unlock-modules";
 import { devicesFor } from "@/lib/unlock-rules";
 import { getUnlockTasks, reportTasksDone } from "@/lib/unlocks";
 
@@ -120,7 +121,7 @@ export async function carryOutUnlock(unlockId: string, gateway: Gateway = sendUn
 export async function startUnlock(formData: FormData) {
   const context = await requireFamilyAdminOrChild();
   const [category = "", device = ""] = (formData.get("target")?.toString() ?? "").split("|");
-  const catalog = await getCatalog();
+  const catalog = await getActiveCatalog(context.family);
   if (!catalog) redirect("/app/unlock?error=unlock-offline");
   const result = await reserveUnlock(
     { familyId: context.family.id, childMemberId: context.childMemberId },
@@ -156,10 +157,12 @@ export function unlockStats(unlocks: { category: string | null; services: string
 
 export async function getUnlockPageData(now = new Date()) {
   const context = await requireFamilyAdminOrChild();
+  const modules = unlockModules(context.family);
+  if (!modules.any) redirect("/app");
   const isChild = context.childMemberId !== null;
   const familyId = context.family.id;
-  const [catalog, categories, limits, members, unlocks] = await Promise.all([
-    getCatalog(),
+  const [catalog, allCategories, limits, members, unlocks] = await Promise.all([
+    getActiveCatalog(context.family),
     db.unlockCategory.findMany({ where: { familyId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     db.unlockDeviceLimit.findMany({ where: { familyId } }),
     db.familyMember.findMany({
@@ -169,6 +172,7 @@ export async function getUnlockPageData(now = new Date()) {
     }),
     db.screenUnlock.findMany({ where: { familyId, OR: [{ startsAt: { gte: weekStart(now) } }, { endsAt: { gt: now } }] }, orderBy: { startsAt: "desc" } }),
   ]);
+  const categories = allCategories.filter((category) => isCategoryActive(category, modules));
   const today = unlocks.filter((unlock) => unlock.startsAt >= todayStart(now));
   const booked = today.filter((unlock) => !unlock.byParent && unlock.status !== "failed");
 
@@ -197,7 +201,7 @@ export async function getUnlockPageData(now = new Date()) {
     };
   }));
   return {
-    isChild, connected: gatewayConfig() !== null, catalog, children,
+    isChild, catalog, children,
     categories: categories.map((category) => ({ id: category.id, name: category.name, services: category.services, devices: catalog ? devicesFor(category, catalog) : [] })),
     limits: Object.fromEntries(limits.map((limit) => [limit.deviceId, limit.minutesPerDay])),
   };

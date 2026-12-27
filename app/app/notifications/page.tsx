@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { reminderOptions } from "@/lib/event-reminders";
 import { requireFamilyRole } from "@/lib/family-context";
 import type { PushKind } from "@/lib/push";
+import { usesUnlockTasks } from "@/lib/unlock-modules";
 import { savePushKindsAction } from "./actions";
 
 const kindTexts: Record<"parent" | "child", { kind: PushKind; title: string; detail: string }[]> = {
@@ -13,7 +14,7 @@ const kindTexts: Record<"parent" | "child", { kind: PushKind; title: string; det
     { kind: "events", title: "Termine", detail: "Alle Termine der Familie. Ganztägige am Abend davor um 18 Uhr." },
     { kind: "work", title: "Zeiten und Auszahlungen", detail: "Ein Kind wartet auf eine Freigabe." },
     { kind: "tasks", title: "Erledigte Aufgaben", detail: "Eine Aufgabe ist abgehakt und wartet auf Bestätigung." },
-    { kind: "unlocks", title: "Freischaltungen", detail: "Ein Kind hat sich im Freigabe-Assistenten Zeit freigeschaltet, mit den gemeldeten Aufgaben." },
+    { kind: "unlocks", title: "Freischaltungen", detail: "Ein Kind hat sich etwas freigeschaltet, mit den gemeldeten Aufgaben." },
   ],
   child: [
     { kind: "events", title: "Termine", detail: "Deine und die der ganzen Familie. Ganztägige am Abend davor um 18 Uhr." },
@@ -25,6 +26,7 @@ const kindTexts: Record<"parent" | "child", { kind: PushKind; title: string; det
 export default async function NotificationsPage() {
   const context = await requireFamilyRole(["owner", "admin", "child"]);
   const { mutedPushKinds, reminderMinutes } = await db.user.findUniqueOrThrow({ where: { id: context.user.id }, select: { mutedPushKinds: true, reminderMinutes: true } });
+  const showUnlock = await usesUnlockTasks(context.family);
 
   return (
     <div className="space-y-5">
@@ -33,7 +35,9 @@ export default async function NotificationsPage() {
         <Panel title="Dieses Gerät"><PushDevice /></Panel>
         <Panel title="Worüber?">
           <form action={savePushKindsAction} className="grid gap-2">
-            {kindTexts[context.role === "child" ? "child" : "parent"].map(({ kind, title, detail }) => (
+            {kindTexts[context.role === "child" ? "child" : "parent"].map(({ kind, title, detail }) => kind === "unlocks" && !showUnlock ? (
+              mutedPushKinds.includes(kind) ? null : <input key={kind} type="hidden" name="kind" value={kind} />
+            ) : (
               <label key={kind} className="flex gap-3 rounded-2xl bg-slate-50 p-3 text-sm lg:rounded-xl">
                 <input type="checkbox" name="kind" value={kind} defaultChecked={!mutedPushKinds.includes(kind)} className="mt-0.5 size-4 shrink-0" />
                 <span><span className="block font-semibold text-slate-950">{title}</span><span className="text-slate-600">{detail}</span></span>

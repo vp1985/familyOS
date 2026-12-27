@@ -9,6 +9,8 @@ FAMILYOS_UNLOCK_URL=https://freigabe.example.test
 FAMILYOS_UNLOCK_TOKEN=<20 bis 200 Zeichen: Buchstaben, Ziffern, _ und ->
 ```
 
+Danach die Module unter **Einstellungen → Module** einschalten, sie sind anfangs aus.
+
 Eine Adresse bei Family Access, `/api/familyos`, nur über HTTPS und mit `Authorization: Bearer <Schlüssel>`:
 
 | Anfrage | Antwort |
