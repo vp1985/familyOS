@@ -1,9 +1,10 @@
 import type { Prisma, ScreenUnlockStatus } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireChildContext, requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
-import { fromWallTime, startOfWallDay, wallNow } from "@/lib/local-time";
+import { requireChildContext, requireFamilyAdminOrChild } from "@/lib/family-context";
+import { addWallDays, fromWallTime, startOfWallDay, wallNow } from "@/lib/local-time";
 import { gatewayConfig, getCatalog, sendUnlock, type Catalog, type Gateway } from "@/lib/unlock-gateway";
+import { devicesFor } from "@/lib/unlock-rules";
 import { getUnlockTasks, reportTasksDone } from "@/lib/unlocks";
 
 /**
@@ -16,7 +17,7 @@ const PENDING_LIMIT = 4 * MINUTE;
 
 export type UnlockActor = { familyId: string; childMemberId: string | null };
 export type UnlockRequest = { childId: string; category: string; device: string; minutes: number };
-export type UnlockError = "unlock-offline" | "unlock-not-allowed" | "unlock-tasks" | "unlock-hours" | "unlock-limit" | "unlock-running" | "unlock-unclear" | "invalid-child" | "invalid";
+export type UnlockError = "unlock-offline" | "unlock-not-allowed" | "unlock-tasks" | "unlock-hours" | "unlock-limit" | "unlock-device-limit" | "unlock-again" | "unlock-unclear" | "invalid-child" | "invalid";
 
 const minuteOfDay = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 
@@ -33,17 +34,26 @@ export function currentStatus(unlock: { status: ScreenUnlockStatus; createdAt: D
 
 const todayStart = (now: Date) => fromWallTime(startOfWallDay(wallNow(now)));
 
-function usedMinutes(unlocks: { category: string | null; minutes: number | null; status: ScreenUnlockStatus; byParent: boolean }[], category: string) {
-  return unlocks.filter((unlock) => unlock.category === category && !unlock.byParent && unlock.status !== "failed").reduce((sum, unlock) => sum + (unlock.minutes ?? 0), 0);
+const weekStart = (now: Date) => fromWallTime(addWallDays(startOfWallDay(wallNow(now)), -6));
+const sumMinutes = (unlocks: { minutes: number | null }[]) => unlocks.reduce((sum, unlock) => sum + (unlock.minutes ?? 0), 0);
+
+/** Ende der bestätigten Freischaltung, sonst jetzt. */
+function runningUntil(unlocks: { status: ScreenUnlockStatus; endsAt: Date }[], now: Date) {
+  return unlocks.reduce((latest, unlock) => unlock.status === "confirmed" && unlock.endsAt > latest ? unlock.endsAt : latest, now);
 }
 
-/** Prüft alles und bucht die Minuten. Gleichzeitige Anfragen für dasselbe Kind laufen nacheinander. */
+/** Beim ersten Mal am Tag die volle Auswahl, danach nur noch die Verlängerung. */
+export function choicesFor(rule: { durations: number[]; extendDurations: number[]; timesPerDay: number | null }, times: number) {
+  if (rule.timesPerDay !== null && times >= rule.timesPerDay) return [];
+  return times === 0 ? rule.durations : rule.extendDurations;
+}
+
+/** Prüft alles und bucht die Minuten. Anfragen derselben Familie laufen nacheinander, weil sich Kinder Geräte teilen. */
 export async function reserveUnlock(actor: UnlockActor, input: UnlockRequest, catalog: Catalog, now = new Date()): Promise<{ id: string } | { error: UnlockError }> {
   const childId = actor.childMemberId ?? input.childId;
   const byParent = actor.childMemberId === null;
-  const category = catalog.categories.find((entry) => entry.id === input.category);
-  const device = catalog.devices.find((entry) => entry.id === input.device);
-  if (!category || !device?.categories.includes(category.id) || !catalog.durations.includes(input.minutes)) return { error: "invalid" };
+  const { minutes } = input;
+  if (!catalog.durations.includes(minutes)) return { error: "invalid" };
   if (!byParent) {
     const tasks = await getUnlockTasks(actor.familyId, childId, now);
     if (!tasks) return { error: "invalid-child" };
@@ -51,36 +61,45 @@ export async function reserveUnlock(actor: UnlockActor, input: UnlockRequest, ca
   }
 
   return db.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FamilyMember" WHERE "id" = ${childId} AND "familyId" = ${actor.familyId} AND "role" = 'child' AND "archivedAt" IS NULL FOR UPDATE`;
-    if (locked.length !== 1) return { error: "invalid-child" as const };
-    const member = await tx.familyMember.findUniqueOrThrow({
-      where: { id: childId },
-      select: { unlockFrom: true, unlockUntil: true, unlockRules: { where: { category: category.id } }, screenUnlocks: { where: { OR: [{ startsAt: { gte: todayStart(now) } }, { endsAt: { gt: now } }] } } },
-    });
-    const same = member.screenUnlocks.filter((unlock) => unlock.category === category.id && unlock.deviceId === device.id && unlock.endsAt > now);
-    const statuses = same.map((unlock) => currentStatus(unlock, now));
-    if (statuses.includes("pending")) return { error: "unlock-unclear" as const };
+    await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${actor.familyId} FOR NO KEY UPDATE`;
+    const [category, member, unlocks, deviceLimit] = await Promise.all([
+      tx.unlockCategory.findFirst({ where: { id: input.category, familyId: actor.familyId } }),
+      tx.familyMember.findFirst({ where: { id: childId, familyId: actor.familyId, role: "child", archivedAt: null }, select: { unlockFrom: true, unlockUntil: true, unlockRules: { where: { categoryId: input.category } } } }),
+      tx.screenUnlock.findMany({ where: { familyId: actor.familyId, status: { not: "failed" }, OR: [{ startsAt: { gte: todayStart(now) } }, { endsAt: { gt: now } }] } }),
+      tx.unlockDeviceLimit.findUnique({ where: { familyId_deviceId: { familyId: actor.familyId, deviceId: input.device } } }),
+    ]);
+    if (!member) return { error: "invalid-child" as const };
+    const device = category && devicesFor(category, catalog).find((entry) => entry.id === input.device);
+    if (!device) return { error: "invalid" as const };
+
+    const running = unlocks.filter((unlock) => unlock.category === category.id && unlock.deviceId === device.id && unlock.endsAt > now);
+    const own = running.filter((unlock) => unlock.familyMemberId === childId).map((unlock) => currentStatus(unlock, now));
+    if (own.includes("pending")) return { error: "unlock-unclear" as const };
+    // Was läuft, wird verlängert, egal wer es freigeschaltet hat.
+    const from = runningUntil(running, now);
+    const endsAt = new Date(from.getTime() + minutes * MINUTE);
 
     if (!byParent) {
       const rule = member.unlockRules[0];
       if (!rule?.deviceIds.includes(device.id)) return { error: "unlock-not-allowed" as const };
-      if (statuses.includes("unknown")) return { error: "unlock-unclear" as const };
-      // Handyzeit addiert sich. Ein Dienst wäre nur doppelt bezahlt.
-      if (category.kind === "service" && statuses.includes("confirmed")) return { error: "unlock-running" as const };
-      if (minutesUntilClosed(member, now) < input.minutes) return { error: "unlock-hours" as const };
-      const today = member.screenUnlocks.filter((unlock) => unlock.startsAt >= todayStart(now));
-      if (usedMinutes(today, category.id) + input.minutes > rule.minutesPerDay) return { error: "unlock-limit" as const };
+      if (own.includes("unknown")) return { error: "unlock-unclear" as const };
+      const today = unlocks.filter((unlock) => unlock.startsAt >= todayStart(now) && !unlock.byParent);
+      const mine = today.filter((unlock) => unlock.familyMemberId === childId && unlock.category === category.id);
+      const choices = choicesFor(rule, mine.length);
+      if (choices.length === 0) return { error: "unlock-again" as const };
+      if (!choices.includes(minutes)) return { error: "invalid" as const };
+      if (minutesUntilClosed(member, now) * MINUTE < endsAt.getTime() - now.getTime()) return { error: "unlock-hours" as const };
+      if (sumMinutes(mine) + minutes > rule.minutesPerDay) return { error: "unlock-limit" as const };
+      if (deviceLimit && sumMinutes(today.filter((unlock) => unlock.deviceId === device.id)) + minutes > deviceLimit.minutesPerDay) return { error: "unlock-device-limit" as const };
     }
 
-    const unlock = await tx.screenUnlock.create({
+    return tx.screenUnlock.create({
       data: {
-        familyId: actor.familyId, familyMemberId: childId, requestKey: crypto.randomUUID(), category: category.id, deviceId: device.id, minutes: input.minutes,
-        services: [category.name], devices: [device.name], startsAt: now, endsAt: new Date(now.getTime() + input.minutes * MINUTE), createdAt: now,
-        tasksChecked: true, status: "pending", byParent,
+        familyId: actor.familyId, familyMemberId: childId, requestKey: crypto.randomUUID(), category: category.id, deviceId: device.id, minutes,
+        services: [category.name], devices: [device.name], startsAt: now, endsAt, createdAt: now, tasksChecked: true, status: "pending", byParent,
       },
       select: { id: true },
     });
-    return { id: unlock.id };
   });
 }
 
@@ -88,7 +107,9 @@ export async function reserveUnlock(actor: UnlockActor, input: UnlockRequest, ca
 export async function carryOutUnlock(unlockId: string, gateway: Gateway = sendUnlock) {
   const unlock = await db.screenUnlock.findFirst({ where: { id: unlockId, status: "pending" } });
   if (!unlock?.category || !unlock.deviceId || !unlock.minutes) return false;
-  const outcome = await gateway({ key: unlock.requestKey, category: unlock.category, device: unlock.deviceId, minutes: unlock.minutes }).catch(() => ({ status: "unknown" as const }));
+  const category = await db.unlockCategory.findFirst({ where: { id: unlock.category, familyId: unlock.familyId } });
+  // Zwischen Buchen und Senden gelöscht: Es wurde nichts geschaltet.
+  const outcome = !category ? { status: "failed" as const } : await gateway({ key: unlock.requestKey, services: category.services, device: unlock.deviceId, minutes: unlock.minutes }).catch(() => ({ status: "unknown" as const }));
   const data: Prisma.ScreenUnlockUpdateManyMutationInput = { status: outcome.status };
   if (outcome.status === "confirmed" && outcome.endsAt > unlock.startsAt && outcome.endsAt.getTime() < unlock.startsAt.getTime() + 24 * 60 * MINUTE) data.endsAt = outcome.endsAt;
   const { count } = await db.screenUnlock.updateMany({ where: { id: unlock.id, status: "pending" }, data });
@@ -119,73 +140,69 @@ export async function reportOwnTask(taskId: string) {
   return task.needsConfirmation;
 }
 
-const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** Liest die Regeln eines Kindes. Leer oder 0 Minuten heißt: nicht erlaubt. null bei ungültigen Angaben. */
-export function parseUnlockRules(formData: FormData, catalog: Catalog) {
-  const unlockFrom = formData.get("unlockFrom")?.toString() ?? "";
-  const unlockUntil = formData.get("unlockUntil")?.toString() ?? "";
-  if (!CLOCK.test(unlockFrom) || !CLOCK.test(unlockUntil) || unlockFrom >= unlockUntil) return null;
-  const rules = [];
-  for (const category of catalog.categories) {
-    const text = formData.get(`minutes|${category.id}`)?.toString().trim() || "0";
-    const minutesPerDay = /^\d{1,3}$/.test(text) ? Number(text) : NaN;
-    if (!(minutesPerDay <= 480)) return null;
-    if (minutesPerDay === 0) continue;
-    const deviceIds = [...new Set(formData.getAll(`device|${category.id}`).map(String))];
-    if (deviceIds.length === 0 || !deviceIds.every((id) => catalog.devices.some((device) => device.id === id && device.categories.includes(category.id)))) return null;
-    rules.push({ category: category.id, categoryName: category.name, deviceIds, minutesPerDay });
+/** Freigeschaltete Minuten je Kategorie, heute und in den letzten 7 Tagen. Die Namen gelten von damals. */
+export function unlockStats(unlocks: { category: string | null; services: string[]; minutes: number | null; startsAt: Date; status: ScreenUnlockStatus }[], now = new Date()) {
+  const today = todayStart(now);
+  const rows = new Map<string, { id: string; name: string; today: number; week: number }>();
+  for (const unlock of unlocks) {
+    if (!unlock.category || !unlock.minutes || unlock.status === "failed" || unlock.startsAt < weekStart(now) || unlock.startsAt > now) continue;
+    const row = rows.get(unlock.category) ?? { id: unlock.category, name: unlock.services.join(", "), today: 0, week: 0 };
+    row.week += unlock.minutes;
+    if (unlock.startsAt >= today) row.today += unlock.minutes;
+    rows.set(unlock.category, row);
   }
-  return { unlockFrom, unlockUntil, rules };
-}
-
-export async function saveUnlockRules(formData: FormData) {
-  const { family } = await requireFamilyAdmin();
-  const catalog = await getCatalog();
-  if (!catalog) redirect("/app/unlock?error=unlock-offline");
-  const childId = formData.get("childId")?.toString() ?? "";
-  const child = await db.familyMember.findFirst({ where: { id: childId, familyId: family.id, role: "child", archivedAt: null }, select: { id: true } });
-  if (!child) redirect("/app/unlock?error=invalid-child");
-  const parsed = parseUnlockRules(formData, catalog);
-  if (!parsed) redirect("/app/unlock?error=invalid-unlock-rules");
-  const { rules, ...hours } = parsed;
-  await db.$transaction([
-    db.familyMember.update({ where: { id: child.id }, data: hours }),
-    db.unlockRule.deleteMany({ where: { familyMemberId: child.id, category: { in: catalog.categories.map((category) => category.id) } } }),
-    db.unlockRule.createMany({ data: rules.map((rule) => ({ ...rule, familyId: family.id, familyMemberId: child.id })) }),
-  ]);
+  return [...rows.values()].sort((a, b) => b.week - a.week);
 }
 
 export async function getUnlockPageData(now = new Date()) {
   const context = await requireFamilyAdminOrChild();
   const isChild = context.childMemberId !== null;
-  const [catalog, members] = await Promise.all([
+  const familyId = context.family.id;
+  const [catalog, categories, limits, members, unlocks] = await Promise.all([
     getCatalog(),
+    db.unlockCategory.findMany({ where: { familyId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    db.unlockDeviceLimit.findMany({ where: { familyId } }),
     db.familyMember.findMany({
-      where: { familyId: context.family.id, role: "child", archivedAt: null, ...(isChild ? { id: context.childMemberId! } : {}) },
+      where: { familyId, role: "child", archivedAt: null, ...(isChild ? { id: context.childMemberId! } : {}) },
       orderBy: { createdAt: "asc" },
-      select: {
-        id: true, name: true, icon: true, unlockFrom: true, unlockUntil: true, unlockRules: { orderBy: { categoryName: "asc" } },
-        screenUnlocks: { where: { startsAt: { gte: todayStart(now) } }, orderBy: { startsAt: "desc" } },
-      },
+      select: { id: true, name: true, icon: true, unlockFrom: true, unlockUntil: true, unlockRules: true },
     }),
+    db.screenUnlock.findMany({ where: { familyId, OR: [{ startsAt: { gte: weekStart(now) } }, { endsAt: { gt: now } }] }, orderBy: { startsAt: "desc" } }),
   ]);
-  const children = await Promise.all(members.map(async ({ unlockRules, screenUnlocks, ...child }) => ({
-    ...child,
-    tasks: await getUnlockTasks(context.family.id, child.id, now) ?? [],
-    rules: unlockRules.map((rule) => {
-      const used = usedMinutes(screenUnlocks, rule.category);
+  const today = unlocks.filter((unlock) => unlock.startsAt >= todayStart(now));
+  const booked = today.filter((unlock) => !unlock.byParent && unlock.status !== "failed");
+
+  const children = await Promise.all(members.map(async ({ unlockRules, ...child }) => {
+    const open = minutesUntilClosed(child, now);
+    const rules = categories.flatMap((category) => {
+      const rule = unlockRules.find((entry) => entry.categoryId === category.id);
+      if (!rule) return [];
+      const mine = booked.filter((unlock) => unlock.familyMemberId === child.id && unlock.category === category.id);
+      const used = sumMinutes(mine);
       const left = Math.max(0, rule.minutesPerDay - used);
-      return {
-        ...rule, used, left,
-        devices: catalog?.devices.filter((device) => rule.deviceIds.includes(device.id) && device.categories.includes(rule.category)) ?? [],
-        durations: catalog?.durations.filter((minutes) => minutes <= Math.min(left, minutesUntilClosed(child, now))) ?? [],
-      };
-    }),
-    unlocks: screenUnlocks.map((unlock) => ({ id: unlock.id, title: unlock.services.join(", "), devices: unlock.devices.join(", "), minutes: unlock.minutes, startsAt: unlock.startsAt, endsAt: unlock.endsAt, byParent: unlock.byParent, status: currentStatus(unlock, now) })),
-    open: minutesUntilClosed(child, now) > 0,
-  })));
-  return { isChild, connected: gatewayConfig() !== null, catalog, children };
+      const devices = (catalog ? devicesFor(category, catalog) : []).filter((device) => rule.deviceIds.includes(device.id)).map((device) => {
+        const running = runningUntil(unlocks.filter((unlock) => unlock.category === category.id && unlock.deviceId === device.id && unlock.endsAt > now), now);
+        const limit = limits.find((entry) => entry.deviceId === device.id);
+        const deviceLeft = limit ? limit.minutesPerDay - sumMinutes(booked.filter((unlock) => unlock.deviceId === device.id)) : Infinity;
+        const most = Math.min(left, deviceLeft, open - (running.getTime() - now.getTime()) / MINUTE);
+        return { id: device.id, name: device.name, runningUntil: running > now ? running : null, durations: choicesFor(rule, mine.length).filter((minutes) => minutes <= most) };
+      });
+      return [{ ...rule, categoryName: category.name, used, left, devices }];
+    });
+    return {
+      ...child, rules, open: open > 0,
+      tasks: await getUnlockTasks(familyId, child.id, now) ?? [],
+      stats: unlockStats(unlocks.filter((unlock) => unlock.familyMemberId === child.id), now),
+      unlocks: today.filter((unlock) => unlock.familyMemberId === child.id).map((unlock) => ({ id: unlock.id, title: unlock.services.join(", "), devices: unlock.devices.join(", "), minutes: unlock.minutes, startsAt: unlock.startsAt, endsAt: unlock.endsAt, byParent: unlock.byParent, status: currentStatus(unlock, now) })),
+    };
+  }));
+  return {
+    isChild, connected: gatewayConfig() !== null, catalog, children,
+    categories: categories.map((category) => ({ id: category.id, name: category.name, services: category.services, devices: catalog ? devicesFor(category, catalog) : [] })),
+    limits: Object.fromEntries(limits.map((limit) => [limit.deviceId, limit.minutesPerDay])),
+  };
 }
 
-export type UnlockChild = Awaited<ReturnType<typeof getUnlockPageData>>["children"][number];
+type UnlockPageData = Awaited<ReturnType<typeof getUnlockPageData>>;
+export type UnlockChild = UnlockPageData["children"][number];
+export type UnlockCategoryView = UnlockPageData["categories"][number];

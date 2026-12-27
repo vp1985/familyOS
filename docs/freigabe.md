@@ -13,12 +13,14 @@ Eine Adresse bei Family Access, `/api/familyos`, nur über HTTPS und mit `Author
 
 | Anfrage | Antwort |
 |---|---|
-| `GET` | `{"durations":[30,60],"categories":[{"id","name","kind":"phone" oder "service"}],"devices":[{"id","name","owner","categories":["<id>"]}]}` |
-| `POST {"key","category","device","minutes"}` | `{"status":"confirmed","endsAt"}`, `{"status":"failed"}` oder `{"status":"unknown"}` |
+| `GET` | `{"durations":[30,60],"dailyMinutes":240,"services":[{"id","name","kind":"phone" oder "service"}],"devices":[{"id","name","owner","services":["<id>"]}]}` |
+| `POST {"key","services":["<id>"],"device","minutes"}` | `{"status":"confirmed","endsAt"}`, `{"status":"failed"}` oder `{"status":"unknown"}` |
 
 - `failed` und `4xx` heißen: sicher nichts geschaltet. FamilyOS gibt die Minuten zurück. Alles andere ohne klare Antwort gilt als `unknown`.
 - FamilyOS sendet jeden `key` genau einmal und wartet bis zu 150 Sekunden. Family Access darf denselben `key` nie zweimal ausführen.
-- `phone` addiert sich zur laufenden Handyzeit. `endsAt` ist UTC.
+- Läuft auf dem Gerät schon etwas davon, kommt die Zeit dazu. `endsAt` ist UTC und nennt das Ende, bis zu dem alles Bestellte frei ist.
+- Die Kategorien der Eltern kennt nur FamilyOS. Es schickt die Dienste, die dazugehören. `phone` steht immer allein.
+- `dailyMinutes` ist die Obergrenze von Family Access je Gerät und Dienst.
 - Family Access prüft eigene Obergrenzen und beendet Freischaltungen selbst, auch wenn FamilyOS ausfällt.
 
 Zum Entwickeln gibt es eine nachgebaute Gegenstelle: `npx tsx tests/fake-family-access.ts`.

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { announceTask, carryOutAndAnnounceUnlock } from "@/lib/push-events";
-import { reportOwnTask, saveUnlockRules, startUnlock } from "@/lib/screen-time";
+import { reportOwnTask, startUnlock } from "@/lib/screen-time";
+import { addSuggestedCategories, deleteUnlockCategory, saveDeviceLimits, saveUnlockCategory, saveUnlockRules } from "@/lib/unlock-rules";
 
 export async function startUnlockAction(formData: FormData) {
   const { id, familyId } = await startUnlock(formData);
@@ -18,8 +19,32 @@ export async function reportOwnTaskAction(taskId: string) {
   revalidatePath("/app", "layout");
 }
 
-export async function saveUnlockRulesAction(formData: FormData) {
-  await saveUnlockRules(formData);
+function saved(): never {
   revalidatePath("/app/unlock");
   redirect("/app/unlock");
+}
+
+export async function saveUnlockRulesAction(formData: FormData) {
+  await saveUnlockRules(formData);
+  saved();
+}
+
+export async function saveUnlockCategoryAction(formData: FormData) {
+  await saveUnlockCategory(formData);
+  saved();
+}
+
+export async function deleteUnlockCategoryAction(categoryId: string) {
+  await deleteUnlockCategory(categoryId);
+  saved();
+}
+
+export async function addSuggestedCategoriesAction() {
+  await addSuggestedCategories();
+  saved();
+}
+
+export async function saveDeviceLimitsAction(formData: FormData) {
+  await saveDeviceLimits(formData);
+  saved();
 }

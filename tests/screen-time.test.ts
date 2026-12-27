@@ -6,7 +6,8 @@ import { db } from "../lib/db";
 import { fromWallTime, wallNow } from "../lib/local-time";
 import { notifyUnlock } from "../lib/push-events";
 import { savePushDevice, type PushMessage } from "../lib/push";
-import { carryOutUnlock, currentStatus, minutesUntilClosed, parseUnlockRules, reserveUnlock, type UnlockRequest } from "../lib/screen-time";
+import { carryOutUnlock, choicesFor, currentStatus, minutesUntilClosed, reserveUnlock, unlockStats, type UnlockRequest } from "../lib/screen-time";
+import { devicesFor, parseCategory, parseUnlockRules, suggestedCategories } from "../lib/unlock-rules";
 import { gatewayConfig, getCatalog, sendUnlock, type UnlockOutcome } from "../lib/unlock-gateway";
 import { getTodayUnlocks, getUnlockTasks, reportTasksDone } from "../lib/unlocks";
 import { fakeCatalog, fakeToken, startFakeFamilyAccess } from "./fake-family-access";
@@ -20,8 +21,10 @@ const NOON = at("12:00");
 const later = (minutes: number) => new Date(NOON.getTime() + minutes * 60_000);
 const child = { familyId: id("fam1"), childMemberId: id("mika") };
 const parent = { familyId: id("fam1"), childMemberId: null };
-const phone: UnlockRequest = { childId: id("mika"), category: "phone", device: "handy-mika", minutes: 30 };
-const gaming: UnlockRequest = { childId: id("mika"), category: "Gaming", device: "konsole", minutes: 30 };
+const phone: UnlockRequest = { childId: id("mika"), category: id("phone"), device: "handy-mika", minutes: 30 };
+const gaming: UnlockRequest = { childId: id("mika"), category: id("ps"), device: "konsole", minutes: 30 };
+const film: UnlockRequest = { childId: id("mika"), category: id("film"), device: "tv", minutes: 120 };
+const lina = { ...child, childMemberId: id("lina") };
 const ask = async (input: Partial<UnlockRequest> = {}, now = NOON, actor: typeof child | typeof parent = child) => {
   const result = await reserveUnlock(actor, { ...phone, ...input }, fakeCatalog, now);
   return "error" in result ? result.error : "ok";
@@ -32,7 +35,9 @@ const reserved = async (input: UnlockRequest = phone, now = NOON, actor: typeof 
   return result.id;
 };
 const finish = (unlockId: string, outcome: UnlockOutcome) => carryOutUnlock(unlockId, async () => outcome);
-const rule = (category: string, deviceIds: string[], minutesPerDay: number) => ({ familyId: id("fam1"), familyMemberId: id("mika"), category, categoryName: category, deviceIds, minutesPerDay });
+const all = fakeCatalog.durations;
+const rule = (category: string, deviceIds: string[], minutesPerDay: number, extra: { durations?: number[]; extendDurations?: number[]; timesPerDay?: number; familyMemberId?: string } = {}) => ({ familyId: id("fam1"), familyMemberId: id("mika"), categoryId: id(category), deviceIds, minutesPerDay, durations: all, extendDurations: all, ...extra });
+const change = (category: string, data: object) => db.unlockRule.updateMany({ where: { familyId: id("fam1"), categoryId: id(category) }, data });
 
 before(async () => {
   if (skip) return;
@@ -40,6 +45,11 @@ before(async () => {
   await db.familyMember.createMany({ data: [
     { id: id("mika"), familyId: id("fam1"), name: "Mika", role: "child" }, { id: id("lina"), familyId: id("fam1"), name: "Lina", role: "child" },
     { id: id("alt"), familyId: id("fam1"), name: "Alt", role: "child", archivedAt: new Date() }, { id: id("fremd"), familyId: id("fam2"), name: "Fremd", role: "child" },
+  ] });
+  await db.unlockCategory.createMany({ data: [
+    { id: id("phone"), familyId: id("fam1"), name: "Handyzeit", services: ["phone"] }, { id: id("ps"), familyId: id("fam1"), name: "PlayStation", services: ["playstation"] },
+    { id: id("film"), familyId: id("fam1"), name: "Filme", services: ["netflix", "prime-video"] }, { id: id("social"), familyId: id("fam1"), name: "Social Media", services: ["social-media"] },
+    { id: id("fremde"), familyId: id("fam2"), name: "Fremd", services: ["phone"] },
   ] });
   await db.user.create({ data: { id: id("alex"), name: "alex", email: `${id("alex")}@example.test`, passwordHash: "x", familyUsers: { create: { familyId: id("fam1"), role: "owner" } }, sessions: { create: { id: id("s"), tokenHash: id("s"), expiresAt: new Date(Date.now() + 600_000) } } } });
   await savePushDevice(id("s"), { endpoint: `https://fcm.googleapis.com/fcm/send/${id("alex")}`, p256dh: "x", auth: "x" });
@@ -54,7 +64,8 @@ beforeEach(async () => {
   await db.screenUnlock.deleteMany({ where: { familyId: { startsWith: prefix } } });
   await db.taskOccurrence.deleteMany({ where: { familyId: id("fam1") } });
   await db.unlockRule.deleteMany({ where: { familyId: id("fam1") } });
-  await db.unlockRule.createMany({ data: [rule("phone", ["handy-mika"], 60), rule("Gaming", ["konsole"], 60)] });
+  await db.unlockRule.createMany({ data: [rule("phone", ["handy-mika"], 60), rule("ps", ["konsole"], 60)] });
+  await db.unlockDeviceLimit.deleteMany({ where: { familyId: id("fam1") } });
 });
 
 after(async () => {
@@ -66,10 +77,10 @@ after(async () => {
 });
 
 test("Kinder bekommen nur erlaubte Kategorien, Geräte und Dauern", { skip }, async () => {
-  assert.equal(await ask({ category: "YouTube" }), "unlock-not-allowed");
-  assert.equal(await ask({ category: "YouTube", device: "konsole" }), "unlock-not-allowed");
-  for (const bad of [{ minutes: 45 }, { minutes: NaN }, { minutes: -30 }, { device: "konsole" }, { category: "alles" }, { device: "" }]) assert.equal(await ask(bad), "invalid");
-  await db.unlockRule.updateMany({ where: { familyMemberId: id("mika"), category: "phone" }, data: { deviceIds: ["anderes"] } });
+  assert.equal(await ask({ category: id("social"), device: "tablet-mika" }), "unlock-not-allowed");
+  assert.equal(await ask({ ...gaming, device: "tv" }), "unlock-not-allowed");
+  for (const bad of [{ minutes: 20 }, { minutes: NaN }, { minutes: -30 }, { device: "konsole" }, { category: id("fremde") }, { category: "phone" }, { device: "" }]) assert.equal(await ask(bad), "invalid");
+  await db.unlockRule.updateMany({ where: { familyMemberId: id("mika"), categoryId: id("phone") }, data: { deviceIds: ["anderes"] } });
   assert.equal(await ask(), "unlock-not-allowed");
   assert.equal(await ask({}, NOON, { ...child, childMemberId: id("lina") }), "unlock-not-allowed", "ohne Regel nichts");
 });
@@ -82,7 +93,7 @@ test("ein Kind kann nur für sich selbst freischalten, fremde und archivierte Pr
 });
 
 test("das Tageslimit gilt je Kategorie, auch bei gleichzeitigen Anfragen", { skip }, async () => {
-  await db.unlockRule.updateMany({ where: { familyMemberId: id("mika"), category: "phone" }, data: { minutesPerDay: 30 } });
+  await db.unlockRule.updateMany({ where: { familyMemberId: id("mika"), categoryId: id("phone") }, data: { minutesPerDay: 30 } });
   // Eine andere Verbindung hält das Profil fest. Ohne Sperre würden die Anfragen daran vorbeilaufen.
   const waiting: Promise<string>[] = [];
   await db.$transaction(async (tx) => {
@@ -98,12 +109,76 @@ test("das Tageslimit gilt je Kategorie, auch bei gleichzeitigen Anfragen", { ski
   assert.equal(await ask({}, new Date(NOON.getTime() + 24 * 3_600_000)), "ok", "am nächsten Tag wieder");
 });
 
-test("Handyzeit lässt sich verlängern, ein laufender Dienst nicht doppelt buchen", { skip }, async () => {
-  await finish(await reserved(), { status: "confirmed", endsAt: later(30) });
-  assert.equal(await ask({}, later(5)), "ok");
-  await finish(await reserved(gaming), { status: "confirmed", endsAt: later(30) });
-  assert.equal(await ask(gaming, later(5)), "unlock-running");
-  assert.equal(await ask(gaming, later(31)), "ok");
+test("beim ersten Mal die volle Auswahl, danach nur die Verlängerung", { skip }, async () => {
+  await db.unlockRule.create({ data: rule("film", ["tv"], 240, { durations: [60, 120], extendDurations: [15, 30] }) });
+  assert.equal(await ask({ ...film, minutes: 15 }), "invalid");
+  await finish(await reserved(film), { status: "confirmed", endsAt: later(120) });
+  assert.equal(await ask(film, later(60)), "invalid");
+  const next = await reserved({ ...film, minutes: 30 }, later(60));
+  assert.equal((await db.screenUnlock.findUniqueOrThrow({ where: { id: next } })).endsAt.getTime(), later(150).getTime(), "hängt sich an das laufende Ende");
+  await finish(next, { status: "confirmed", endsAt: later(150) });
+  assert.equal(await ask(film, later(200)), "invalid", "auch nach dem Ende nur noch die Verlängerung");
+  assert.equal(await ask({ ...film, minutes: 15 }, later(200)), "ok");
+  assert.equal(await ask(film, later(24 * 60)), "ok", "am nächsten Tag wieder alles");
+});
+
+test("Eltern können begrenzen, wie oft es geht", { skip }, async () => {
+  await db.unlockRule.create({ data: rule("social", ["tablet-mika"], 90, { durations: [15, 30, 45], extendDurations: [] }) });
+  const social = { ...film, category: id("social"), device: "tablet-mika", minutes: 45 };
+  assert.equal(await ask({ ...social, minutes: 60 }), "invalid", "länger geht nie");
+  await finish(await reserved(social), { status: "failed" });
+  await finish(await reserved(social), { status: "confirmed", endsAt: later(45) });
+  assert.equal(await ask({ ...social, minutes: 15 }, later(50)), "unlock-again");
+  await change("social", { extendDurations: [15], timesPerDay: 2 });
+  await finish(await reserved({ ...social, minutes: 15 }, later(50)), { status: "confirmed", endsAt: later(65) });
+  assert.equal(await ask({ ...social, minutes: 15 }, later(70)), "unlock-again");
+  assert.equal(await ask({ ...social, minutes: 15 }, later(70), parent), "ok", "Eltern immer");
+  assert.deepEqual([0, 1, 2].map((times) => choicesFor({ durations: [30], extendDurations: [15], timesPerDay: null }, times)), [[30], [15], [15]]);
+});
+
+test("die Verlängerung zählt bis „Schluss um“ ab dem laufenden Ende", { skip }, async () => {
+  await finish(await reserved(gaming, at("19:00")), { status: "confirmed", endsAt: at("19:45") });
+  assert.equal(await ask(gaming, at("19:10")), "unlock-hours");
+  assert.equal(await ask({ ...gaming, minutes: 15 }, at("19:10")), "ok");
+});
+
+test("ein geteiltes Gerät hat eine Obergrenze für alle Kinder zusammen", { skip }, async () => {
+  await db.unlockRule.createMany({ data: [rule("film", ["tv"], 240), rule("film", ["tv"], 240, { familyMemberId: id("lina") })] });
+  await db.unlockDeviceLimit.create({ data: { familyId: id("fam1"), deviceId: "tv", minutesPerDay: 180 } });
+  await finish(await reserved(film, NOON, parent), { status: "confirmed", endsAt: later(120) });
+  await finish(await reserved(film), { status: "confirmed", endsAt: later(240) });
+  assert.equal(await ask(film, later(1), lina), "unlock-device-limit");
+  // Beide fragen zugleich nach den letzten 60 Minuten.
+  const both = await Promise.all([ask({ ...film, minutes: 60 }, later(1), lina), ask({ ...film, minutes: 60 }, later(1))]);
+  assert.deepEqual(both.sort(), ["ok", "unlock-device-limit"]);
+  assert.equal(await ask(gaming), "ok", "andere Geräte bleiben frei");
+});
+
+test("was ein anderes Kind freigeschaltet hat, wird verlängert", { skip }, async () => {
+  await db.unlockRule.createMany({ data: [rule("film", ["tv"], 240), rule("film", ["tv"], 240, { familyMemberId: id("lina") })] });
+  await finish(await reserved({ ...film, minutes: 60 }), { status: "confirmed", endsAt: later(60) });
+  const next = await db.screenUnlock.findUniqueOrThrow({ where: { id: await reserved({ ...film, minutes: 30 }, later(10), lina) } });
+  assert.deepEqual([next.familyMemberId, next.endsAt.getTime(), next.minutes], [id("lina"), later(90).getTime(), 30]);
+});
+
+test("gesendet werden die Dienste der Kategorie, nach dem Löschen nichts mehr", { skip }, async () => {
+  await db.unlockRule.create({ data: rule("film", ["tv"], 240) });
+  const orders: unknown[] = [];
+  const gateway = async (order: { services: string[]; device: string; minutes: number }) => { orders.push([order.services, order.device, order.minutes]); return { status: "unknown" as const }; };
+  await carryOutUnlock(await reserved(film), gateway);
+  assert.deepEqual(orders, [[["netflix", "prime-video"], "tv", 120]]);
+  const extra = await db.unlockCategory.create({ data: { familyId: id("fam1"), name: "Kurz", services: ["youtube"] } });
+  const unlockId = await reserved({ ...film, category: extra.id }, NOON, parent);
+  await db.unlockCategory.delete({ where: { id: extra.id } });
+  await carryOutUnlock(unlockId, gateway);
+  assert.equal(orders.length, 1);
+  assert.equal((await db.screenUnlock.findUniqueOrThrow({ where: { id: unlockId } })).status, "failed");
+});
+
+test("Statistik: heute und 7 Tage je Kategorie, ohne Fehlschläge", () => {
+  const entry = (days: number, minutes: number, category: string | null = "a", status: "confirmed" | "failed" | "unknown" = "confirmed") => ({ category, services: [`${category}`], minutes, status, startsAt: new Date(NOON.getTime() - days * 86_400_000) });
+  assert.deepEqual(unlockStats([entry(0, 30), entry(0, 15, "a", "unknown"), entry(0, 60, "a", "failed"), entry(6, 10), entry(8, 500), entry(1, 90, "b"), entry(0, 5, null)], NOON),
+    [{ id: "b", name: "b", today: 0, week: 90 }, { id: "a", name: "a", today: 45, week: 55 }]);
 });
 
 test("nur ein sicherer Fehlschlag gibt Minuten zurück, Unklares sperrt eine zweite Sendung", { skip }, async () => {
@@ -168,13 +243,27 @@ test("Eltern erfahren von Bestätigtem und Unklarem, nicht von Fehlschlägen", {
   assert.match(messages[0].body, /Noch nicht bestätigt\. Keine Aufgaben nötig$/);
 });
 
-test("Regeln: leer heißt nicht erlaubt, Minuten brauchen ein passendes Gerät", () => {
-  const form = (entries: [string, string][]) => { const data = new FormData(); for (const [key, value] of [["unlockFrom", "08:00"], ["unlockUntil", "19:30"], ...entries]) data.append(key, value); return data; };
-  assert.deepEqual(parseUnlockRules(form([["minutes|phone", "45"], ["device|phone", "handy-mika"], ["minutes|Gaming", ""], ["device|Gaming", "konsole"], ["minutes|YouTube", "0"]]), fakeCatalog),
-    { unlockFrom: "08:00", unlockUntil: "19:30", rules: [{ category: "phone", categoryName: "Handyzeit", deviceIds: ["handy-mika"], minutesPerDay: 45 }] });
-  for (const bad of [[["minutes|phone", "45"]], [["minutes|phone", "45"], ["device|phone", "konsole"]], [["minutes|phone", "481"], ["device|phone", "handy-mika"]], [["minutes|phone", "-5"]], [["minutes|phone", "viel"]]] as [string, string][][]) assert.equal(parseUnlockRules(form(bad), fakeCatalog), null);
-  const hours = form([]); hours.set("unlockUntil", "07:00");
-  assert.equal(parseUnlockRules(hours, fakeCatalog), null);
+const fields = (entries: [string, string][]) => { const data = new FormData(); for (const [key, value] of entries) data.append(key, value); return data; };
+
+test("Regeln: leer heißt nicht erlaubt, Minuten brauchen Gerät und passende Dauer", () => {
+  const categories = [{ id: "h", services: ["phone"] }, { id: "f", services: ["netflix"] }];
+  const parse = (entries: [string, string][], until = "19:30") => parseUnlockRules(fields([["unlockFrom", "08:00"], ["unlockUntil", until], ...entries]), categories, fakeCatalog);
+  const good: [string, string][] = [["minutes|h", "45"], ["device|h", "handy-mika"], ["duration|h", "30"], ["duration|h", "15"]];
+  const parsed = { categoryId: "h", deviceIds: ["handy-mika"], minutesPerDay: 45, durations: [15, 30], extendDurations: [], timesPerDay: null };
+  assert.deepEqual(parse([...good, ["minutes|f", ""], ["device|f", "tv"]]), { unlockFrom: "08:00", unlockUntil: "19:30", rules: [parsed] });
+  assert.deepEqual(parse([...good, ["extend|h", "15"], ["times|h", "3"]])?.rules, [{ ...parsed, extendDurations: [15], timesPerDay: 3 }]);
+  for (const bad of [good.slice(0, 2), [good[0], good[2]], [good[0], ["device|h", "tv"], good[2]], [["minutes|h", "10"], ...good.slice(1)], [["minutes|h", "481"], ...good.slice(1)], [["minutes|h", "-5"]], [["minutes|h", "viel"]],
+    [...good, ["duration|h", "20"]], [...good, ["extend|h", "x"]], [...good, ["times|h", "21"]]] as [string, string][][]) assert.equal(parse(bad), null, JSON.stringify(bad));
+  assert.equal(parse(good, "07:00"), null);
+});
+
+test("Kategorien: Name und bekannte Dienste, Handyzeit bleibt für sich", () => {
+  const parse = (name: string, ...services: string[]) => parseCategory(fields([["name", name], ...services.map((service): [string, string] => ["service", service])]), fakeCatalog);
+  assert.deepEqual(parse(" Filme ", "netflix", "prime-video", "netflix"), { name: "Filme", services: ["netflix", "prime-video"] });
+  for (const bad of [parse("", "netflix"), parse("x"), parse("x", "phone", "netflix"), parse("x", "unbekannt"), parse("x", "netflix", "unbekannt"), parse("x".repeat(41), "netflix")]) assert.equal(bad, null);
+  assert.deepEqual(devicesFor({ services: ["phone"] }, fakeCatalog).map((device) => device.id), ["handy-mika"]);
+  assert.deepEqual([devicesFor({ services: [] }, fakeCatalog), devicesFor({ services: ["netflix", "weg"] }, fakeCatalog)], [[], []]);
+  assert.deepEqual(suggestedCategories(fakeCatalog).map((category) => category.name), ["Handyzeit", "Social Media", "YouTube", "Filme und Serien", "PlayStation"]);
 });
 
 test("die Verbindung braucht https und einen Schlüssel", () => {
@@ -187,7 +276,7 @@ test("die Verbindung braucht https und einen Schlüssel", () => {
 test("Antworten der Gegenstelle: nur klare Antworten zählen", async () => {
   const fake = await startFakeFamilyAccess();
   const saved = { ...process.env };
-  const order = { key: "schluessel-1", category: "phone", device: "handy-mika", minutes: 30 };
+  const order = { key: "schluessel-1", services: ["phone"], device: "handy-mika", minutes: 30 };
   try {
     Object.assign(process.env, { FAMILYOS_UNLOCK_URL: fake.url, FAMILYOS_UNLOCK_TOKEN: fakeToken });
     assert.deepEqual(await getCatalog(), fakeCatalog);
