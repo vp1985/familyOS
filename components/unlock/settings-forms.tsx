@@ -5,6 +5,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Hint } from "@/components/ui/page";
 import type { UnlockCategoryView, UnlockChild } from "@/lib/screen-time";
 import type { Catalog } from "@/lib/unlock-gateway";
+import { suggestedCategories } from "@/lib/unlock-rules";
 
 function Choices({ legend, name, options, selected }: { legend: string; name: string; options: { value: string; label: string }[]; selected: string[] }) {
   return (
@@ -69,9 +70,9 @@ function CategoryForm({ category, catalog }: { category?: UnlockCategoryView; ca
 export function CategorySettings({ categories, catalog }: { categories: UnlockCategoryView[]; catalog: Catalog }) {
   return (
     <div className="grid gap-4">
-      {categories.length === 0 ? (
+      {suggestedCategories(catalog, categories).length > 0 ? (
         <form action={addSuggestedCategoriesAction} className="grid gap-2 rounded-2xl bg-emerald-50 p-3">
-          <p className="text-sm text-slate-700">Mit Vorschlägen anfangen, z. B. Handyzeit, Social Media und Filme. Ändern geht danach jederzeit.</p>
+          <p className="text-sm text-slate-700">{categories.length === 0 ? "Mit Vorschlägen anfangen, z. B. Handyzeit oder Social Media." : "Einige Dienste gehören noch zu keiner Kategorie."} Ändern geht danach jederzeit.</p>
           <Button type="submit">Vorschläge anlegen</Button>
         </form>
       ) : null}

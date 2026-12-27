@@ -262,18 +262,16 @@ export async function updateFamilyBadgeVisibilityAction(formData: FormData) {
   redirect("/app/settings");
 }
 
-export async function updateRenovationModuleSettingAction(formData: FormData) {
+export async function updateModuleSettingsAction(formData: FormData) {
   "use server";
 
   const context = await requireFamilyAdmin();
-  const enabled = formData.get("renovationModuleEnabled")?.toString() === "on";
+  const enabled = (name: string) => formData.get(name)?.toString() === "on";
   await db.family.update({
     where: { id: context.family.id },
-    data: { renovationModuleEnabled: enabled },
+    data: { renovationModuleEnabled: enabled("renovationModuleEnabled"), unlockDnsEnabled: enabled("unlockDnsEnabled"), unlockPhoneEnabled: enabled("unlockPhoneEnabled") },
   });
 
-  revalidatePath("/app");
-  revalidatePath("/app/settings");
-  revalidatePath("/app/renovation");
-  redirect(enabled ? "/app/renovation" : "/app/settings");
+  revalidatePath("/app", "layout");
+  redirect("/app/settings?saved=1");
 }

@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
-import { getCatalog, type Catalog } from "@/lib/unlock-gateway";
+import type { Catalog } from "@/lib/unlock-gateway";
+import { getActiveCatalog } from "@/lib/unlock-modules";
 
 /** Was Eltern fürs Freischalten einstellen: Kategorien, Regeln je Kind und Obergrenzen je Gerät. */
 type Category = { id: string; services: string[] };
@@ -16,9 +17,10 @@ const SUGGESTIONS: [string, string[]][] = [
   ["Filme und Serien", ["netflix", "prime-video"]], ["Roblox", ["roblox"]], ["PlayStation", ["playstation"]],
 ];
 
-/** Vorschläge, soweit Family Access die Dienste anbietet. */
-export function suggestedCategories(catalog: Catalog) {
-  const known = new Set(catalog.services.map((service) => service.id));
+/** Vorschläge für Dienste, die angeboten werden und noch in keiner Kategorie stecken. */
+export function suggestedCategories(catalog: Catalog, existing: { services: string[] }[] = []) {
+  const used = new Set(existing.flatMap((category) => category.services));
+  const known = new Set(catalog.services.map((service) => service.id).filter((id) => !used.has(id)));
   return SUGGESTIONS.map(([name, services]) => ({ name, services: services.filter((service) => known.has(service)) })).filter((category) => category.services.length > 0);
 }
 
@@ -62,7 +64,7 @@ export function parseUnlockRules(formData: FormData, categories: Category[], cat
 
 async function requireCatalog() {
   const { family } = await requireFamilyAdmin();
-  const catalog = await getCatalog();
+  const catalog = await getActiveCatalog(family);
   if (!catalog) redirect("/app/unlock?error=unlock-offline");
   return { family, catalog };
 }
@@ -107,9 +109,9 @@ export async function addSuggestedCategories() {
   await db.$transaction(async (tx) => {
     // Ein Doppelklick wartet hier und findet die Kategorien dann vor.
     await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${family.id} FOR NO KEY UPDATE`;
-    if (await tx.unlockCategory.count({ where: { familyId: family.id } }) > 0) return;
+    const existing = await tx.unlockCategory.findMany({ where: { familyId: family.id }, select: { services: true } });
     const now = Date.now();
-    await tx.unlockCategory.createMany({ data: suggestedCategories(catalog).map((category, index) => ({ ...category, familyId: family.id, createdAt: new Date(now + index) })) });
+    await tx.unlockCategory.createMany({ data: suggestedCategories(catalog, existing).map((category, index) => ({ ...category, familyId: family.id, createdAt: new Date(now + index) })) });
   });
 }
 

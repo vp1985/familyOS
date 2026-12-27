@@ -7,9 +7,11 @@ import { UnlockBridgePanel } from "@/components/settings/unlock-bridge";
 import { deleteBoardDeviceAction, disconnectUnlockBridgeAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
 import { getBackupStatus } from "@/lib/backup-status";
 import { getBoardDevices } from "@/lib/board";
-import { updateFamilyBadgeVisibilityAction, updateRenovationModuleSettingAction } from "@/lib/family-access";
+import { updateFamilyBadgeVisibilityAction, updateModuleSettingsAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { formatInstant } from "@/lib/local-time";
+import { gatewayConfig } from "@/lib/unlock-gateway";
+import { unlockModules } from "@/lib/unlock-modules";
 import { getUnlockBridge } from "@/lib/unlocks";
 
 function Option({ name, checked, title, children }: { name: string; checked: boolean; title: string; children: React.ReactNode }) {
@@ -25,13 +27,17 @@ export default async function SettingsPage() {
   const { family } = await requireFamilyAdmin();
   const [backup, boards, bridge] = await Promise.all([getBackupStatus(), getBoardDevices(family.id), getUnlockBridge(family.id)]);
 
+  const unlockHint = gatewayConfig() ? null : " Erscheint erst, wenn Family Access verbunden ist.";
+
   return (
     <div className="space-y-5">
       <PageHeader title="Einstellungen" description={<>Profile und Zugänge verwaltest du unter <Link href="/app/family" className="font-semibold text-emerald-700 hover:underline">Familie</Link>.</>} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Panel title="Module">
-          <form action={updateRenovationModuleSettingAction} className="grid gap-3">
+          <form action={updateModuleSettingsAction} className="grid gap-3">
             <Option name="renovationModuleEnabled" checked={family.renovationModuleEnabled} title="Renovierungsmodul aktivieren">Räume, Grundrisse, Material, Kosten und Renovierungsaufgaben als eigener Bereich.</Option>
+            <Option name="unlockPhoneEnabled" checked={family.unlockPhoneEnabled} title="Family Link: Handyzeit freischalten">Kinder und Eltern verlängern die Handyzeit.{unlockHint}</Option>
+            <Option name="unlockDnsEnabled" checked={family.unlockDnsEnabled} title="DNS: Internetdienste freischalten">Zum Beispiel Social Media, YouTube oder Spiele, je Gerät.{unlockHint}</Option>
             <Button type="submit" className="justify-self-start">Speichern</Button>
           </form>
         </Panel>
@@ -51,11 +57,11 @@ export default async function SettingsPage() {
             <ConfirmButton variant="primary" size="md" className="justify-self-start" question="Dieses Gerät zur Familientafel machen? Du wirst hier abgemeldet.">Dieses Gerät zur Tafel machen</ConfirmButton>
           </form>
         </Panel>
-        <Panel title="Freigabe-Assistent">
+        {bridge || unlockModules(family).any ? <Panel title="Freigabe-Assistent">
           <p className="text-sm text-slate-600">Fragt Kinder vor dem Freischalten nach ihren Aufgaben und meldet jede Freischaltung hierher. Er sieht nur Aufgaben mit „Vor dem Freischalten nötig“ und darf sie abhaken, nicht bestätigen.</p>
           {bridge ? <Row title="Verbunden" detail={bridge.lastSeenAt ? `Zuletzt aktiv: ${formatInstant(bridge.lastSeenAt)}` : "Hat sich noch nicht gemeldet"} end={<form action={disconnectUnlockBridgeAction}><ConfirmButton question="Verbindung trennen? Der Assistent fragt dann keine Aufgaben mehr ab.">Trennen</ConfirmButton></form>} /> : null}
           <UnlockBridgePanel connected={Boolean(bridge)} />
-        </Panel>
+        </Panel> : null}
         {backup.state !== "disabled" ? (
           <Panel title="Datensicherung">
             <Row

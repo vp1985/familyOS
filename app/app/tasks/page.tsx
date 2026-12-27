@@ -8,6 +8,7 @@ import { checklistProgressLabel } from "@/lib/checklists";
 import { formatDue } from "@/lib/local-time";
 import { formatCents } from "@/lib/money";
 import { getTasksPageData } from "@/lib/tasks";
+import { usesUnlockTasks } from "@/lib/unlock-modules";
 import { confirmTaskOccurrenceAction, deleteTaskOccurrenceAction, doneTaskOccurrenceAction, endTaskSeriesAction, moveTaskAction } from "./actions";
 
 type TasksPageData = Awaited<ReturnType<typeof getTasksPageData>>;
@@ -24,7 +25,7 @@ function rewardLine(task: Task) {
   ].filter(Boolean).join(" · ");
 }
 
-function TaskCard({ task, today, canManage }: { task: Task; today: Date; canManage: boolean }) {
+function TaskCard({ task, today, canManage, showUnlock }: { task: Task; today: Date; canManage: boolean; showUnlock: boolean }) {
   const rewards = rewardLine(task);
   const isOpen = task.status === "open" || task.status === "in_progress";
   const overdue = isOpen && task.dueAt !== null && task.dueAt.getTime() <= today.getTime() - 24 * 60 * 60 * 1000;
@@ -36,7 +37,7 @@ function TaskCard({ task, today, canManage }: { task: Task; today: Date; canMana
       <p className="mt-0.5 text-xs text-slate-500">
         {task.member.icon ?? "👤"} {task.member.name} · <span className={overdue ? "font-semibold text-rose-700" : undefined}>{overdue ? "überfällig seit " : ""}{formatDue(task.dueAt)}</span>
         {isSeries ? <span title="Wiederkehrende Aufgabe"> · 🔁</span> : null}
-        {task.taskTemplate.requiredForUnlock ? <span title="Vor dem Freischalten nötig"> · 🔓</span> : null}
+        {showUnlock && task.taskTemplate.requiredForUnlock ? <span title="Vor dem Freischalten nötig"> · 🔓</span> : null}
       </p>
       {task.taskTemplate.description && isOpen ? <p className="mt-2 text-xs break-words text-slate-600">{task.taskTemplate.description}</p> : null}
       {task.subtasks.length > 0 && isOpen ? (
@@ -74,6 +75,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const params = await searchParams;
   const { context, members, groups, today, hiddenUpcomingCount } = await getTasksPageData({ memberId: params.person, showAll: params.alle === "1" });
   const { canManage } = context;
+  const showUnlock = await usesUnlockTasks(context.family);
   const total = groups.reduce((sum, group) => sum + group.items.length, 0);
   const allHref = `/app/tasks?${new URLSearchParams({ ...(params.person ? { person: params.person } : {}), alle: "1" })}`;
 
@@ -106,7 +108,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               {group.items.length === 0 ? <p className="px-1 text-sm text-slate-500">Leer</p> : null}
               {group.items.map((task) => (
                 <DraggableTask key={task.id} id={task.id} enabled={canManage && task.status !== "confirmed"}>
-                  <TaskCard task={task} today={today} canManage={canManage} />
+                  <TaskCard task={task} today={today} canManage={canManage} showUnlock={showUnlock} />
                 </DraggableTask>
               ))}
             </TaskColumn>

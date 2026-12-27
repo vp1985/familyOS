@@ -3,7 +3,7 @@ import test from "node:test";
 import { isActivePath, mobilePrimaryItems, navGroupsForRole } from "../components/layout/nav-items";
 import type { FamilyAccessRole } from "../lib/family-access-policy";
 
-const hrefs = (role: FamilyAccessRole, renovation = false) => navGroupsForRole(role, renovation).flatMap((group) => group.items.map((item) => item.href));
+const hrefs = (role: FamilyAccessRole, renovation = false, unlock = false) => navGroupsForRole(role, { renovation, unlock }).flatMap((group) => group.items.map((item) => item.href));
 
 test("jede Rolle sieht in der Navigation nur ihre Bereiche", () => {
   assert.deepEqual(hrefs("viewer"), ["/app", "/app/calendar", "/app/tasks", "/app/checklists", "/app/meals", "/app/shopping", "/app/rules", "/app/tools", "/app/account"]);
@@ -20,9 +20,15 @@ test("Renovierung erscheint nur, wenn das Modul aktiv ist", () => {
   assert.ok(!hrefs("viewer", true).includes("/app/renovation"));
 });
 
+test("Freischalten erscheint nur, wenn ein Modul aktiv ist", () => {
+  assert.ok(!hrefs("owner").includes("/app/unlock"));
+  assert.ok(hrefs("owner", false, true).includes("/app/unlock"));
+  assert.ok(!hrefs("viewer", false, true).includes("/app/unlock"));
+});
+
 test("die Handy-Leiste hat für jede Rolle vier erlaubte Ziele", () => {
   for (const role of ["owner", "admin", "viewer", "child"] as const) {
-    assert.equal(mobilePrimaryItems(role, navGroupsForRole(role, false)).length, 4);
+    assert.equal(mobilePrimaryItems(role, navGroupsForRole(role, { renovation: false, unlock: false })).length, 4);
   }
 });
 

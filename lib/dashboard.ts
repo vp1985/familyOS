@@ -5,6 +5,7 @@ import { mealKindLabel } from "@/lib/meal-planner";
 import { refreshTaskSeries } from "@/lib/tasks";
 import { countOpenWorkReviews } from "@/lib/work-account";
 import { formatCents } from "@/lib/money";
+import { usesUnlockTasks } from "@/lib/unlock-modules";
 import { getTodayUnlocks } from "@/lib/unlocks";
 
 export type DashboardConsequence = {
@@ -385,7 +386,7 @@ export async function getDashboardData() {
     meals: await getTodayMeals(context.family.id, now),
     shoppingCount: await countOpenShoppingItems(context.family.id),
     workReviews: await countOpenWorkReviews(context.family.id),
-    unlocks: await getTodayUnlocks(context.family.id),
+    unlocks: await usesUnlockTasks(context.family) ? await getTodayUnlocks(context.family.id) : [],
   };
 }
 

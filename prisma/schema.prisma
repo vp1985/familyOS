@@ -408,6 +408,8 @@ model Family {
   loginSlug                  String?                   @unique
   showPositiveBadgesToFamily Boolean                   @default(true)
   renovationModuleEnabled    Boolean                   @default(false)
+  unlockDnsEnabled           Boolean                   @default(false)
+  unlockPhoneEnabled         Boolean                   @default(false)
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
   users                      FamilyUser[]
