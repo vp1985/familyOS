@@ -6,7 +6,8 @@ import { addWallDays, fromWallTime, startOfWallDay, wallNow } from "@/lib/local-
 import { sendUnlock, type Catalog, type Gateway } from "@/lib/unlock-gateway";
 import { appUsage, limitsApps, syncAppLimits } from "@/lib/unlock-apps";
 import { getActiveCatalog, isCategoryActive, unlockModules } from "@/lib/unlock-modules";
-import { devicesFor } from "@/lib/unlock-rules";
+import { syncDeviceLocks } from "@/lib/unlock-locks";
+import { devicesFor, ruleDevices } from "@/lib/unlock-rules";
 import { getUnlockTasks, reportTasksDone } from "@/lib/unlocks";
 
 /**
@@ -83,7 +84,7 @@ export async function reserveUnlock(actor: UnlockActor, input: UnlockRequest, ca
 
     if (!byParent) {
       const rule = member.unlockRules[0];
-      if (!rule?.deviceIds.includes(device.id)) return { error: "unlock-not-allowed" as const };
+      if (!rule || !ruleDevices(rule, category, catalog).some((entry) => entry.id === device.id)) return { error: "unlock-not-allowed" as const };
       if (own.includes("unknown")) return { error: "unlock-unclear" as const };
       const today = unlocks.filter((unlock) => unlock.startsAt >= todayStart(now) && !unlock.byParent);
       const mine = today.filter((unlock) => unlock.familyMemberId === childId && unlock.category === category.id);
@@ -178,7 +179,7 @@ export async function getUnlockPageData(now = new Date()) {
   const categories = allCategories.filter((category) => isCategoryActive(category, modules));
   const today = unlocks.filter((unlock) => unlock.startsAt >= todayStart(now));
   // Sieht ein Kind die Seite, ist nur sein Profil geladen. Abgeglichen wird deshalb nur bei den Eltern.
-  const appsPending = catalog && !isChild ? await syncAppLimits(members, categories, catalog) : [];
+  const [appsPending, locksPending] = catalog && !isChild ? await Promise.all([syncAppLimits(members, categories, catalog), syncDeviceLocks(members, categories, catalog)]) : [[], []];
   const booked = today.filter((unlock) => !unlock.byParent && unlock.status !== "failed");
 
   const children = await Promise.all(members.map(async ({ unlockRules, ...child }) => {
@@ -189,7 +190,7 @@ export async function getUnlockPageData(now = new Date()) {
       const mine = booked.filter((unlock) => unlock.familyMemberId === child.id && unlock.category === category.id);
       const used = sumMinutes(mine);
       const left = Math.max(0, rule.minutesPerDay - used);
-      const devices = (catalog ? devicesFor(category, catalog) : []).filter((device) => rule.deviceIds.includes(device.id)).map((device) => {
+      const devices = (catalog ? ruleDevices(rule, category, catalog) : []).map((device) => {
         const running = runningUntil(unlocks.filter((unlock) => unlock.category === category.id && unlock.deviceId === device.id && unlock.endsAt > now), now);
         const limit = limits.find((entry) => entry.deviceId === device.id);
         const deviceLeft = limit ? limit.minutesPerDay - sumMinutes(booked.filter((unlock) => unlock.deviceId === device.id)) : Infinity;
@@ -207,7 +208,7 @@ export async function getUnlockPageData(now = new Date()) {
     };
   }));
   return {
-    isChild, catalog, children, appsPending,
+    isChild, catalog, children, appsPending, locksPending,
     categories: categories.map((category) => ({ id: category.id, name: category.name, services: category.services, apps: category.apps, devices: catalog ? devicesFor(category, catalog) : [] })),
     limits: Object.fromEntries(limits.map((limit) => [limit.deviceId, limit.minutesPerDay])),
   };

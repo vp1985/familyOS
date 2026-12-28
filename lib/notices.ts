@@ -10,7 +10,7 @@ const errorMessages: Record<string, string> = {
   "unlock-device-limit": "Für dieses Gerät ist heute keine Zeit mehr übrig.",
   "unlock-unclear": "Die letzte Freischaltung ist noch nicht bestätigt. Es wurde keine weitere gesendet.",
   "unlock-other-family": "Freischalten ist schon in einer anderen Familie auf diesem Server eingeschaltet. Das geht nur in einer.",
-  "unlock-apps-offline": "Ausgeschaltet. Family Access war aber nicht erreichbar, die App-Limits gelten dort noch. Schalte Family Link später kurz ein und wieder aus.",
+  "unlock-release-offline": "Ausgeschaltet. Family Access war aber nicht erreichbar, App-Limits oder Sperren gelten dort noch. Schalte das Modul später kurz ein und wieder aus.",
   "unlock-app-taken": "Eine dieser Apps gehört schon zu einer anderen Kategorie.",
   "unlock-account-taken": "Dieses Family-Link-Konto gehört schon zu einem anderen Kind.",
   "invalid-unlock-category": "Eine Kategorie braucht einen Namen und Dienste. Handyzeit lässt sich nicht mit anderen Diensten mischen.",

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { createSession } from "@/lib/auth";
 import { clearLoginAttempts, isLoginBlocked, recordFailedLogin } from "@/lib/login-throttle";
 import { hashPassword, normalizeEmail, verifyPassword } from "@/lib/auth-utils";
-import { gatewayConfig, sendAppLimits } from "@/lib/unlock-gateway";
+import { gatewayConfig, sendAppLimits, sendDeviceLocks } from "@/lib/unlock-gateway";
 import { saveUnlockModules } from "@/lib/unlock-modules";
 import { requireFamilyAdmin } from "@/lib/family-context";
 
@@ -275,10 +275,14 @@ export async function updateModuleSettingsAction(formData: FormData) {
   });
 
   const unlockPhoneEnabled = enabled("unlockPhoneEnabled");
-  const saved = await saveUnlockModules(context.family.id, { unlockDnsEnabled: enabled("unlockDnsEnabled"), unlockPhoneEnabled });
-  // Ohne das Modul könnte niemand mehr freischalten, darum kommen die früheren App-Limits zurück.
-  const released = !saved || unlockPhoneEnabled || !context.family.unlockPhoneEnabled || !gatewayConfig() || await sendAppLimits({});
+  const unlockDnsEnabled = enabled("unlockDnsEnabled");
+  const saved = await saveUnlockModules(context.family.id, { unlockDnsEnabled, unlockPhoneEnabled });
+  // Ohne das Modul könnte niemand mehr freischalten, darum kommen die früheren App-Limits zurück und die Sperren fallen weg.
+  const released = !saved || !gatewayConfig() || !(await Promise.all([
+    unlockPhoneEnabled || !context.family.unlockPhoneEnabled || sendAppLimits({}),
+    unlockDnsEnabled || !context.family.unlockDnsEnabled || sendDeviceLocks({}),
+  ])).includes(false);
 
   revalidatePath("/app", "layout");
-  redirect(`/app/settings?${!saved ? "error=unlock-other-family" : released ? "saved=1" : "error=unlock-apps-offline"}`);
+  redirect(`/app/settings?${!saved ? "error=unlock-other-family" : released ? "saved=1" : "error=unlock-release-offline"}`);
 }

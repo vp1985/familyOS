@@ -111,7 +111,7 @@ function ParentView({ children: kids, categories, catalog }: { children: UnlockC
           </div>
         ) : null}>
           {child.rules.length === 0 ? <Hint>Darf sich noch nichts selbst freischalten.</Hint> : <p className="px-1 text-xs text-slate-500">Selbst freischalten von {child.unlockFrom} bis {child.unlockUntil} Uhr</p>}
-          {child.rules.map((rule) => <Row key={rule.id} title={rule.categoryName} detail={[rule.devices.map((device) => device.name).join(", "), !rule.limitsApps ? null : rule.baseMinutes > 0 ? `Apps ohne Freischalten: ${rule.baseMinutes} Min.` : "Apps ohne Freischalten gesperrt"].filter(Boolean).join(" · ")} end={<span className="tabular-nums">{rule.used} von {rule.minutesPerDay} Min.</span>} />)}
+          {child.rules.map((rule) => <Row key={rule.id} title={rule.categoryName} detail={[rule.devices.map((device) => device.name).join(", "), rule.locked && catalog?.locks ? "sonst gesperrt" : null, !rule.limitsApps ? null : rule.baseMinutes > 0 ? `Apps ohne Freischalten: ${rule.baseMinutes} Min.` : "Apps ohne Freischalten gesperrt"].filter(Boolean).join(" · ")} end={<span className="tabular-nums">{rule.used} von {rule.minutesPerDay} Min.</span>} />)}
           {child.tasks.length > 0 ? <Row className="bg-amber-50" title={`Gesperrt bis: ${child.tasks.map((task) => task.title).join(", ")}`} /> : null}
           {child.unlocks.length > 0 ? <h4 className="px-1 pt-2 text-sm font-semibold text-slate-700">Heute</h4> : null}
           <TodayList unlocks={child.unlocks} />
@@ -124,7 +124,7 @@ function ParentView({ children: kids, categories, catalog }: { children: UnlockC
 }
 
 export default async function UnlockPage() {
-  const { isChild, catalog, children, categories, limits, appsPending } = await getUnlockPageData();
+  const { isChild, catalog, children, categories, limits, appsPending, locksPending } = await getUnlockPageData();
   return (
     <div className="space-y-5">
       <PageHeader title="Freischalten" description={isChild ? undefined : "Was sich Kinder pro Tag selbst freischalten dürfen, je Kategorie."} actions={!isChild && catalog ? (
@@ -136,6 +136,7 @@ export default async function UnlockPage() {
       {!isChild && catalog && categories.length === 0 ? <Hint>Lege zuerst unter „Kategorien“ fest, was sich freischalten lässt.</Hint> : null}
       {children.some((child) => child.unlocks.some((unlock) => unlock.status === "pending")) ? <RefreshWhilePending /> : null}
       {appsPending.length > 0 ? <Hint>App-Limits werden noch übernommen: {appsPending.join(", ")}. Das dauert bis zu drei Minuten. Steht es länger hier, erreicht Family Access Home Assistant nicht.</Hint> : null}
+      {locksPending.length > 0 ? <Hint>Sperren werden noch übernommen: {locksPending.join("; ")}. Das dauert bis zu zwei Minuten. Steht es länger hier, ist ein DNS-Server nicht erreichbar oder das Gerät lässt sich dort nicht sperren.</Hint> : null}
       {!isChild && !catalog ? <Hint>Family Access ist gerade nicht erreichbar. Regeln und Freischalten gehen erst wieder, wenn die Verbindung steht.</Hint> : null}
       {isChild ? children.map((child) => <ChildView key={child.id} child={child} reachable={catalog !== null} />) : <ParentView catalog={catalog} categories={categories}>{children}</ParentView>}
     </div>

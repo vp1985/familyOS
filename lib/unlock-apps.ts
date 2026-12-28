@@ -1,12 +1,13 @@
 import { sendAppLimits, type AppLimits, type Catalog } from "@/lib/unlock-gateway";
+import { ruleDevices } from "@/lib/unlock-rules";
 
 /** Tageslimits einzelner Apps am Handy. Family Link führt sie je Kind, nicht je Gerät. */
 type Child = { unlockAccount: string | null; unlockRules: { categoryId: string; deviceIds: string[]; baseMinutes: number }[] };
-type Category = { id: string; apps: string[] };
+type Category = { id: string; services: string[]; apps: string[] };
 
 /** Ein Limit gibt es nur, wo das Kind die Kategorie auf einem eigenen Gerät freischalten darf. Sonst ließe es sich nie anheben. */
-export function limitsApps(rule: { deviceIds: string[] }, category: { apps: string[] }, account: string | null, catalog: Catalog) {
-  return account !== null && category.apps.length > 0 && catalog.devices.some((device) => device.account === account && rule.deviceIds.includes(device.id));
+export function limitsApps(rule: { deviceIds: string[] }, category: { services: string[]; apps: string[] }, account: string | null, catalog: Catalog) {
+  return account !== null && category.apps.length > 0 && ruleDevices(rule, category, catalog).some((device) => device.account === account);
 }
 
 export function wantedLimits(children: Child[], categories: Category[], catalog: Catalog): AppLimits {
