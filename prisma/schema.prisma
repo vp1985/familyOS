@@ -2003,6 +2003,8 @@ model UnlockRule {
   timesPerDay     Int?
   /// So lange geht jede App der Kategorie am Tag ohne Freischalten.
   baseMinutes     Int      @default(0)
+  /// Ohne Freischalten per DNS gesperrt.
+  locked          Boolean  @default(false)
 
   family   Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
   member   FamilyMember   @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)

@@ -21,7 +21,7 @@ export function limitCatalog(catalog: Catalog, modules: UnlockModules): Catalog 
   const services = catalog.services.filter((service) => service.kind === "phone" ? modules.phone : modules.dns);
   const known = new Set(services.map((service) => service.id));
   const devices = catalog.devices.map((device) => ({ ...device, ...(modules.phone ? {} : { account: null }), services: device.services.filter((id) => known.has(id)) }));
-  return { ...catalog, services, accounts: modules.phone ? catalog.accounts : [], devices: devices.filter((device) => device.services.length > 0) };
+  return { ...catalog, services, accounts: modules.phone ? catalog.accounts : [], ...(modules.dns ? {} : { locks: undefined, lockPending: [] }), devices: devices.filter((device) => device.services.length > 0) };
 }
 
 /** Nur darüber wird geschaltet und eingestellt, deshalb gelten die Schalter auch am Server. */

@@ -23,6 +23,7 @@ test("Dienste, Geräte und Kategorien eines ausgeschalteten Moduls verschwinden"
   const dns = unlockModules(family(true, false), true);
   assert.deepEqual(limitCatalog(fakeCatalog, dns).devices.map((device) => device.id), ["tablet-mika", "konsole", "tv"]);
   assert.deepEqual([limitCatalog(fakeCatalog, dns).accounts, limitCatalog(fakeCatalog, dns).devices[0].account], [[], null], "App-Limits gehören zu Family Link");
+  assert.deepEqual([limitCatalog(fakeCatalog, dns).locks, limitCatalog(fakeCatalog, unlockModules(family(false, true), true)).locks], [{}, undefined], "Sperren gehören zu DNS");
   assert.deepEqual([["phone"], ["netflix"]].map((services) => isCategoryActive({ services }, dns)), [false, true]);
   assert.deepEqual(limitCatalog(fakeCatalog, unlockModules(family(true, true), true)), fakeCatalog);
 });

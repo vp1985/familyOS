@@ -12,17 +12,22 @@ const catalogSchema = z.object({
   /** Obergrenze von Family Access je Gerät und Dienst. */
   dailyMinutes: z.number().int().min(1).max(1440),
   services: z.array(z.object({ id, name, kind: z.enum(["phone", "service"]) })).max(50),
-  devices: z.array(z.object({ id, name, owner: name, services: z.array(id), account: id.nullish() })).max(100),
+  devices: z.array(z.object({ id, name, owner: name, services: z.array(id), account: id.nullish(), ownerId: id.nullish() })).max(100),
   /** Family-Link-Konten der Kinder. Leer, solange Family Access keine App-Limits setzen kann. */
   accounts: z.array(z.object({
     id, name, synced: z.boolean(), limits: appLimits,
     apps: z.array(z.object({ id: z.string().max(150), name: z.string(), today: z.number(), week: z.number() })),
   })).max(30).default([]),
+  /** Ohne Freischalten gesperrte Dienste je Gerät oder Kind. Fehlt, wenn Family Access das nicht kann. */
+  locks: z.record(z.string(), z.array(z.string())).optional(),
+  /** Geräte, auf denen die Sperren noch nicht stimmen. */
+  lockPending: z.array(z.string()).default([]),
 });
 export type Catalog = z.infer<typeof catalogSchema>;
 export type UnlockOrder = { key: string; services: string[]; device: string; minutes: number; apps?: string[] };
 /** Grundzeit je Konto und App. */
 export type AppLimits = Record<string, Record<string, number>>;
+export type DeviceLocks = Record<string, string[]>;
 export type UnlockOutcome = { status: "confirmed"; endsAt: Date } | { status: "failed" | "unknown" };
 export type Gateway = (order: UnlockOrder) => Promise<UnlockOutcome>;
 
@@ -61,17 +66,21 @@ export async function getCatalog(): Promise<Catalog | null> {
   }
 }
 
-/** Ersetzt alle Grundzeiten. Das darf wiederholt werden, weil feste Werte und keine Zuschläge gesendet werden. */
-export async function sendAppLimits(limits: AppLimits) {
+/** Ersetzt den ganzen Stand. Das darf wiederholt werden, weil Sollwerte und keine Zuschläge gesendet werden. */
+async function replace(path: string, body: object) {
   const config = gatewayConfig();
   if (!config) return false;
   try {
-    return (await request(config, 5, { method: "POST", body: JSON.stringify({ limits }) }, "/apps")).ok;
+    const response = await request(config, 5, { method: "POST", body: JSON.stringify(body) }, path);
+    // 404: Family Access ist nicht mehr verbunden und hat dann selbst alles zurückgenommen.
+    return response.ok || response.status === 404;
   } catch (error) {
-    console.error("App-Limits nicht übernommen:", (error as Error).name);
+    console.error(`Family Access ${path} nicht übernommen:`, (error as Error).name);
     return false;
   }
 }
+export const sendAppLimits = (limits: AppLimits) => replace("/apps", { limits });
+export const sendDeviceLocks = (locks: DeviceLocks) => replace("/locks", { locks });
 
 /** Sendet genau einmal. Bonuszeit addiert sich, darum gilt alles ohne klare Antwort als unklar und wird nie wiederholt. */
 export const sendUnlock: Gateway = async (order) => {

@@ -12,6 +12,11 @@ export function devicesFor(category: { services: string[] }, catalog: Catalog) {
   return category.services.length === 0 ? [] : catalog.devices.filter((device) => category.services.every((service) => device.services.includes(service)));
 }
 
+/** Geräte einer Regel. Sie kann Geräte einzeln nennen oder alle eines Kindes, dann auch später dazugekommene. */
+export function ruleDevices(rule: { deviceIds: string[] }, category: { services: string[] }, catalog: Catalog) {
+  return devicesFor(category, catalog).filter((device) => rule.deviceIds.includes(device.id) || (device.ownerId && rule.deviceIds.includes(device.ownerId)));
+}
+
 const SUGGESTIONS: [string, string[], string[]][] = [
   ["Handyzeit", ["phone"], []],
   ["Social Media", ["social-media"], ["com.instagram.android", "com.zhiliaoapp.musically", "com.pinterest", "com.facebook.katana"]],
@@ -20,10 +25,12 @@ const SUGGESTIONS: [string, string[], string[]][] = [
   ["Filme und Serien", ["netflix", "prime-video"], ["com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient"]],
   ["Roblox", ["roblox"], ["com.roblox.client"]],
   ["PlayStation", ["playstation"], []],
+  ["KI", ["claude", "chatgpt", "gemini", "copilot"], ["com.anthropic.claude", "com.openai.chatgpt", "com.google.android.apps.bard", "com.microsoft.copilot"]],
 ];
 const APP_NAMES: Record<string, string> = {
   "com.instagram.android": "Instagram", "com.zhiliaoapp.musically": "TikTok", "com.pinterest": "Pinterest", "com.facebook.katana": "Facebook", "com.snapchat.android": "Snapchat",
   "com.google.android.youtube": "YouTube", "com.netflix.mediaclient": "Netflix", "com.amazon.avod.thirdpartyclient": "Prime Video", "com.roblox.client": "Roblox",
+  "com.anthropic.claude": "Claude", "com.openai.chatgpt": "ChatGPT", "com.google.android.apps.bard": "Gemini", "com.microsoft.copilot": "Copilot",
 };
 
 /** Alle Apps der Kinderhandys und dazu die schon zugeordneten, auch wenn sie gerade nirgends installiert sind. */
@@ -77,9 +84,9 @@ export function parseUnlockRules(formData: FormData, categories: Category[], cat
     const deviceIds = all("device");
     const [durations, extendDurations] = [all("duration"), all("extend")].map((list) => list.map(Number).sort((a, b) => a - b));
     const usable = devicesFor(category, catalog);
-    if (deviceIds.length === 0 || !deviceIds.every((id) => usable.some((device) => device.id === id))) return null;
+    if (deviceIds.length === 0 || !deviceIds.every((id) => usable.some((device) => device.id === id || device.ownerId === id))) return null;
     if (![...durations, ...extendDurations].every((minutes) => catalog.durations.includes(minutes)) || !durations.some((minutes) => minutes <= minutesPerDay)) return null;
-    rules.push({ categoryId: category.id, deviceIds, minutesPerDay, durations, extendDurations, timesPerDay: timesPerDay || null, baseMinutes });
+    rules.push({ categoryId: category.id, deviceIds, minutesPerDay, durations, extendDurations, timesPerDay: timesPerDay || null, baseMinutes, locked: formData.has(`locked|${category.id}`) });
   }
   return { unlockFrom, unlockUntil, rules };
 }

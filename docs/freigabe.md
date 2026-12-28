@@ -15,7 +15,7 @@ Eine Adresse bei Family Access, `/api/familyos`, nur über HTTPS und mit `Author
 
 | Anfrage | Antwort |
 |---|---|
-| `GET` | `{"durations":[30,60],"dailyMinutes":240,"services":[{"id","name","kind":"phone" oder "service"}],"devices":[{"id","name","owner","services":["<id>"],"account"}],"accounts":[…]}` |
+| `GET` | `{"durations":[30,60],"dailyMinutes":240,"services":[{"id","name","kind":"phone" oder "service"}],"devices":[{"id","name","owner","services":["<id>"],"account","ownerId"}],"accounts":[…],"locks":{…},"lockPending":["<Gerät>"]}` |
 | `POST {"key","services":["<id>"],"device","minutes","apps"}` | `{"status":"confirmed","endsAt"}`, `{"status":"failed"}` oder `{"status":"unknown"}` |
 
 - `failed` und `4xx` heißen: sicher nichts geschaltet. FamilyOS gibt die Minuten zurück. Alles andere ohne klare Antwort gilt als `unknown`.
@@ -30,6 +30,12 @@ App-Limits gehören dazu, sobald `accounts` nicht leer ist:
 - Ein Konto: `{"id","name","synced","limits":{"<Paket>":Minuten},"apps":[{"id":"<Paket>","name","today","week"}]}`. `today` und `week` sind genutzte Minuten. `synced: false` heißt: Family Link zeigt die gewünschten Limits noch nicht.
 - `account` am Gerät nennt das Konto, dem es gehört, sonst `null`. Nur dann darf eine Freischaltung `apps` mitschicken, die Pakete der Kategorie. Ihr Limit ist bis `endsAt` Grundzeit plus alle heute freigeschalteten Minuten, danach wieder die Grundzeit.
 - `POST /api/familyos/apps` mit `{"limits":{"<Konto>":{"<Paket>":0}}}` ersetzt alle Grundzeiten. Was fehlt, bekommt sein früheres Limit zurück. FamilyOS sendet das, sobald `limits` beim Öffnen von „Freischalten“ durch Eltern abweicht, und beim Ausschalten von Family Link leer. Wiederholen ist erlaubt.
+
+Sperren gehören dazu, sobald es `locks` gibt:
+
+- `POST /api/familyos/locks` mit `{"locks":{"<Ziel>":["<Dienst>"]}}` ersetzt alle Sperren. Ein Ziel ist ein Gerät oder die `ownerId` eines Kindes, dann gilt es für alle seine Geräte, auch spätere. `ownerId` ist bei gemeinsamen Geräten `null`. Unbekannte Ziele lehnt Family Access mit `400` ab.
+- Eine Freischaltung öffnet die Sperre bis `endsAt`. `locks` im `GET` ist der gespeicherte Stand, `lockPending` nennt Geräte, auf denen er noch nicht gilt.
+- FamilyOS sendet wie bei den App-Limits: bei Abweichung, und leer beim Ausschalten von DNS.
 
 Zum Entwickeln gibt es eine nachgebaute Gegenstelle: `npx tsx tests/fake-family-access.ts`.
 

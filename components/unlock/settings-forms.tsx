@@ -22,6 +22,11 @@ function Choices({ legend, name, options, selected }: { legend: string; name: st
   );
 }
 
+/** „Alle Geräte von …“ gilt auch für Geräte, die später dazukommen. */
+function ownerChoices(category: UnlockCategoryView) {
+  return [...new Map(category.devices.flatMap((device) => device.ownerId ? [[device.ownerId, device.owner] as const] : []))].map(([value, owner]) => ({ value, label: `Alle Geräte von ${owner}` }));
+}
+
 export function RulesForm({ child, categories, catalog }: { child: UnlockChild; categories: UnlockCategoryView[]; catalog: Catalog }) {
   const minutes = catalog.durations.map((value) => ({ value: String(value), label: `${value} Min.` }));
   const usable = categories.filter((category) => category.devices.length > 0);
@@ -54,7 +59,13 @@ export function RulesForm({ child, categories, catalog }: { child: UnlockChild; 
               {catalog.accounts.length > 0 && category.apps.length > 0 ? (
                 <FormField label="Je App ohne Freischalten" name={`base|${category.id}`} type="number" min="0" max="480" placeholder="0" defaultValue={rule?.baseMinutes || undefined} hint="Minuten am Tag für jede App. Leer heißt: ohne Freischalten gesperrt. Zu Hause sperrt zusätzlich das DNS." />
               ) : rule ? <input type="hidden" name={`base|${category.id}`} value={rule.baseMinutes} /> : null}
-              <Choices legend="Geräte" name={`device|${category.id}`} options={category.devices.map((device) => ({ value: device.id, label: `${device.owner}, ${device.name}` }))} selected={rule?.deviceIds ?? []} />
+              <Choices legend="Geräte" name={`device|${category.id}`} options={[...ownerChoices(category), ...category.devices.map((device) => ({ value: device.id, label: `${device.owner}, ${device.name}` }))]} selected={rule?.deviceIds ?? []} />
+              {catalog.locks && !category.services.includes("phone") ? (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" name={`locked|${category.id}`} defaultChecked={rule?.locked ?? true} className="mt-0.5 size-4 shrink-0" />
+                  <span>Ohne Freischalten gesperrt<span className="block text-xs text-slate-500">Auf allen gewählten Geräten zu Hause, bei gemeinsamen Geräten also für alle. Unterwegs sperrt das DNS nicht.</span></span>
+                </label>
+              ) : rule?.locked ? <input type="hidden" name={`locked|${category.id}`} value="on" /> : null}
               <Choices legend="Auswahl beim ersten Mal am Tag" name={`duration|${category.id}`} options={minutes} selected={rule?.durations.map(String) ?? ["15", "30"]} />
               <Choices legend="Danach verlängern um (leer: nur einmal am Tag)" name={`extend|${category.id}`} options={minutes} selected={rule?.extendDurations.map(String) ?? []} />
             </div>

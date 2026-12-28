@@ -52,6 +52,7 @@ Eingeschaltet wird das unter **Einstellungen → Module**, getrennt für Family 
 
 - **Kategorien** legen Eltern selbst an, z. B. „Social Media“ oder „Filme und Serien“, und ordnen ihnen Dienste zu.
 - **Je Kind und Kategorie:** Geräte, Minuten pro Tag, die Auswahl beim ersten Mal am Tag, die Auswahl zum Verlängern und wie oft es geht. Dazu je Kind die erlaubte Uhrzeit.
+- **Ohne Freischalten gesperrt:** Ist das in der Regel angekreuzt, sperrt Family Access die Dienste der Kategorie auf den gewählten Geräten per DNS, bis jemand sie freischaltet, z. B. Claude und ChatGPT. „Alle Geräte von …“ gilt auch für später dazugekommene. Das wirkt nur zu Hause. Ohne das Modul DNS sind die Sperren aufgehoben.
 - **Je Gerät:** eine Obergrenze für alle Kinder zusammen, z. B. für den Fernseher. Die Minuten zählen für das Kind, das freischaltet.
 - **Apps am Handy:** Zu einer Kategorie gehören auch Apps, z. B. Instagram. Ihr Tageslimit in Family Link steht auf der Grundzeit, normalerweise 0, steigt beim Freischalten um die Minuten und fällt danach zurück. Das wirkt auch unterwegs. Es gilt für Kinder mit zugeordnetem Family-Link-Konto, einer Regel für die Kategorie und einem eigenen Gerät darin. Freischalten auf dem Fernseher öffnet die App am Handy nicht.
 - **Statistik:** freigeschaltete Minuten heute und in den letzten 7 Tagen, dazu die am Handy genutzten Minuten der zugeordneten Apps.
