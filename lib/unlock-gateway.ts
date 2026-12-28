@@ -6,15 +6,23 @@ import { z } from "zod";
  */
 const id = z.string().regex(/^[^|]{1,64}$/);
 const name = z.string().trim().min(1).max(80);
+const appLimits = z.record(z.string(), z.number().int());
 const catalogSchema = z.object({
   durations: z.array(z.number().int().min(1).max(480)).min(1).max(20),
   /** Obergrenze von Family Access je Gerät und Dienst. */
   dailyMinutes: z.number().int().min(1).max(1440),
   services: z.array(z.object({ id, name, kind: z.enum(["phone", "service"]) })).max(50),
-  devices: z.array(z.object({ id, name, owner: name, services: z.array(id) })).max(100),
+  devices: z.array(z.object({ id, name, owner: name, services: z.array(id), account: id.nullish() })).max(100),
+  /** Family-Link-Konten der Kinder. Leer, solange Family Access keine App-Limits setzen kann. */
+  accounts: z.array(z.object({
+    id, name, synced: z.boolean(), limits: appLimits,
+    apps: z.array(z.object({ id: z.string().max(150), name: z.string(), today: z.number(), week: z.number() })),
+  })).max(30).default([]),
 });
 export type Catalog = z.infer<typeof catalogSchema>;
-export type UnlockOrder = { key: string; services: string[]; device: string; minutes: number };
+export type UnlockOrder = { key: string; services: string[]; device: string; minutes: number; apps?: string[] };
+/** Grundzeit je Konto und App. */
+export type AppLimits = Record<string, Record<string, number>>;
 export type UnlockOutcome = { status: "confirmed"; endsAt: Date } | { status: "failed" | "unknown" };
 export type Gateway = (order: UnlockOrder) => Promise<UnlockOutcome>;
 
@@ -33,8 +41,8 @@ export function gatewayConfig(env: Partial<Record<string, string>> = process.env
   return { url: new URL("/api/familyos", url), token };
 }
 
-function request(config: NonNullable<ReturnType<typeof gatewayConfig>>, seconds: number, init: RequestInit = {}) {
-  return fetch(config.url, {
+function request(config: NonNullable<ReturnType<typeof gatewayConfig>>, seconds: number, init: RequestInit = {}, path = "") {
+  return fetch(config.url + path, {
     ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(seconds * 1000),
     headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
   });
@@ -50,6 +58,18 @@ export async function getCatalog(): Promise<Catalog | null> {
   } catch (error) {
     console.error("Family Access nicht erreichbar:", (error as Error).name);
     return null;
+  }
+}
+
+/** Ersetzt alle Grundzeiten. Das darf wiederholt werden, weil feste Werte und keine Zuschläge gesendet werden. */
+export async function sendAppLimits(limits: AppLimits) {
+  const config = gatewayConfig();
+  if (!config) return false;
+  try {
+    return (await request(config, 5, { method: "POST", body: JSON.stringify({ limits }) }, "/apps")).ok;
+  } catch (error) {
+    console.error("App-Limits nicht übernommen:", (error as Error).name);
+    return false;
   }
 }
 
