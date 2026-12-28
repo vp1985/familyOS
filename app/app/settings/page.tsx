@@ -36,7 +36,7 @@ export default async function SettingsPage() {
         <Panel title="Module">
           <form action={updateModuleSettingsAction} className="grid gap-3">
             <Option name="renovationModuleEnabled" checked={family.renovationModuleEnabled} title="Renovierungsmodul aktivieren">Räume, Grundrisse, Material, Kosten und Renovierungsaufgaben als eigener Bereich.</Option>
-            <Option name="unlockPhoneEnabled" checked={family.unlockPhoneEnabled} title="Family Link: Handyzeit freischalten">Kinder und Eltern verlängern die Handyzeit.{unlockHint}</Option>
+            <Option name="unlockPhoneEnabled" checked={family.unlockPhoneEnabled} title="Family Link: Handyzeit freischalten">Kinder und Eltern verlängern die Handyzeit. Dazu kommen Limits für einzelne Apps.{unlockHint}</Option>
             <Option name="unlockDnsEnabled" checked={family.unlockDnsEnabled} title="DNS: Internetdienste freischalten">Zum Beispiel Social Media, YouTube oder Spiele, je Gerät.{unlockHint}</Option>
             <Button type="submit" className="justify-self-start">Speichern</Button>
           </form>

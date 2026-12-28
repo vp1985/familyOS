@@ -55,6 +55,7 @@ function ChildView({ child, reachable }: { child: UnlockChild; reachable: boolea
           {reachable && child.open ? child.rules.map((rule) => (
             <article key={rule.id} className="grid gap-3 rounded-2xl bg-slate-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-lg font-bold text-slate-950">{rule.categoryName}</h4><Badge tone={rule.left > 0 ? "green" : "slate"}>noch {rule.left} von {rule.minutesPerDay} Min.</Badge></div>
+              {rule.limitsApps && rule.baseMinutes > 0 ? <p className="text-sm text-slate-600">Ohne Freischalten: {rule.baseMinutes} Min. je App am Tag.</p> : null}
               {rule.devices.length === 0 ? <p className="text-sm text-slate-600">Das Gerät ist gerade nicht verfügbar.</p> : null}
               {rule.devices.map((device) => (
                 <form key={device.id} action={startUnlockAction} className="grid gap-2">
@@ -72,7 +73,8 @@ function ChildView({ child, reachable }: { child: UnlockChild; reachable: boolea
       <Panel title="Heute">
         {child.unlocks.length === 0 ? <Hint>Heute noch nichts freigeschaltet.</Hint> : null}
         <TodayList unlocks={child.unlocks} />
-        {child.stats.length > 0 ? <UnlockStats stats={child.stats} /> : null}
+        {child.stats.length > 0 ? <UnlockStats title="Freigeschaltet" stats={child.stats} /> : null}
+        {child.usage.length > 0 ? <UnlockStats title="Apps genutzt" stats={child.usage} /> : null}
       </Panel>
     </div>
   );
@@ -109,11 +111,12 @@ function ParentView({ children: kids, categories, catalog }: { children: UnlockC
           </div>
         ) : null}>
           {child.rules.length === 0 ? <Hint>Darf sich noch nichts selbst freischalten.</Hint> : <p className="px-1 text-xs text-slate-500">Selbst freischalten von {child.unlockFrom} bis {child.unlockUntil} Uhr</p>}
-          {child.rules.map((rule) => <Row key={rule.id} title={rule.categoryName} detail={rule.devices.map((device) => device.name).join(", ")} end={<span className="tabular-nums">{rule.used} von {rule.minutesPerDay} Min.</span>} />)}
+          {child.rules.map((rule) => <Row key={rule.id} title={rule.categoryName} detail={[rule.devices.map((device) => device.name).join(", "), !rule.limitsApps ? null : rule.baseMinutes > 0 ? `Apps ohne Freischalten: ${rule.baseMinutes} Min.` : "Apps ohne Freischalten gesperrt"].filter(Boolean).join(" · ")} end={<span className="tabular-nums">{rule.used} von {rule.minutesPerDay} Min.</span>} />)}
           {child.tasks.length > 0 ? <Row className="bg-amber-50" title={`Gesperrt bis: ${child.tasks.map((task) => task.title).join(", ")}`} /> : null}
           {child.unlocks.length > 0 ? <h4 className="px-1 pt-2 text-sm font-semibold text-slate-700">Heute</h4> : null}
           <TodayList unlocks={child.unlocks} />
-          {child.stats.length > 0 ? <UnlockStats stats={child.stats} /> : null}
+          {child.stats.length > 0 ? <UnlockStats title="Freigeschaltet" stats={child.stats} /> : null}
+          {child.usage.length > 0 ? <UnlockStats title="Apps genutzt" stats={child.usage} /> : null}
         </Panel>
       ))}
     </div>
@@ -121,7 +124,7 @@ function ParentView({ children: kids, categories, catalog }: { children: UnlockC
 }
 
 export default async function UnlockPage() {
-  const { isChild, catalog, children, categories, limits } = await getUnlockPageData();
+  const { isChild, catalog, children, categories, limits, appsPending } = await getUnlockPageData();
   return (
     <div className="space-y-5">
       <PageHeader title="Freischalten" description={isChild ? undefined : "Was sich Kinder pro Tag selbst freischalten dürfen, je Kategorie."} actions={!isChild && catalog ? (
@@ -132,6 +135,7 @@ export default async function UnlockPage() {
       ) : null} />
       {!isChild && catalog && categories.length === 0 ? <Hint>Lege zuerst unter „Kategorien“ fest, was sich freischalten lässt.</Hint> : null}
       {children.some((child) => child.unlocks.some((unlock) => unlock.status === "pending")) ? <RefreshWhilePending /> : null}
+      {appsPending.length > 0 ? <Hint>App-Limits werden noch übernommen: {appsPending.join(", ")}. Das dauert bis zu drei Minuten. Steht es länger hier, erreicht Family Access Home Assistant nicht.</Hint> : null}
       {!isChild && !catalog ? <Hint>Family Access ist gerade nicht erreichbar. Regeln und Freischalten gehen erst wieder, wenn die Verbindung steht.</Hint> : null}
       {isChild ? children.map((child) => <ChildView key={child.id} child={child} reachable={catalog !== null} />) : <ParentView catalog={catalog} categories={categories}>{children}</ParentView>}
     </div>

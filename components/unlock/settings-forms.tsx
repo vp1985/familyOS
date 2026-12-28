@@ -1,11 +1,11 @@
 import { addSuggestedCategoriesAction, deleteUnlockCategoryAction, saveDeviceLimitsAction, saveUnlockCategoryAction, saveUnlockRulesAction } from "@/app/app/unlock/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
-import { FormField } from "@/components/ui/form-field";
+import { FormField, SelectField } from "@/components/ui/form-field";
 import { Hint } from "@/components/ui/page";
 import type { UnlockCategoryView, UnlockChild } from "@/lib/screen-time";
 import type { Catalog } from "@/lib/unlock-gateway";
-import { suggestedCategories } from "@/lib/unlock-rules";
+import { appChoices, suggestedCategories } from "@/lib/unlock-rules";
 
 function Choices({ legend, name, options, selected }: { legend: string; name: string; options: { value: string; label: string }[]; selected: string[] }) {
   return (
@@ -25,6 +25,7 @@ function Choices({ legend, name, options, selected }: { legend: string; name: st
 export function RulesForm({ child, categories, catalog }: { child: UnlockChild; categories: UnlockCategoryView[]; catalog: Catalog }) {
   const minutes = catalog.durations.map((value) => ({ value: String(value), label: `${value} Min.` }));
   const usable = categories.filter((category) => category.devices.length > 0);
+  const account = child.unlockAccount ?? catalog.accounts.find((entry) => entry.name.toLowerCase() === child.name.toLowerCase())?.id ?? "";
   return (
     <form action={saveUnlockRulesAction} className="grid gap-4">
       <input type="hidden" name="childId" value={child.id} />
@@ -33,6 +34,12 @@ export function RulesForm({ child, categories, catalog }: { child: UnlockChild; 
         <FormField label="Schluss um" name="unlockUntil" type="time" defaultValue={child.unlockUntil} required />
       </div>
       <p className="text-xs text-slate-500">Jede Freischaltung muss bis „Schluss um“ enden.</p>
+      {catalog.accounts.length > 0 ? (
+        <SelectField label="Family-Link-Konto" name="account" defaultValue={account} hint="Damit gelten die App-Limits auf den eigenen Geräten des Kindes.">
+          <option value="">keins, keine App-Limits</option>
+          {catalog.accounts.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+        </SelectField>
+      ) : null}
       {usable.length === 0 ? <Hint>Lege zuerst Kategorien an.</Hint> : null}
       {usable.map((category) => {
         const rule = child.rules.find((entry) => entry.categoryId === category.id);
@@ -44,6 +51,9 @@ export function RulesForm({ child, categories, catalog }: { child: UnlockChild; 
                 <FormField label="Minuten pro Tag" name={`minutes|${category.id}`} type="number" min="0" max="480" placeholder="nicht erlaubt" defaultValue={rule?.minutesPerDay} />
                 <FormField label="Höchstens so oft" name={`times|${category.id}`} type="number" min="0" max="20" placeholder="egal" defaultValue={rule?.timesPerDay ?? undefined} />
               </div>
+              {catalog.accounts.length > 0 && category.apps.length > 0 ? (
+                <FormField label="Je App ohne Freischalten" name={`base|${category.id}`} type="number" min="0" max="480" placeholder="0" defaultValue={rule?.baseMinutes || undefined} hint="Minuten am Tag für jede App. Leer heißt: ohne Freischalten gesperrt. Zu Hause sperrt zusätzlich das DNS." />
+              ) : rule ? <input type="hidden" name={`base|${category.id}`} value={rule.baseMinutes} /> : null}
               <Choices legend="Geräte" name={`device|${category.id}`} options={category.devices.map((device) => ({ value: device.id, label: `${device.owner}, ${device.name}` }))} selected={rule?.deviceIds ?? []} />
               <Choices legend="Auswahl beim ersten Mal am Tag" name={`duration|${category.id}`} options={minutes} selected={rule?.durations.map(String) ?? ["15", "30"]} />
               <Choices legend="Danach verlängern um (leer: nur einmal am Tag)" name={`extend|${category.id}`} options={minutes} selected={rule?.extendDurations.map(String) ?? []} />
@@ -62,6 +72,13 @@ function CategoryForm({ category, catalog }: { category?: UnlockCategoryView; ca
       {category ? <input type="hidden" name="categoryId" value={category.id} /> : null}
       <FormField label="Name" name="name" maxLength={40} defaultValue={category?.name} required />
       <Choices legend="Gehört dazu" name="service" options={catalog.services.map((service) => ({ value: service.id, label: service.name }))} selected={category?.services ?? []} />
+      {catalog.accounts.length > 0 && !category?.services.includes("phone") ? (
+        <details open={Boolean(category?.apps.length)}>
+          <summary className="min-h-8 cursor-pointer text-sm font-medium text-slate-800">Apps am Handy{category?.apps.length ? `: ${category.apps.length}` : ""}</summary>
+          <p className="mb-2 text-xs text-slate-500">Sie sind ohne Freischalten gesperrt, bei jedem Kind mit einer Regel für diese Kategorie und einem eigenen Gerät darin.</p>
+          <div className="max-h-72 overflow-y-auto"><Choices legend="Apps" name="app" options={appChoices(catalog, category?.apps)} selected={category?.apps ?? []} /></div>
+        </details>
+      ) : null}
       <Button type="submit" size="sm" variant="secondary">{category ? "Ändern" : "Anlegen"}</Button>
     </form>
   );

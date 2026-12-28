@@ -15,8 +15,8 @@ Eine Adresse bei Family Access, `/api/familyos`, nur über HTTPS und mit `Author
 
 | Anfrage | Antwort |
 |---|---|
-| `GET` | `{"durations":[30,60],"dailyMinutes":240,"services":[{"id","name","kind":"phone" oder "service"}],"devices":[{"id","name","owner","services":["<id>"]}]}` |
-| `POST {"key","services":["<id>"],"device","minutes"}` | `{"status":"confirmed","endsAt"}`, `{"status":"failed"}` oder `{"status":"unknown"}` |
+| `GET` | `{"durations":[30,60],"dailyMinutes":240,"services":[{"id","name","kind":"phone" oder "service"}],"devices":[{"id","name","owner","services":["<id>"],"account"}],"accounts":[…]}` |
+| `POST {"key","services":["<id>"],"device","minutes","apps"}` | `{"status":"confirmed","endsAt"}`, `{"status":"failed"}` oder `{"status":"unknown"}` |
 
 - `failed` und `4xx` heißen: sicher nichts geschaltet. FamilyOS gibt die Minuten zurück. Alles andere ohne klare Antwort gilt als `unknown`.
 - FamilyOS sendet jeden `key` genau einmal und wartet bis zu 150 Sekunden. Family Access darf denselben `key` nie zweimal ausführen.
@@ -24,6 +24,12 @@ Eine Adresse bei Family Access, `/api/familyos`, nur über HTTPS und mit `Author
 - Die Kategorien der Eltern kennt nur FamilyOS. Es schickt die Dienste, die dazugehören. `phone` steht immer allein.
 - `dailyMinutes` ist die Obergrenze von Family Access je Gerät und Dienst.
 - Family Access prüft eigene Obergrenzen und beendet Freischaltungen selbst, auch wenn FamilyOS ausfällt.
+
+App-Limits gehören dazu, sobald `accounts` nicht leer ist:
+
+- Ein Konto: `{"id","name","synced","limits":{"<Paket>":Minuten},"apps":[{"id":"<Paket>","name","today","week"}]}`. `today` und `week` sind genutzte Minuten. `synced: false` heißt: Family Link zeigt die gewünschten Limits noch nicht.
+- `account` am Gerät nennt das Konto, dem es gehört, sonst `null`. Nur dann darf eine Freischaltung `apps` mitschicken, die Pakete der Kategorie. Ihr Limit ist bis `endsAt` Grundzeit plus alle heute freigeschalteten Minuten, danach wieder die Grundzeit.
+- `POST /api/familyos/apps` mit `{"limits":{"<Konto>":{"<Paket>":0}}}` ersetzt alle Grundzeiten. Was fehlt, bekommt sein früheres Limit zurück. FamilyOS sendet das, sobald `limits` beim Öffnen von „Freischalten“ durch Eltern abweicht, und beim Ausschalten von Family Link leer. Wiederholen ist erlaubt.
 
 Zum Entwickeln gibt es eine nachgebaute Gegenstelle: `npx tsx tests/fake-family-access.ts`.
 

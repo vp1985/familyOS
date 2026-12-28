@@ -12,16 +12,33 @@ export function devicesFor(category: { services: string[] }, catalog: Catalog) {
   return category.services.length === 0 ? [] : catalog.devices.filter((device) => category.services.every((service) => device.services.includes(service)));
 }
 
-const SUGGESTIONS: [string, string[]][] = [
-  ["Handyzeit", ["phone"]], ["Social Media", ["social-media"]], ["Snapchat", ["snapchat"]], ["YouTube", ["youtube"]],
-  ["Filme und Serien", ["netflix", "prime-video"]], ["Roblox", ["roblox"]], ["PlayStation", ["playstation"]],
+const SUGGESTIONS: [string, string[], string[]][] = [
+  ["Handyzeit", ["phone"], []],
+  ["Social Media", ["social-media"], ["com.instagram.android", "com.zhiliaoapp.musically", "com.pinterest", "com.facebook.katana"]],
+  ["Snapchat", ["snapchat"], ["com.snapchat.android"]],
+  ["YouTube", ["youtube"], ["com.google.android.youtube"]],
+  ["Filme und Serien", ["netflix", "prime-video"], ["com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient"]],
+  ["Roblox", ["roblox"], ["com.roblox.client"]],
+  ["PlayStation", ["playstation"], []],
 ];
+const APP_NAMES: Record<string, string> = {
+  "com.instagram.android": "Instagram", "com.zhiliaoapp.musically": "TikTok", "com.pinterest": "Pinterest", "com.facebook.katana": "Facebook", "com.snapchat.android": "Snapchat",
+  "com.google.android.youtube": "YouTube", "com.netflix.mediaclient": "Netflix", "com.amazon.avod.thirdpartyclient": "Prime Video", "com.roblox.client": "Roblox",
+};
+
+/** Alle Apps der Kinderhandys und dazu die schon zugeordneten, auch wenn sie gerade nirgends installiert sind. */
+export function appChoices(catalog: Catalog, assigned: string[] = []) {
+  const names = new Map(assigned.map((app) => [app, APP_NAMES[app] ?? app]));
+  for (const account of catalog.accounts) for (const app of account.apps) names.set(app.id, app.name);
+  return [...names].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "de"));
+}
 
 /** Vorschläge für Dienste, die angeboten werden und noch in keiner Kategorie stecken. */
-export function suggestedCategories(catalog: Catalog, existing: { services: string[] }[] = []) {
+export function suggestedCategories(catalog: Catalog, existing: { services: string[]; apps?: string[] }[] = []) {
   const used = new Set(existing.flatMap((category) => category.services));
   const known = new Set(catalog.services.map((service) => service.id).filter((id) => !used.has(id)));
-  return SUGGESTIONS.map(([name, services]) => ({ name, services: services.filter((service) => known.has(service)) })).filter((category) => category.services.length > 0);
+  const taken = new Set(existing.flatMap((category) => category.apps ?? []));
+  return SUGGESTIONS.map(([name, services, apps]) => ({ name, services: services.filter((service) => known.has(service)), apps: catalog.accounts.length > 0 ? apps.filter((app) => !taken.has(app)) : [] })).filter((category) => category.services.length > 0);
 }
 
 export function parseCategory(formData: FormData, catalog: Catalog) {
@@ -29,7 +46,11 @@ export function parseCategory(formData: FormData, catalog: Catalog) {
   const services = [...new Set(formData.getAll("service").map(String))];
   const kinds = new Set(services.map((id) => catalog.services.find((service) => service.id === id)?.kind));
   if (!name || name.length > 40 || kinds.size !== 1 || kinds.has(undefined)) return null;
-  return { name, services };
+  // Ohne App-Limits zeigt das Formular keine Apps. Dann bleibt die Zuordnung, wie sie war.
+  if (catalog.accounts.length === 0) return { name, services };
+  const apps = kinds.has("phone") ? [] : [...new Set(formData.getAll("app").map(String))];
+  if (apps.length > 50 || !apps.every((app) => app.length <= 150 && /^[A-Za-z]\w*(\.\w+)+$/.test(app))) return null;
+  return { name, services, apps };
 }
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -50,14 +71,15 @@ export function parseUnlockRules(formData: FormData, categories: Category[], cat
     const all = (name: string) => [...new Set(formData.getAll(`${name}|${category.id}`).map(String))];
     const minutesPerDay = count(formData, `minutes|${category.id}`, 480);
     const timesPerDay = count(formData, `times|${category.id}`, 20);
-    if (Number.isNaN(minutesPerDay) || Number.isNaN(timesPerDay)) return null;
+    const baseMinutes = count(formData, `base|${category.id}`, 480);
+    if ([minutesPerDay, timesPerDay, baseMinutes].some(Number.isNaN)) return null;
     if (minutesPerDay === 0) continue;
     const deviceIds = all("device");
     const [durations, extendDurations] = [all("duration"), all("extend")].map((list) => list.map(Number).sort((a, b) => a - b));
     const usable = devicesFor(category, catalog);
     if (deviceIds.length === 0 || !deviceIds.every((id) => usable.some((device) => device.id === id))) return null;
     if (![...durations, ...extendDurations].every((minutes) => catalog.durations.includes(minutes)) || !durations.some((minutes) => minutes <= minutesPerDay)) return null;
-    rules.push({ categoryId: category.id, deviceIds, minutesPerDay, durations, extendDurations, timesPerDay: timesPerDay || null });
+    rules.push({ categoryId: category.id, deviceIds, minutesPerDay, durations, extendDurations, timesPerDay: timesPerDay || null, baseMinutes });
   }
   return { unlockFrom, unlockUntil, rules };
 }
@@ -82,8 +104,11 @@ export async function saveUnlockRules(formData: FormData) {
   const parsed = parseUnlockRules(formData, shown, catalog);
   if (!parsed) redirect("/app/unlock?error=invalid-unlock-rules");
   const { rules, ...hours } = parsed;
+  const account = formData.get("account")?.toString();
+  if (account && !catalog.accounts.some((entry) => entry.id === account)) redirect("/app/unlock?error=invalid-unlock-rules");
+  if (account && await db.familyMember.count({ where: { unlockAccount: account, familyId: family.id, archivedAt: null, id: { not: child.id } } }) > 0) redirect("/app/unlock?error=unlock-account-taken");
   await db.$transaction([
-    db.familyMember.update({ where: { id: child.id }, data: hours }),
+    db.familyMember.update({ where: { id: child.id }, data: { ...hours, ...(account !== undefined ? { unlockAccount: account || null } : {}) } }),
     db.unlockRule.deleteMany({ where: { familyMemberId: child.id, categoryId: { in: shown.map((category) => category.id) } } }),
     db.unlockRule.createMany({ data: rules.map((rule) => ({ ...rule, familyId: family.id, familyMemberId: child.id })) }),
   ]);
@@ -95,6 +120,7 @@ export async function saveUnlockCategory(formData: FormData) {
   const data = parseCategory(formData, catalog);
   if (!data) redirect("/app/unlock?error=invalid-unlock-category");
   const id = formData.get("categoryId")?.toString();
+  if (data.apps?.length && await db.unlockCategory.count({ where: { familyId: family.id, apps: { hasSome: data.apps }, ...(id ? { id: { not: id } } : {}) } }) > 0) redirect("/app/unlock?error=unlock-app-taken");
   if (id) await db.unlockCategory.updateMany({ where: { id, familyId: family.id }, data });
   else await db.unlockCategory.create({ data: { ...data, familyId: family.id } });
 }
@@ -109,7 +135,7 @@ export async function addSuggestedCategories() {
   await db.$transaction(async (tx) => {
     // Ein Doppelklick wartet hier und findet die Kategorien dann vor.
     await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${family.id} FOR NO KEY UPDATE`;
-    const existing = await tx.unlockCategory.findMany({ where: { familyId: family.id }, select: { services: true } });
+    const existing = await tx.unlockCategory.findMany({ where: { familyId: family.id }, select: { services: true, apps: true } });
     const now = Date.now();
     await tx.unlockCategory.createMany({ data: suggestedCategories(catalog, existing).map((category, index) => ({ ...category, familyId: family.id, createdAt: new Date(now + index) })) });
   });

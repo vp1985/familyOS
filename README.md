@@ -48,12 +48,13 @@ Eltern ändern Einträge über „Bearbeiten“ im selben Formular wie beim Anle
 
 Kinder schalten sich unter „Freischalten“ selbst Handyzeit, Spiele oder andere Dienste frei. Ohne Regel ist nichts erlaubt.
 
-Eingeschaltet wird das unter **Einstellungen → Module**, getrennt für Family Link (Handyzeit) und DNS (Internetdienste). Was aus oder nicht mit Family Access verbunden ist, erscheint nirgends. Kategorien und Regeln bleiben beim Ausschalten erhalten, eine laufende Freischaltung endet normal.
+Eingeschaltet wird das unter **Einstellungen → Module**, getrennt für Family Link (Handyzeit und App-Limits) und DNS (Internetdienste). Das geht nur in einer Familie je Server. Was aus oder nicht mit Family Access verbunden ist, erscheint nirgends. Kategorien und Regeln bleiben beim Ausschalten erhalten, eine laufende Freischaltung endet normal. Ohne Family Link bekommen die Apps ihre früheren Limits zurück.
 
 - **Kategorien** legen Eltern selbst an, z. B. „Social Media“ oder „Filme und Serien“, und ordnen ihnen Dienste zu.
 - **Je Kind und Kategorie:** Geräte, Minuten pro Tag, die Auswahl beim ersten Mal am Tag, die Auswahl zum Verlängern und wie oft es geht. Dazu je Kind die erlaubte Uhrzeit.
 - **Je Gerät:** eine Obergrenze für alle Kinder zusammen, z. B. für den Fernseher. Die Minuten zählen für das Kind, das freischaltet.
-- **Statistik:** freigeschaltete Minuten heute und in den letzten 7 Tagen, nicht die tatsächlich genutzten.
+- **Apps am Handy:** Zu einer Kategorie gehören auch Apps, z. B. Instagram. Ihr Tageslimit in Family Link steht auf der Grundzeit, normalerweise 0, steigt beim Freischalten um die Minuten und fällt danach zurück. Das wirkt auch unterwegs. Es gilt für Kinder mit zugeordnetem Family-Link-Konto, einer Regel für die Kategorie und einem eigenen Gerät darin. Freischalten auf dem Fernseher öffnet die App am Handy nicht.
+- **Statistik:** freigeschaltete Minuten heute und in den letzten 7 Tagen, dazu die am Handy genutzten Minuten der zugeordneten Apps.
 - Aufgaben mit „Vor dem Freischalten nötig“ kommen zuerst. Meldet das Kind sie als erledigt, sind sie abgehakt und warten auf die Eltern. Mit „Freischalten erst nach Bestätigung“ reicht die Meldung nicht.
 - Eltern schalten ohne Limit, Uhrzeit und Aufgaben frei. Das zählt nicht zum Limit des Kindes.
 - Ist ein Ergebnis unklar, zählen die Minuten mit, und das Kind kann dasselbe bis zum geplanten Ende nicht erneut anfordern.

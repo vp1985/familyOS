@@ -506,6 +506,8 @@ model FamilyMember {
   /// In dieser Zeit darf sich das Kind selbst etwas freischalten, Uhrzeit der Familie.
   unlockFrom                 String           @default("07:00")
   unlockUntil                String           @default("20:00")
+  /// Family-Link-Konto des Kindes, Kennung aus Family Access.
+  unlockAccount              String?
   archivedAt                 DateTime?
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
@@ -1977,6 +1979,8 @@ model UnlockCategory {
   familyId  String
   name      String
   services  String[]
+  /// Android-Pakete, deren Tageslimit mit der Kategorie steigt und fällt.
+  apps      String[]
   createdAt DateTime @default(now())
 
   family Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
@@ -1997,6 +2001,8 @@ model UnlockRule {
   extendDurations Int[]
   /// Ohne Angabe beliebig oft, solange Minuten übrig sind.
   timesPerDay     Int?
+  /// So lange geht jede App der Kategorie am Tag ohne Freischalten.
+  baseMinutes     Int      @default(0)
 
   family   Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
   member   FamilyMember   @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
@@ -2033,6 +2039,7 @@ model ScreenUnlock {
   requestKey     String
   services       String[]
   devices        String[]
+  apps           String[]
   startsAt       DateTime
   endsAt         DateTime
   tasksChecked   Boolean

@@ -181,6 +181,24 @@ test("Statistik: heute und 7 Tage je Kategorie, ohne Fehlschläge", () => {
     [{ id: "b", name: "b", today: 0, week: 90 }, { id: "a", name: "a", today: 45, week: 55 }]);
 });
 
+test("Apps gehen nur mit einem eigenen Gerät des Kindes auf", { skip }, async () => {
+  const apps = ["com.instagram.android"];
+  await db.unlockCategory.update({ where: { id: id("social") }, data: { apps } });
+  await db.unlockRule.create({ data: rule("social", ["tablet-mika", "tv"], 240) });
+  const sent = async (device: string) => {
+    let order = {};
+    const unlockId = await reserved({ ...film, category: id("social"), device, minutes: 15 });
+    await carryOutUnlock(unlockId, async (input) => { order = input; return { status: "failed" }; });
+    return (order as { apps?: string[] }).apps;
+  };
+  assert.equal(await sent("tablet-mika"), undefined, "ohne zugeordnetes Konto");
+  await db.familyMember.update({ where: { id: id("mika") }, data: { unlockAccount: "konto-mika" } });
+  assert.deepEqual(await sent("tablet-mika"), apps);
+  assert.equal(await sent("tv"), undefined);
+  await db.familyMember.update({ where: { id: id("mika") }, data: { unlockAccount: null } });
+  await db.unlockCategory.update({ where: { id: id("social") }, data: { apps: [] } });
+});
+
 test("nur ein sicherer Fehlschlag gibt Minuten zurück, Unklares sperrt eine zweite Sendung", { skip }, async () => {
   assert.equal(await finish(await reserved({ ...phone, minutes: 60 }), { status: "failed" }), false);
   const second = await reserved({ ...phone, minutes: 30 });
@@ -249,17 +267,17 @@ test("Regeln: leer heißt nicht erlaubt, Minuten brauchen Gerät und passende Da
   const categories = [{ id: "h", services: ["phone"] }, { id: "f", services: ["netflix"] }];
   const parse = (entries: [string, string][], until = "19:30") => parseUnlockRules(fields([["unlockFrom", "08:00"], ["unlockUntil", until], ...entries]), categories, fakeCatalog);
   const good: [string, string][] = [["minutes|h", "45"], ["device|h", "handy-mika"], ["duration|h", "30"], ["duration|h", "15"]];
-  const parsed = { categoryId: "h", deviceIds: ["handy-mika"], minutesPerDay: 45, durations: [15, 30], extendDurations: [], timesPerDay: null };
+  const parsed = { categoryId: "h", deviceIds: ["handy-mika"], minutesPerDay: 45, durations: [15, 30], extendDurations: [], timesPerDay: null, baseMinutes: 0 };
   assert.deepEqual(parse([...good, ["minutes|f", ""], ["device|f", "tv"]]), { unlockFrom: "08:00", unlockUntil: "19:30", rules: [parsed] });
-  assert.deepEqual(parse([...good, ["extend|h", "15"], ["times|h", "3"]])?.rules, [{ ...parsed, extendDurations: [15], timesPerDay: 3 }]);
+  assert.deepEqual(parse([...good, ["extend|h", "15"], ["times|h", "3"], ["base|h", "10"]])?.rules, [{ ...parsed, extendDurations: [15], timesPerDay: 3, baseMinutes: 10 }]);
   for (const bad of [good.slice(0, 2), [good[0], good[2]], [good[0], ["device|h", "tv"], good[2]], [["minutes|h", "10"], ...good.slice(1)], [["minutes|h", "481"], ...good.slice(1)], [["minutes|h", "-5"]], [["minutes|h", "viel"]],
-    [...good, ["duration|h", "20"]], [...good, ["extend|h", "x"]], [...good, ["times|h", "21"]]] as [string, string][][]) assert.equal(parse(bad), null, JSON.stringify(bad));
+    [...good, ["duration|h", "20"]], [...good, ["extend|h", "x"]], [...good, ["times|h", "21"]], [...good, ["base|h", "481"]]] as [string, string][][]) assert.equal(parse(bad), null, JSON.stringify(bad));
   assert.equal(parse(good, "07:00"), null);
 });
 
 test("Kategorien: Name und bekannte Dienste, Handyzeit bleibt für sich", () => {
   const parse = (name: string, ...services: string[]) => parseCategory(fields([["name", name], ...services.map((service): [string, string] => ["service", service])]), fakeCatalog);
-  assert.deepEqual(parse(" Filme ", "netflix", "prime-video", "netflix"), { name: "Filme", services: ["netflix", "prime-video"] });
+  assert.deepEqual(parse(" Filme ", "netflix", "prime-video", "netflix"), { name: "Filme", services: ["netflix", "prime-video"], apps: [] });
   for (const bad of [parse("", "netflix"), parse("x"), parse("x", "phone", "netflix"), parse("x", "unbekannt"), parse("x", "netflix", "unbekannt"), parse("x".repeat(41), "netflix")]) assert.equal(bad, null);
   assert.deepEqual(devicesFor({ services: ["phone"] }, fakeCatalog).map((device) => device.id), ["handy-mika"]);
   assert.deepEqual([devicesFor({ services: [] }, fakeCatalog), devicesFor({ services: ["netflix", "weg"] }, fakeCatalog)], [[], []]);

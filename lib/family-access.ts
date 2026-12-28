@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { createSession } from "@/lib/auth";
 import { clearLoginAttempts, isLoginBlocked, recordFailedLogin } from "@/lib/login-throttle";
 import { hashPassword, normalizeEmail, verifyPassword } from "@/lib/auth-utils";
+import { gatewayConfig, sendAppLimits } from "@/lib/unlock-gateway";
+import { saveUnlockModules } from "@/lib/unlock-modules";
 import { requireFamilyAdmin } from "@/lib/family-context";
 
 const childAccountInputSchema = z.object({
@@ -269,9 +271,14 @@ export async function updateModuleSettingsAction(formData: FormData) {
   const enabled = (name: string) => formData.get(name)?.toString() === "on";
   await db.family.update({
     where: { id: context.family.id },
-    data: { renovationModuleEnabled: enabled("renovationModuleEnabled"), unlockDnsEnabled: enabled("unlockDnsEnabled"), unlockPhoneEnabled: enabled("unlockPhoneEnabled") },
+    data: { renovationModuleEnabled: enabled("renovationModuleEnabled") },
   });
 
+  const unlockPhoneEnabled = enabled("unlockPhoneEnabled");
+  const saved = await saveUnlockModules(context.family.id, { unlockDnsEnabled: enabled("unlockDnsEnabled"), unlockPhoneEnabled });
+  // Ohne das Modul könnte niemand mehr freischalten, darum kommen die früheren App-Limits zurück.
+  const released = !saved || unlockPhoneEnabled || !context.family.unlockPhoneEnabled || !gatewayConfig() || await sendAppLimits({});
+
   revalidatePath("/app", "layout");
-  redirect("/app/settings?saved=1");
+  redirect(`/app/settings?${!saved ? "error=unlock-other-family" : released ? "saved=1" : "error=unlock-apps-offline"}`);
 }

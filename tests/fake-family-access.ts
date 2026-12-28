@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { Catalog, UnlockOrder } from "../lib/unlock-gateway";
+import type { AppLimits, Catalog, UnlockOrder } from "../lib/unlock-gateway";
 
 /** Nachgebautes Family Access für Tests und Entwicklung: `npx tsx tests/fake-family-access.ts 4010` */
 export const fakeToken = "nur-fuer-tests-kein-echter-schluessel";
@@ -14,21 +14,30 @@ export const fakeCatalog: Catalog = {
   ],
   devices: [
     { id: "handy-mika", name: "Handy", owner: "Mika", services: ["phone"] },
-    { id: "tablet-mika", name: "Tablet", owner: "Mika", services: online },
+    { id: "tablet-mika", name: "Tablet", owner: "Mika", services: online, account: "konto-mika" },
     { id: "konsole", name: "Konsole", owner: "Familie", services: online },
     { id: "tv", name: "Fernseher", owner: "Familie", services: online },
   ],
+  accounts: [{
+    id: "konto-mika", name: "Mika", synced: true, limits: {},
+    apps: [{ id: "com.instagram.android", name: "Instagram", today: 12, week: 90 }, { id: "com.google.android.youtube", name: "YouTube", today: 0, week: 30 }, { id: "com.example.rechner", name: "Rechner", today: 1, week: 1 }],
+  }],
 };
 
 export async function startFakeFamilyAccess(port = 0, delay = 0) {
-  const state = { orders: [] as UnlockOrder[], reply: null as null | { status: number; body: string } };
+  const state = { orders: [] as UnlockOrder[], limits: {} as AppLimits, reply: null as null | { status: number; body: string } };
   const server = createServer(async (request, response) => {
     const send = (status: number, body: string) => response.writeHead(status, { "Content-Type": "application/json" }).end(body);
     if (request.headers.authorization !== `Bearer ${fakeToken}`) return send(401, "{}");
-    if (request.url !== "/api/familyos") return send(404, "{}");
-    if (request.method === "GET") return send(200, JSON.stringify(fakeCatalog));
+    if (!["/api/familyos", "/api/familyos/apps"].includes(request.url ?? "")) return send(404, "{}");
+    if (request.method === "GET") return send(200, JSON.stringify({ ...fakeCatalog, accounts: fakeCatalog.accounts.map((account) => ({ ...account, limits: state.limits[account.id] ?? {} })) }));
     let body = "";
     for await (const chunk of request) body += chunk;
+    if (request.url === "/api/familyos/apps") {
+      if (state.reply) return send(state.reply.status, state.reply.body);
+      state.limits = JSON.parse(body).limits;
+      return send(200, "{}");
+    }
     const order = JSON.parse(body) as UnlockOrder;
     state.orders.push(order);
     await new Promise((resolve) => setTimeout(resolve, delay));

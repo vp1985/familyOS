@@ -1,11 +1,11 @@
 import type { UnlockChild } from "@/lib/screen-time";
 
-/** Freigeschaltete Zeit, nicht die tatsächlich genutzte. */
-export function UnlockStats({ stats }: { stats: UnlockChild["stats"] }) {
+/** Minuten je Kategorie. `title` sagt, ob freigeschaltet oder genutzt. */
+export function UnlockStats({ title, stats }: { title: string; stats: UnlockChild["stats"] }) {
   const most = Math.max(1, ...stats.map((row) => row.week));
   return (
     <table className="w-full text-sm">
-      <thead className="text-xs text-slate-500"><tr><th className="py-1 text-left font-medium">Freigeschaltet</th><th className="w-20 text-right font-medium">Heute</th><th className="w-20 text-right font-medium">7 Tage</th></tr></thead>
+      <thead className="text-xs text-slate-500"><tr><th className="py-1 text-left font-medium">{title}</th><th className="w-20 text-right font-medium">Heute</th><th className="w-20 text-right font-medium">7 Tage</th></tr></thead>
       <tbody>
         {stats.map((row) => (
           <tr key={row.id} className="border-t border-slate-100">
