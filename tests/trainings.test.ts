@@ -106,6 +106,16 @@ test("ein Training meldet genau eine passende Aufgabe vom selben Tag", { skip },
   assert.equal(await statusOf("sport"), "open");
 });
 
+test("beim Verbinden werden keine alten Aufgaben abgehakt, gestern zählt noch", { skip }, async () => {
+  await addTask("vorgestern", "2027-01-04T17:00");
+  await addTask("gestern", "2027-01-05T17:00");
+  // 23:30 Uhr am Montag und 00:30 Uhr am Dienstag in Berlin
+  fake.state.workouts = [{ ...workout("a", "vv-mika", at("2027-01-04T22:30")), name: " " }, workout("b", "vv-mika", at("2027-01-04T23:30"))];
+  assert.equal(await syncFamilyTrainings(fam, now), null);
+  assert.deepEqual([await statusOf("vorgestern"), await statusOf("gestern")], ["open", "done"]);
+  assert.equal(await db.training.count({ where: { familyId: fam, name: "Ohne Namen" } }), 1);
+});
+
 test("Geld gibt es erst nach Bestätigung, ohne Geld gilt die Einstellung der Aufgabe", { skip }, async () => {
   await addTask("bezahlt", "2027-01-06T17:00", { requiresConfirmation: false, moneyRewardCents: 100 });
   fake.state.workouts = [workout("a", "vv-mika", at("2027-01-06T10:00"))];

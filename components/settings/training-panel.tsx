@@ -35,7 +35,7 @@ export function TrainingPanel({ link, members }: NonNullable<Awaited<ReturnType<
       </> : null}
       {!link || link.lastError === "key" ? (
         <form action={connectTrainingsAction} className="grid gap-3">
-          <FormField label="Schlüssel" name="token" type="password" autoComplete="off" placeholder="vv_…" required hint="Den erzeugst du in VeraVital unter „Familie“ mit „Mit FamilyOS verbinden“." />
+          <FormField label="Schlüssel" name="token" type="password" autoComplete="off" placeholder="vv_…" required hint="Den erzeugst du in VeraVital unter „Einstellungen“ im Bereich „Familie“ mit „Mit FamilyOS verbinden“." />
           <Button type="submit" className="justify-self-start">Verbinden</Button>
         </form>
       ) : null}
