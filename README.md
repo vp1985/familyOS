@@ -8,7 +8,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 
 | Gruppe | Bereiche |
 |---|---|
-| Alltag | Start, Kalender (mit iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan, gemeinsame Einkaufsliste |
+| Alltag | Start, Kalender (mit wiederkehrenden Terminen und iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan, gemeinsame Einkaufsliste |
 | Kinder | Kinder-Modus, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
 | Geld | Kinderkonten, Arbeitskonto, Haushaltsbudget, Projekte mit geteilten Ausgaben |
 | Gemeinsames Gerät | Familientafel unter `/tafel`: heutige Termine und Aufgaben je Person, Essen, Einkaufsliste |
@@ -122,3 +122,5 @@ Verbundene iCal-Feeds lassen sich in der App von Hand abgleichen oder regelmäß
 ```bash
 npm run calendar:sync
 ```
+
+Derselbe Befehl verlängert auch wiederkehrende Termine ohne Enddatum. Sie sind immer gut zwei Jahre im Voraus eingetragen.
