@@ -12,6 +12,7 @@ import { getKidsTaskData } from "@/lib/dashboard";
 import { canChildCreateCashAccount, childCashAccountNameSuggestions, formatCents } from "@/lib/finances";
 import { formatDue, formatInstant, formatWallDate } from "@/lib/local-time";
 import { educationCategoryLabel, getKidsMediaData, mediaRestrictionStatusLabel, mediaRestrictionTypeLabel, mediaTypeLabel } from "@/lib/media-time";
+import { getWeekTrainings, trainingLabel } from "@/lib/trainings";
 import { unlockModules } from "@/lib/unlock-modules";
 import { createChildCashAccountAction, createChildLedgerEntryAction, deleteChildLedgerEntryAction, markKidsTaskDoneAction, toggleKidsChecklistItemAction } from "./actions";
 
@@ -45,6 +46,7 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
     return <EmptyState title="Noch keine Kinderprofile" description="Ein Elternteil kann zuerst ein Profil anlegen." action={isChild ? undefined : <Button asChild><Link href="/app/family">Profile öffnen</Link></Button>} />;
   }
 
+  const [training] = await getWeekTrainings(context.family.id, child.id);
   const money = moneyData.children.find((entry) => entry.id === child.id);
   const accounts = money?.financeAccounts ?? [];
   const occurrences = money?.moneyOccurrences ?? [];
@@ -99,6 +101,8 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
               ))}
             </Panel>
           ) : null}
+
+          {training ? <Panel title="Mein Training"><Row title="Diese Woche" end={<strong>{trainingLabel(training)}</strong>} /></Panel> : null}
 
           <Panel title="Meine Medienzeit">
             {!media || media.rules.length === 0 ? <Hint>Noch keine Medienzeit eingestellt.</Hint> : null}

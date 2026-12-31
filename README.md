@@ -115,6 +115,10 @@ Ist `DATABASE_URL` gesetzt, laufen auch die Datenbanktests; sie räumen ihre Tes
 
 Umrechnung und Formatierung stehen in `lib/local-time.ts`.
 
+## Trainings aus VeraVital
+
+Zeigt, wer diese Woche trainiert hat, und meldet Aufgaben wie „Sport machen“ als erledigt. Einrichten und Schnittstelle: [docs/veravital.md](docs/veravital.md)
+
 ## Kalender abgleichen
 
 Verbundene iCal-Feeds lassen sich in der App von Hand abgleichen oder regelmäßig per Cron:

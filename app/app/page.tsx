@@ -8,6 +8,7 @@ import { formatActivityLine, getCaregiverDashboardData, getDashboardData } from 
 import { requireFamilyContext } from "@/lib/family-context";
 import { formatInstant, startOfWallDay, wallNow } from "@/lib/local-time";
 import { formatCents } from "@/lib/money";
+import { trainingLabel } from "@/lib/trainings";
 import type { UnlockSummary } from "@/lib/unlocks";
 import { confirmDashboardTaskAction, markDashboardTaskDoneAction, returnDashboardTaskAction } from "./actions";
 
@@ -105,7 +106,7 @@ async function CaregiverDashboard() {
 }
 
 async function ParentDashboard() {
-  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, workReviews, unlocks } = await getDashboardData();
+  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, workReviews, trainings, unlocks } = await getDashboardData();
   const shownAbove = new Set(unlocks.flatMap((child) => child.tasks.map((task) => task.id)));
   const confirmations = agenda.pendingConfirmations.filter((item) => !shownAbove.has(item.id));
   const backup = await getBackupStatus();
@@ -160,6 +161,12 @@ async function ParentDashboard() {
 
         <EventsPanel events={agenda.upcomingEvents} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
+
+        {trainings.length > 0 ? (
+          <Panel title="Training diese Woche">
+            {trainings.map((person) => <Row key={person.id} title={`${person.icon ?? "👤"} ${person.name}`} end={trainingLabel(person)} />)}
+          </Panel>
+        ) : null}
 
         {activeConsequences.length > 0 ? (
           <Panel title="Aktive Folgen" action={<MoreLink href="/app/consequences" />}>

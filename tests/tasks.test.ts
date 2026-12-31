@@ -64,6 +64,7 @@ test("parseTaskTemplateInput normalizes assignments, recurrence, subtasks and op
     badgeRewardIcon: "🌱",
     requiresConfirmation: true,
     requiredForUnlock: false,
+    doneByTraining: false,
     unlockNeedsConfirmation: false,
     payMode: "NONE",
     fixedAmountCents: null,

@@ -88,6 +88,10 @@ const errorMessages: Record<string, string> = {
   "payout-cash-step": "Bar geht nur in Schritten von 10 €.",
   "payout-too-high": "So viel Guthaben ist nicht frei verfügbar.",
   "payout-state": "Dieser Antrag wurde schon bearbeitet.",
+  "training-key": "VeraVital kennt diesen Schlüssel nicht. Bitte kopiere ihn dort noch einmal vollständig.",
+  "training-offline": "VeraVital ist gerade nicht erreichbar.",
+  "training-format": "VeraVital hat unverständlich geantwortet. Vermutlich passen die Versionen nicht zusammen.",
+  "training-people": "Bitte ordne jede Person aus VeraVital höchstens einmal zu.",
   "not-found": "Der Eintrag wurde nicht gefunden.",
 };
 

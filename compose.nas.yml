@@ -38,6 +38,7 @@ services:
       FAMILYOS_UNLOCK_URL: ${FAMILYOS_UNLOCK_URL:-}
       FAMILYOS_UNLOCK_TOKEN: ${FAMILYOS_UNLOCK_TOKEN:-}
       FAMILYOS_PUSH_CONTACT: ${FAMILYOS_PUSH_CONTACT:-}
+      VERAVITAL_URL: ${VERAVITAL_URL:-}
     # Ohne FAMILYOS_BIND nur auf dem Gerät selbst erreichbar. Nach außen geht es verschlüsselt über Tailscale oder einen Reverse Proxy.
     ports:
       - "${FAMILYOS_BIND:-127.0.0.1}:${FAMILYOS_PORT:-3000}:3000"
@@ -56,6 +57,7 @@ services:
     environment:
       <<: *database-url
       FAMILYOS_PUSH_CONTACT: ${FAMILYOS_PUSH_CONTACT:-}
+      VERAVITAL_URL: ${VERAVITAL_URL:-}
     command: ["sh", "docker/jobs.sh"]
     depends_on:
       migrate: { condition: service_completed_successfully }

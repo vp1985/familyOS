@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { FormField } from "@/components/ui/form-field";
 import { Badge, PageHeader, Panel, Row } from "@/components/ui/page";
+import { TrainingPanel } from "@/components/settings/training-panel";
 import { UnlockBridgePanel } from "@/components/settings/unlock-bridge";
 import { deleteBoardDeviceAction, disconnectUnlockBridgeAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
 import { getBackupStatus } from "@/lib/backup-status";
@@ -10,6 +11,7 @@ import { getBoardDevices } from "@/lib/board";
 import { updateFamilyBadgeVisibilityAction, updateModuleSettingsAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { formatInstant } from "@/lib/local-time";
+import { getTrainingSettings } from "@/lib/trainings";
 import { gatewayConfig } from "@/lib/unlock-gateway";
 import { unlockModules } from "@/lib/unlock-modules";
 import { getUnlockBridge } from "@/lib/unlocks";
@@ -25,7 +27,7 @@ function Option({ name, checked, title, children }: { name: string; checked: boo
 
 export default async function SettingsPage() {
   const { family } = await requireFamilyAdmin();
-  const [backup, boards, bridge] = await Promise.all([getBackupStatus(), getBoardDevices(family.id), getUnlockBridge(family.id)]);
+  const [backup, boards, bridge, training] = await Promise.all([getBackupStatus(), getBoardDevices(family.id), getUnlockBridge(family.id), getTrainingSettings(family.id)]);
 
   const unlockHint = gatewayConfig() ? null : " Erscheint erst, wenn Family Access verbunden ist.";
 
@@ -62,6 +64,7 @@ export default async function SettingsPage() {
           {bridge ? <Row title="Verbunden" detail={bridge.lastSeenAt ? `Zuletzt aktiv: ${formatInstant(bridge.lastSeenAt)}` : "Hat sich noch nicht gemeldet"} end={<form action={disconnectUnlockBridgeAction}><ConfirmButton question="Verbindung trennen? Der Assistent fragt dann keine Aufgaben mehr ab.">Trennen</ConfirmButton></form>} /> : null}
           <UnlockBridgePanel connected={Boolean(bridge)} />
         </Panel> : null}
+        {training ? <TrainingPanel {...training} /> : null}
         {backup.state !== "disabled" ? (
           <Panel title="Datensicherung">
             <Row

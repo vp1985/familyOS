@@ -14,6 +14,7 @@
     "password:reset": "tsx scripts/reset-password.ts",
     "reminders:send": "tsx scripts/send-event-reminders.ts",
     "timers:close": "tsx scripts/close-overdue-timers.ts",
+    "trainings:sync": "tsx scripts/sync-trainings.ts",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
