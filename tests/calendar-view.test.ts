@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { calendarViews, formatViewTitle, getViewPeriod, getVisibleRange, isWeekend, parseCalendarDate, parseCalendarView, shiftView } from "@/lib/calendar-view";
+
+const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
+const keys = ({ start, end }: { start: Date; end: Date }) => [start, end].map((date) => date.toISOString().slice(0, 10));
+
+test("jede Ansicht zeigt ihren Zeitraum", () => {
+  const date = day("2026-12-31");
+  assert.deepEqual(keys(getViewPeriod("year", date)), ["2026-01-01", "2027-01-01"]);
+  assert.deepEqual(keys(getViewPeriod("month", date)), ["2026-12-01", "2027-01-01"]);
+  assert.deepEqual(keys(getViewPeriod("fourweeks", date)), ["2026-12-28", "2027-01-25"]);
+  assert.deepEqual(keys(getViewPeriod("week", date)), ["2026-12-28", "2027-01-04"]);
+  assert.deepEqual(keys(getViewPeriod("day", date)), ["2026-12-31", "2027-01-01"]);
+});
+
+test("der Monat wird auf ganze Wochen aufgefüllt", () => {
+  assert.deepEqual(keys(getVisibleRange("month", day("2026-12-31"))), ["2026-11-30", "2027-01-04"]);
+  // Februar 2027 beginnt am Montag und endet am Sonntag.
+  assert.deepEqual(keys(getVisibleRange("month", day("2027-02-10"))), ["2027-02-01", "2027-03-01"]);
+});
+
+test("vor und zurück schließen lückenlos an", () => {
+  for (const { key } of calendarViews) {
+    const next = shiftView(key, day("2026-01-31"), 1);
+    assert.deepEqual(getViewPeriod(key, next).start, getViewPeriod(key, day("2026-01-31")).end, key);
+    assert.deepEqual(shiftView(key, next, -1), getViewPeriod(key, day("2026-01-31")).start, key);
+  }
+});
+
+test("ungültige Angaben werden verworfen", () => {
+  assert.equal(parseCalendarView("jahr"), null);
+  assert.equal(parseCalendarView(undefined), null);
+  assert.equal(parseCalendarDate("2026-02-31"), null);
+  assert.equal(parseCalendarDate("morgen"), null);
+  assert.deepEqual(parseCalendarDate("2028-02-29"), day("2028-02-29"));
+});
+
+test("Wochenende und Titel", () => {
+  assert.deepEqual(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"].map((key) => isWeekend(day(key))), [false, true, true, false]);
+  assert.equal(formatViewTitle("month", day("2027-03-05")), "März 2027");
+  assert.equal(formatViewTitle("day", day("2026-12-31")), "Donnerstag, 31. Dezember 2026");
+});

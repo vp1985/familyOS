@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 import { parseIcsCalendarEvents, type ImportedCalendarEvent } from "@/lib/ics";
-import { addWallDays, wallNow } from "@/lib/local-time";
+import { getVisibleRange, parseCalendarDate, type CalendarView } from "@/lib/calendar-view";
+import { addWallDays, startOfWallDay, wallNow } from "@/lib/local-time";
 import { fetchPublicText } from "@/lib/safe-fetch";
 
 export { parseIcsCalendarEvents, type ImportedCalendarEvent };
@@ -205,10 +206,9 @@ export function formatTime(date: Date) {
   return `${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-export function groupEventsByDay<T extends CalendarEventLike>(events: T[], weekStart: Date) {
-  return Array.from({ length: 7 }).map((_, index) => {
-    const date = new Date(weekStart);
-    date.setUTCDate(weekStart.getUTCDate() + index);
+export function groupEventsByDay<T extends CalendarEventLike>(events: T[], start: Date, dayCount = 7) {
+  return Array.from({ length: dayCount }).map((_, index) => {
+    const date = addWallDays(start, index);
     const key = dayKey(date);
 
     return {
@@ -222,17 +222,18 @@ export function groupEventsByDay<T extends CalendarEventLike>(events: T[], weekS
   });
 }
 
-export async function getCalendarPageData(weekParam?: string) {
+export async function getCalendarPageData(view: CalendarView, dateParam?: string) {
   const context = await requireEverydayContext();
-  const week = parseWeekParam(weekParam);
+  const date = parseCalendarDate(dateParam) ?? startOfWallDay(wallNow());
+  const range = getVisibleRange(view, date);
 
   const [members, events, sources] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.calendarEvent.findMany({
       where: {
         familyId: context.family.id,
-        startsAt: { lt: week.end },
-        OR: [{ startsAt: { gte: week.start } }, { endsAt: { gt: week.start } }],
+        startsAt: { lt: range.end },
+        OR: [{ startsAt: { gte: range.start } }, { endsAt: { gt: range.start } }],
       },
       include: { member: true, source: { select: { name: true } }, planningEvent: { select: { id: true } } },
       orderBy: { startsAt: "asc" },
@@ -247,9 +248,9 @@ export async function getCalendarPageData(weekParam?: string) {
     context,
     members,
     sources,
-    week,
+    date,
     todayKey: dayKey(wallNow()),
-    days: groupEventsByDay(events, week.start),
+    days: groupEventsByDay(events, range.start, Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000)),
   };
 }
 

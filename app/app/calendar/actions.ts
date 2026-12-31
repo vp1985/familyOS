@@ -4,17 +4,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createCalendarEvent, createCalendarSource, deleteCalendarEvent, deleteCalendarSource, syncCalendarSourceById, updateCalendarEvent } from "@/lib/calendar";
 
-function showWeek(date: Date): never {
+function showDate(date: Date): never {
   revalidatePath("/app", "layout");
-  redirect(`/app/calendar?week=${date.toISOString().slice(0, 10)}`);
+  redirect(`/app/calendar?date=${date.toISOString().slice(0, 10)}`);
 }
 
 export async function createCalendarEventAction(formData: FormData) {
-  showWeek(await createCalendarEvent(formData));
+  showDate(await createCalendarEvent(formData));
 }
 
 export async function updateCalendarEventAction(eventId: string, formData: FormData) {
-  showWeek(await updateCalendarEvent(eventId, formData));
+  showDate(await updateCalendarEvent(eventId, formData));
 }
 
 export async function deleteCalendarEventAction(eventId: string) {
