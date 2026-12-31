@@ -13,8 +13,8 @@ type TaskDefaults = Partial<Omit<TaskTemplate, "startsAt" | "endsAt">> & {
   subtasks?: string[];
 };
 
-/** Dieselben Felder beim Anlegen und Bearbeiten. Ohne `showUnlock` bleiben die Angaben zum Freischalten unsichtbar erhalten. */
-export function TaskFormFields({ members, showUnlock, defaults = {} }: { showUnlock: boolean; members: Array<{ id: string; name: string; icon: string | null }>; defaults?: TaskDefaults }) {
+/** Dieselben Felder beim Anlegen und Bearbeiten. Ohne `showUnlock` und `showTraining` bleiben die Angaben dazu unsichtbar erhalten. */
+export function TaskFormFields({ members, showUnlock, showTraining, defaults = {} }: { showUnlock: boolean; showTraining: boolean; members: Array<{ id: string; name: string; icon: string | null }>; defaults?: TaskDefaults }) {
   const steps = defaults.subtasks ?? [];
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
@@ -110,6 +110,12 @@ export function TaskFormFields({ members, showUnlock, defaults = {} }: { showUnl
             {defaults.requiredForUnlock ? <input type="hidden" name="requiredForUnlock" value="on" /> : null}
             {defaults.unlockNeedsConfirmation ? <input type="hidden" name="unlockNeedsConfirmation" value="on" /> : null}
           </>}
+          {showTraining ? (
+            <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+              <input type="checkbox" name="doneByTraining" defaultChecked={defaults.doneByTraining} className="mt-0.5 size-4" />
+              <span><strong className="block">Training in VeraVital erledigt die Aufgabe</strong><span className="text-slate-600">Ein Training ab 10 Minuten am selben Tag meldet sie als erledigt.</span></span>
+            </label>
+          ) : defaults.doneByTraining ? <input type="hidden" name="doneByTraining" value="on" /> : null}
         </Panel>
       </div>
     </div>

@@ -471,6 +471,8 @@ model Family {
   unlockRules                UnlockRule[]
   unlockCategories           UnlockCategory[]
   unlockDeviceLimits         UnlockDeviceLimit[]
+  trainingLink               TrainingLink?
+  trainings                  Training[]
 }
 
 model FamilyUser {
@@ -500,6 +502,8 @@ model FamilyMember {
   familyId                   String
   name                       String
   role                       FamilyMemberRole
+  /// Dieselbe Person in VeraVital.
+  trainingPersonId           String?
   color                      String?
   icon                       String?
   birthday                   DateTime?
@@ -550,7 +554,9 @@ model FamilyMember {
   taskTimeEntries        TaskTimeEntry[]       @relation("TaskTimeEntryChild")
   workAccountEntries     WorkAccountEntry[]    @relation("WorkAccountEntryChild")
   workPayoutRequests     WorkPayoutRequest[]   @relation("WorkPayoutRequestChild")
+  trainings              Training[]
 
+  @@unique([familyId, trainingPersonId])
   @@index([familyId])
 }
 
@@ -1365,6 +1371,8 @@ model TaskTemplate {
   requiredForUnlock            Boolean            @default(false)
   /// Erst freischalten, wenn Eltern bestätigt haben. Sonst reicht die Meldung des Kindes.
   unlockNeedsConfirmation      Boolean            @default(false)
+  /// Ein Training in VeraVital meldet die Aufgabe als erledigt.
+  doneByTraining               Boolean            @default(false)
   recurrenceType               TaskRecurrenceType @default(once)
   weekdays                     Int[]              @default([])
   startsAt                     DateTime?
@@ -2132,4 +2140,36 @@ model EventReminder {
   @@id([eventId, userId, startsAt])
   @@index([userId])
   @@index([startsAt])
+}
+
+/// Verbindung zu VeraVital. Der Schlüssel muss lesbar bleiben, weil FamilyOS sich damit dort ausweist.
+model TrainingLink {
+  familyId     String    @id
+  token        String
+  /// Personen in VeraVital beim letzten Abgleich: id und name.
+  people       Json
+  lastSyncedAt DateTime?
+  lastError    String?
+  createdAt    DateTime  @default(now())
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+}
+
+model Training {
+  id             String    @id @default(cuid())
+  familyId       String
+  familyMemberId String
+  externalId     String
+  name           String
+  endedAt        DateTime
+  minutes        Int
+  /// Gesetzt, sobald geprüft ist, ob das Training eine Aufgabe erledigt.
+  handledAt      DateTime?
+
+  family Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  member FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, externalId])
+  @@index([familyId, endedAt])
+  @@index([familyMemberId, endedAt])
 }
