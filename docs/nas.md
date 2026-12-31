@@ -144,19 +144,19 @@ sudo sh docker/update.sh
 
 Das Skript lädt die neue Version, sichert die Datenbank, stellt sie um und schaltet erst dann um. Schlägt vorher etwas fehl, läuft die bisherige Version weiter.
 
-Automatisch jede Nacht um 4:30 Uhr, einmalig im Ordner `familyOS` einrichten:
+Automatisch jede Stunde, einmalig im Ordner `familyOS` einrichten. Ohne neue Version passiert nichts. Wer nur nachts aktualisieren will, ersetzt `7 *` am Anfang durch `30 4`.
 
 ```bash
-echo "30 4 * * * root cd '$PWD' && sh docker/update.sh >> update.log 2>&1" | sudo tee /etc/cron.d/familyos
+echo "7 * * * * root cd '$PWD' && sh docker/update.sh >> update.log 2>&1" | sudo tee /etc/cron.d/familyos
 ```
 
-Ob es geklappt hat, steht in `update.log`. Nach einem Systemupdate des NAS kann der Eintrag fehlen, dann den Befehl wiederholen. Abschalten:
+Ob es geklappt hat, steht in `update.log`. Direkt nach einem Merge kann dort einmal „lässt sich nicht laden“ stehen, weil GitHub noch baut. Der nächste Lauf holt es nach. Nach einem Systemupdate des NAS kann der Eintrag fehlen, dann den Befehl wiederholen. Abschalten:
 
 ```bash
 sudo rm /etc/cron.d/familyos
 ```
 
-Automatische Updates bedeuten: Was in `main` landet, läuft nachts mit vollen Rechten auf dem NAS. Schütze dein GitHub-Konto deshalb mit Zwei-Faktor-Anmeldung.
+Automatische Updates bedeuten: Was in `main` landet, läuft kurz darauf mit vollen Rechten auf dem NAS. Schütze dein GitHub-Konto deshalb mit Zwei-Faktor-Anmeldung.
 
 Ohne GitHub-Images geht es auch: `docker compose -f compose.nas.yml up -d --build` baut auf dem NAS, solange `FAMILYOS_VERSION` nicht in `.env` steht.
 
