@@ -13,7 +13,8 @@ import { completeOpenTask, refreshTaskSeries } from "@/lib/tasks";
  * docs/veravital.md. Die Adresse steht auf dem Server, weil sonst jede Familie fremde Geräte im Heimnetz abfragen könnte.
  */
 const id = z.string().min(1).max(64);
-const name = z.string().trim().min(1).max(200);
+/** Ein leerer oder überlanger Name soll nicht den ganzen Abgleich verhindern. */
+const name = z.string().transform((text) => text.trim().slice(0, 200) || "Ohne Namen");
 const personSchema = z.object({ id, name });
 const answerSchema = z.object({
   version: z.literal(1),
@@ -76,19 +77,23 @@ export async function syncFamilyTrainings(familyId: string, now = new Date()): P
       await tx.training.upsert({ where: { familyId_externalId: { familyId, externalId } }, create: { familyId, externalId, ...data }, update: data });
     }
   }, { timeout: 30_000 });
-  await completeTrainingTasks(familyId);
+  await completeTrainingTasks(familyId, now);
   return null;
 }
 
-/** Jedes Training erledigt höchstens eine Aufgabe, und zwar vom selben Tag. Lehnen Eltern sie ab, bleibt sie offen. */
-async function completeTrainingTasks(familyId: string) {
+/**
+ * Jedes Training erledigt höchstens eine Aufgabe, und zwar vom selben Tag. Lehnen Eltern sie ab, bleibt sie offen.
+ * Was vor gestern war, zählt nicht mehr: Beim Verbinden kommen die letzten zwei Wochen auf einmal.
+ */
+async function completeTrainingTasks(familyId: string, now: Date) {
+  const yesterday = fromWallTime(addWallDays(startOfWallDay(toWallTime(now)), -1));
   const waiting = await db.training.findMany({ where: { familyId, handledAt: null }, orderBy: { endedAt: "asc" } });
   if (waiting.length === 0) return;
   await refreshTaskSeries(familyId);
   for (const training of waiting) {
     // Erst vermerken: App und Hintergrunddienst können gleichzeitig abgleichen.
     const { count } = await db.training.updateMany({ where: { id: training.id, handledAt: null }, data: { handledAt: new Date() } });
-    if (count === 0 || training.minutes < MIN_TASK_MINUTES) continue;
+    if (count === 0 || training.minutes < MIN_TASK_MINUTES || training.endedAt < yesterday) continue;
     try {
       const day = startOfWallDay(toWallTime(training.endedAt));
       const task = await db.taskOccurrence.findFirst({
