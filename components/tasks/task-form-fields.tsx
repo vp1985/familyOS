@@ -1,6 +1,7 @@
 import type { TaskTemplate } from "@prisma/client";
 import { PayFields } from "@/components/tasks/pay-fields";
 import { FormField, SelectField, TextareaField } from "@/components/ui/form-field";
+import { IconPicker } from "@/components/ui/icon-picker";
 import { Panel } from "@/components/ui/page";
 import { todayKey } from "@/lib/local-time";
 import { centsToInput } from "@/lib/money";
@@ -77,8 +78,8 @@ export function TaskFormFields({ members, showUnlock, defaults = {} }: { showUnl
             <FormField label="XP" name="xpReward" defaultValue={defaults.xpReward ?? undefined} type="number" min="0" placeholder="5" hint="Erfahrung, wird nicht ausgegeben" />
             <FormField label="Geldbonus in €" name="moneyRewardEuro" defaultValue={centsToInput(defaults.moneyRewardCents)} inputMode="decimal" placeholder="1,50" hint="Fürs Abhaken, aufs Kinderkonto" />
             <FormField label="Badge" name="badgeRewardTitle" defaultValue={defaults.badgeRewardTitle ?? undefined} placeholder="z. B. Ordnungsheld" />
-            <FormField label="Badge-Icon" name="badgeRewardIcon" defaultValue={defaults.badgeRewardIcon ?? undefined} placeholder="🏅" />
           </div>
+          <IconPicker label="Badge-Icon" name="badgeRewardIcon" kind="badge" value={defaults.badgeRewardIcon || "🏅"} />
         </Panel>
         <Panel title="Zeit und Lohn (optional)" bodyClassName="gap-4">
           <div className="grid grid-cols-2 gap-3">
