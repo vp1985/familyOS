@@ -3,6 +3,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, SelectField } from "@/components/ui/form-field";
+import { IconPicker } from "@/components/ui/icon-picker";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
 import { createChildAccountAction } from "@/lib/family-access";
 import { accountRoleLabel, createFamilyAccountAction, getFamilyAccounts, resetFamilyAccountPasswordAction, setFamilyAccountEnabledAction } from "@/lib/family-accounts";
@@ -21,10 +22,8 @@ function ProfileFields({ member }: { member?: Member }) {
   return (
     <>
       <FormField label="Name" name="name" defaultValue={member?.name} placeholder="z. B. Mika" minLength={2} required />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <FormField label="Icon" name="icon" defaultValue={member?.icon ?? ""} placeholder="🧒" maxLength={4} />
-        <FormField label="Geburtstag" name="birthday" type="date" max={todayKey()} defaultValue={member?.birthday?.toISOString().slice(0, 10) ?? ""} hint="Für Medienregeln nach Alter" />
-      </div>
+      <FormField label="Geburtstag (optional)" name="birthday" type="date" max={todayKey()} defaultValue={member?.birthday?.toISOString().slice(0, 10) ?? ""} hint="Für Medienregeln nach Alter" />
+      <IconPicker name="icon" kind="profile" value={member?.icon} hint={member ? undefined : "Ohne Auswahl vergibt FamilyOS ein Standardsymbol."} />
     </>
   );
 }

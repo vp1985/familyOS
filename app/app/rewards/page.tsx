@@ -3,6 +3,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField } from "@/components/ui/form-field";
+import { IconPicker } from "@/components/ui/icon-picker";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
 import { getGamificationPageData } from "@/lib/gamification";
 import { assignBadgeAction, createPointTransactionAction, createRewardAction, deactivateRewardAction, deleteBadgeAction, redeemRewardAction, updateRewardAction } from "./actions";
@@ -41,10 +42,8 @@ export default async function RewardsPage() {
             <Drawer label="Badge vergeben" title="Badge vergeben" variant="secondary">
               <form action={assignBadgeAction} className="grid gap-4">
                 <MemberSelect members={members} label="Kind" />
-                <div className="grid grid-cols-[5rem_1fr] gap-3">
-                  <FormField label="Icon" name="icon" placeholder="🏅" />
-                  <FormField label="Badge" name="badgeTitle" placeholder="z. B. Mathe-Held" minLength={2} required />
-                </div>
+                <FormField label="Badge" name="badgeTitle" placeholder="z. B. Mathe-Held" minLength={2} required />
+                <IconPicker name="icon" kind="badge" value="🏅" />
                 <FormField label="Beschreibung (optional)" name="badgeDescription" />
                 <SelectField label="Sichtbar für" name="visibility" defaultValue={context.family.showPositiveBadgesToFamily ? "family" : "private"}>
                   <option value="family">Ganze Familie</option>
