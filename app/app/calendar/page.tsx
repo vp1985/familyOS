@@ -12,6 +12,7 @@ import { dayTone, WeekGrid } from "@/components/ui/week-nav";
 import { eventTimeLabel, formatTime, getCalendarPageData } from "@/lib/calendar";
 import { calendarViewCookie, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
 import { addWallDays, formatInstant } from "@/lib/local-time";
+import { colorOf } from "@/lib/member-colors";
 
 type CalendarData = Awaited<ReturnType<typeof getCalendarPageData>>;
 type CalendarEvent = CalendarData["days"][number]["events"][number];
@@ -50,10 +51,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const href = (target: string) => `/app/calendar?view=${view}&date=${target}`;
 
   const renderEvent = (event: CalendarEvent, day: Date) => (
-    <article key={event.id} className={`min-w-0 rounded-xl bg-slate-100 px-2.5 py-2 text-sm ${params.event === event.id ? "ring-2 ring-emerald-400" : ""}`}>
-      <p className="text-xs font-semibold text-emerald-700">{eventTimeLabel(event, day)}</p>
+    <article key={event.id} className={`min-w-0 rounded-xl border-l-4 px-2.5 py-2 text-sm ${colorOf(event.member).card} ${params.event === event.id ? "ring-2 ring-emerald-400" : ""}`}>
+      <p className="text-xs font-semibold text-slate-700">{eventTimeLabel(event, day)}</p>
       <p className="font-semibold break-words text-slate-950">{event.title}</p>
-      <p className="text-xs break-words text-slate-500">{event.member?.name ?? "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
+      <p className="text-xs break-words text-slate-700">{event.member ? `${event.member.icon ?? ""} ${event.member.name}`.trim() : "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
       {event.description ? <p className={`mt-1 text-xs break-words whitespace-pre-line text-slate-600 ${view === "day" ? "" : "line-clamp-4"}`}>{event.description}</p> : null}
       {event.source ? <p className="mt-1 text-xs text-slate-500">aus {event.source.name}</p> : null}
       {canManage && event.planningEvent ? <Link href={`/app/planning/${event.planningEvent.id}`} className="mt-1 block text-xs font-semibold text-emerald-700 hover:underline">Zugehörige Planung öffnen</Link> : null}
@@ -109,6 +110,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <ViewSwitch view={view} date={defaultDate} />
       </div>
 
+      {members.length > 0 ? (
+        <ul aria-label="Farben" className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-700">
+          {[null, ...members].map((member) => <li key={member?.id ?? "family"} className="flex items-center gap-1.5"><span aria-hidden="true" className={`size-2.5 rounded-full ${colorOf(member).dot}`} />{member?.name ?? "Ganze Familie"}</li>)}
+        </ul>
+      ) : null}
+
       {view === "year" ? <YearGrid days={days} todayKey={todayKey} /> : null}
       {view === "month" ? <MonthGrid days={days} todayKey={todayKey} month={date.getUTCMonth()} /> : null}
       {view === "fourweeks" ? <MonthGrid days={days} todayKey={todayKey} /> : null}
@@ -116,7 +123,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <WeekGrid
           days={days}
           todayKey={todayKey}
-          dayClassName="lg:min-h-[calc(100dvh-12rem)]"
+          dayClassName="lg:min-h-[calc(100dvh-14.5rem)]"
           renderDay={(index) => days[index].events.length === 0 ? <p className="px-1 text-xs text-slate-500">frei</p> : days[index].events.map((event) => renderEvent(event, days[index].date))}
         />
       ) : null}

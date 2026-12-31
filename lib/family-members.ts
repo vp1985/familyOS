@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { nextMemberColor, parseMemberColor, type MemberColor } from "@/lib/member-colors";
 
 const familyMemberInputSchema = z.object({
   name: z.string().trim().min(2),
@@ -21,14 +22,9 @@ export type FamilyMemberInput = {
 export type ParsedFamilyMemberInput = {
   name: string;
   role: "parent" | "child" | "other";
-  color: string;
+  /** null: keine gültige Farbe gewählt. */
+  color: MemberColor | null;
   icon: string;
-};
-
-const defaultColors: Record<ParsedFamilyMemberInput["role"], string> = {
-  parent: "slate",
-  child: "emerald",
-  other: "amber",
 };
 
 const defaultIcons: Record<ParsedFamilyMemberInput["role"], string> = {
@@ -55,7 +51,7 @@ export function parseFamilyMemberInput(input: FamilyMemberInput): ParsedFamilyMe
   return {
     name: parsed.data.name,
     role: parsed.data.role,
-    color: parsed.data.color || defaultColors[parsed.data.role],
+    color: parseMemberColor(parsed.data.color),
     icon: parsed.data.icon || defaultIcons[parsed.data.role],
   };
 }
@@ -68,7 +64,8 @@ export type FamilyMemberEditInput = {
 
 export type ParsedFamilyMemberEditInput = {
   name: string;
-  color: string;
+  /** null: keine gültige Farbe gewählt. */
+  color: MemberColor | null;
   icon: string;
 };
 
@@ -81,7 +78,7 @@ export function parseFamilyMemberEditInput(
 
   return {
     name: parsed.data.name,
-    color: parsed.data.color || defaultColors[role],
+    color: parseMemberColor(parsed.data.color),
     icon: parsed.data.icon || defaultIcons[role],
   };
 }
@@ -129,12 +126,13 @@ export async function createFamilyMemberAction(formData: FormData) {
   }
 
   await db.$transaction(async (tx) => {
+    const others = await tx.familyMember.findMany({ where: { familyId: context.family.id, archivedAt: null }, select: { color: true } });
     const member = await tx.familyMember.create({
       data: {
         familyId: context.family.id,
         name: parsed.name,
         role: parsed.role,
-        color: parsed.color,
+        color: parsed.color ?? nextMemberColor(others.map((other) => other.color)),
         icon: parsed.icon,
         birthday: parseBirthday(formData.get("birthday")),
       },
@@ -181,7 +179,7 @@ export async function updateFamilyMemberAction(formData: FormData) {
 
   await db.familyMember.update({
     where: { id: memberId },
-    data: { ...parsed, birthday: parseBirthday(formData.get("birthday")) },
+    data: { ...parsed, color: parsed.color ?? undefined, birthday: parseBirthday(formData.get("birthday")) },
   });
 
   revalidatePath("/app");
