@@ -10,7 +10,7 @@ const checked = (html: string) => [...html.matchAll(/<input[^>]*>/g)].map(([tag]
 
 test("ohne Icon ist nichts vorgewählt und der Server nimmt den Standard", () => {
   assert.deepEqual(checked(render()), []);
-  assert.deepEqual(parseFamilyMemberInput({ name: "Mika", role: "child", icon: undefined }), { name: "Mika", role: "child", color: "emerald", icon: "🧒" });
+  assert.deepEqual(parseFamilyMemberInput({ name: "Mika", role: "child", icon: undefined }), { name: "Mika", role: "child", color: null, icon: "🧒" });
 });
 
 test("das gespeicherte Icon ist vorgewählt, auch ein früher frei eingetipptes", () => {

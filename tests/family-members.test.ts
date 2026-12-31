@@ -13,7 +13,7 @@ test("parseFamilyMemberInput trims child name and applies default child profile 
   assert.deepEqual(parsed, {
     name: "Mika",
     role: "child",
-    color: "emerald",
+    color: null,
     icon: "🧒",
   });
 });
@@ -37,7 +37,7 @@ test("parseFamilyMemberInput accepts parent profile metadata", () => {
 test("parseFamilyMemberEditInput preserves profile role and applies role defaults", () => {
   assert.deepEqual(parseFamilyMemberEditInput({ name: "  Mia ", color: "", icon: "" }, "child"), {
     name: "Mia",
-    color: "emerald",
+    color: null,
     icon: "🧒",
   });
   assert.deepEqual(parseFamilyMemberEditInput({ name: " " }, "parent"), { success: false });
