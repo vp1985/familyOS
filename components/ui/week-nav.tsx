@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { isWeekend } from "@/lib/calendar-view";
+import { cn } from "@/lib/utils";
 import { addWallDays, formatWallDate } from "@/lib/local-time";
 
 export function WeekNav({ path, week }: { path: string; week: { start: Date; end: Date } }) {
@@ -14,15 +16,19 @@ export function WeekNav({ path, week }: { path: string; week: { start: Date; end
   );
 }
 
-export function WeekGrid({ days, todayKey, renderDay }: {
-  days: Array<{ key: string; label: string }>;
+/** Wochenenden sind überall gleich eingefärbt. */
+export const dayTone = (date: Date) => isWeekend(date) ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white";
+
+export function WeekGrid({ days, todayKey, dayClassName, renderDay }: {
+  days: Array<{ key: string; label: string; date: Date }>;
   todayKey: string;
+  dayClassName?: string;
   renderDay: (index: number) => React.ReactNode;
 }) {
   return (
     <div className="grid gap-3 lg:grid-cols-7 lg:gap-2">
       {days.map((day, index) => (
-        <section key={day.key} className={`min-w-0 rounded-3xl border bg-white p-3 shadow-sm lg:min-h-72 lg:rounded-2xl lg:p-2 ${day.key === todayKey ? "border-emerald-400 ring-1 ring-emerald-400" : "border-slate-200"}`}>
+        <section key={day.key} className={cn("min-w-0 rounded-3xl border p-3 shadow-sm lg:min-h-72 lg:rounded-2xl lg:p-2", dayTone(day.date), day.key === todayKey && "border-emerald-400 ring-1 ring-emerald-400", dayClassName)}>
           <h3 className="px-1 text-sm font-semibold text-slate-950">{day.label}{day.key === todayKey ? <span className="ml-1 text-emerald-700">heute</span> : null}</h3>
           <div className="mt-2 grid gap-1.5">{renderDay(index)}</div>
         </section>

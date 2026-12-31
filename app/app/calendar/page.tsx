@@ -1,13 +1,17 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { createCalendarEventAction, createCalendarSourceAction, deleteCalendarEventAction, deleteCalendarSourceAction, syncCalendarSourceAction, updateCalendarEventAction } from "@/app/app/calendar/actions";
+import { MonthGrid, YearGrid } from "@/components/calendar/calendar-grids";
+import { ViewSwitch } from "@/components/calendar/view-switch";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { FormField, MemberSelect, TextareaField } from "@/components/ui/form-field";
 import { Hint, PageHeader } from "@/components/ui/page";
-import { WeekGrid, WeekNav } from "@/components/ui/week-nav";
+import { dayTone, WeekGrid } from "@/components/ui/week-nav";
 import { eventTimeLabel, formatTime, getCalendarPageData } from "@/lib/calendar";
-import { addWallDays, formatInstant, todayKey as currentDayKey } from "@/lib/local-time";
+import { calendarViewCookie, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
+import { addWallDays, formatInstant } from "@/lib/local-time";
 
 type CalendarData = Awaited<ReturnType<typeof getCalendarPageData>>;
 type CalendarEvent = CalendarData["days"][number]["events"][number];
@@ -34,11 +38,33 @@ function EventForm({ members, event, date, action }: { members: CalendarData["me
   );
 }
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ week?: string; event?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ view?: string; date?: string; week?: string; event?: string }> }) {
   const params = await searchParams;
-  const { context, members, sources, week, days, todayKey } = await getCalendarPageData(params.week);
+  // Links auf einen bestimmten Termin zeigen die Woche, sonst gilt die zuletzt gewählte Ansicht.
+  const view = parseCalendarView(params.view) ?? (params.event ? null : parseCalendarView((await cookies()).get(calendarViewCookie)?.value)) ?? "week";
+  const { context, members, sources, date, days, todayKey } = await getCalendarPageData(view, params.date ?? params.week);
   const { canManage } = context;
-  const defaultDate = todayKey >= dateKey(week.start) && todayKey < dateKey(week.end) ? currentDayKey() : dateKey(week.start);
+  const period = getViewPeriod(view, date);
+  const showsToday = todayKey >= dateKey(period.start) && todayKey < dateKey(period.end);
+  const defaultDate = showsToday ? todayKey : dateKey(date);
+  const href = (target: string) => `/app/calendar?view=${view}&date=${target}`;
+
+  const renderEvent = (event: CalendarEvent, day: Date) => (
+    <article key={event.id} className={`min-w-0 rounded-xl bg-slate-100 px-2.5 py-2 text-sm ${params.event === event.id ? "ring-2 ring-emerald-400" : ""}`}>
+      <p className="text-xs font-semibold text-emerald-700">{eventTimeLabel(event, day)}</p>
+      <p className="font-semibold break-words text-slate-950">{event.title}</p>
+      <p className="text-xs break-words text-slate-500">{event.member?.name ?? "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
+      {event.description ? <p className={`mt-1 text-xs break-words whitespace-pre-line text-slate-600 ${view === "day" ? "" : "line-clamp-4"}`}>{event.description}</p> : null}
+      {event.source ? <p className="mt-1 text-xs text-slate-500">aus {event.source.name}</p> : null}
+      {canManage && event.planningEvent ? <Link href={`/app/planning/${event.planningEvent.id}`} className="mt-1 block text-xs font-semibold text-emerald-700 hover:underline">Zugehörige Planung öffnen</Link> : null}
+      {canManage && !event.sourceId && !event.planningEvent ? (
+        <Drawer label="Bearbeiten" title="Termin bearbeiten" variant="ghost" size="sm" className="-ml-2 min-h-7 px-2">
+          <EventForm members={members} event={event} date={defaultDate} action={updateCalendarEventAction.bind(null, event.id)} />
+          <form action={deleteCalendarEventAction.bind(null, event.id)} className="mt-3"><ConfirmButton question={`„${event.title}“ löschen?`}>Termin löschen</ConfirmButton></form>
+        </Drawer>
+      ) : null}
+    </article>
+  );
 
   return (
     <div className="space-y-5">
@@ -73,28 +99,32 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ) : null}
       />
 
-      <WeekNav path="/app/calendar" week={week} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Zeitraum wählen" className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="secondary"><Link href={href(dateKey(shiftView(view, date, -1)))} aria-label="Zurück">←</Link></Button>
+          <Button asChild size="sm" variant="secondary"><Link href={href(todayKey)}>Heute</Link></Button>
+          <Button asChild size="sm" variant="secondary"><Link href={href(dateKey(shiftView(view, date, 1)))} aria-label="Weiter">→</Link></Button>
+          <span className="text-sm font-semibold text-slate-700">{formatViewTitle(view, date)}</span>
+        </nav>
+        <ViewSwitch view={view} date={defaultDate} />
+      </div>
 
-      <WeekGrid
-        days={days}
-        todayKey={todayKey}
-        renderDay={(index) => days[index].events.length === 0 ? <p className="px-1 text-xs text-slate-400">frei</p> : days[index].events.map((event) => (
-          <article key={event.id} className={`min-w-0 rounded-xl bg-slate-50 px-2.5 py-2 text-sm ${params.event === event.id ? "ring-2 ring-emerald-400" : ""}`}>
-            <p className="text-xs font-semibold text-emerald-700">{eventTimeLabel(event, days[index].date)}</p>
-            <p className="font-semibold break-words text-slate-950">{event.title}</p>
-            <p className="text-xs break-words text-slate-500">{event.member?.name ?? "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
-            {event.description ? <p className="mt-1 line-clamp-4 text-xs break-words whitespace-pre-line text-slate-600">{event.description}</p> : null}
-            {event.source ? <p className="mt-1 text-xs text-slate-400">aus {event.source.name}</p> : null}
-            {canManage && event.planningEvent ? <Link href={`/app/planning/${event.planningEvent.id}`} className="mt-1 block text-xs font-semibold text-emerald-700 hover:underline">Zugehörige Planung öffnen</Link> : null}
-            {canManage && !event.sourceId && !event.planningEvent ? (
-              <Drawer label="Bearbeiten" title="Termin bearbeiten" variant="ghost" size="sm" className="-ml-2 min-h-7 px-2">
-                <EventForm members={members} event={event} date={defaultDate} action={updateCalendarEventAction.bind(null, event.id)} />
-                <form action={deleteCalendarEventAction.bind(null, event.id)} className="mt-3"><ConfirmButton question={`„${event.title}“ löschen?`}>Termin löschen</ConfirmButton></form>
-              </Drawer>
-            ) : null}
-          </article>
-        ))}
-      />
+      {view === "year" ? <YearGrid days={days} todayKey={todayKey} /> : null}
+      {view === "month" ? <MonthGrid days={days} todayKey={todayKey} month={date.getUTCMonth()} /> : null}
+      {view === "fourweeks" ? <MonthGrid days={days} todayKey={todayKey} /> : null}
+      {view === "week" ? (
+        <WeekGrid
+          days={days}
+          todayKey={todayKey}
+          dayClassName="lg:min-h-[calc(100dvh-12rem)]"
+          renderDay={(index) => days[index].events.length === 0 ? <p className="px-1 text-xs text-slate-500">frei</p> : days[index].events.map((event) => renderEvent(event, days[index].date))}
+        />
+      ) : null}
+      {view === "day" ? (
+        <section className={`grid max-w-3xl content-start gap-2 rounded-3xl border p-4 shadow-sm lg:rounded-2xl ${dayTone(days[0].date)}`}>
+          {days[0].events.length === 0 ? <p className="text-sm text-slate-500">Keine Termine an diesem Tag.</p> : days[0].events.map((event) => renderEvent(event, days[0].date))}
+        </section>
+      ) : null}
     </div>
   );
 }
