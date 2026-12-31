@@ -1,15 +1,16 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { createCalendarEventAction, createCalendarSourceAction, deleteCalendarEventAction, deleteCalendarSourceAction, syncCalendarSourceAction, updateCalendarEventAction } from "@/app/app/calendar/actions";
+import { createCalendarEventAction, createCalendarSourceAction, deleteCalendarEventAction, deleteCalendarSourceAction, deleteFollowingCalendarEventsAction, syncCalendarSourceAction, updateCalendarEventAction } from "@/app/app/calendar/actions";
 import { MonthGrid, YearGrid } from "@/components/calendar/calendar-grids";
 import { ViewSwitch } from "@/components/calendar/view-switch";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
-import { FormField, MemberSelect, TextareaField } from "@/components/ui/form-field";
+import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Hint, PageHeader } from "@/components/ui/page";
 import { dayTone, WeekGrid } from "@/components/ui/week-nav";
 import { eventTimeLabel, formatTime, getCalendarPageData } from "@/lib/calendar";
+import { calendarFrequencies, frequencyLabel } from "@/lib/calendar-recurrence";
 import { calendarViewCookie, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
 import { addWallDays, formatInstant } from "@/lib/local-time";
 import { colorOf } from "@/lib/member-colors";
@@ -23,13 +24,29 @@ function EventForm({ members, event, date, action }: { members: CalendarData["me
   const timed = event && !event.allDay;
   const lastDay = event?.endsAt ? (event.allDay ? addWallDays(event.endsAt, -1) : event.endsAt) : null;
   return (
-    <form action={action} className="grid gap-4">
+    <form action={action} className="group/form grid gap-4">
+      {event?.series ? (
+        <fieldset className="grid gap-2 rounded-2xl bg-slate-100 p-3 text-sm text-slate-800">
+          <legend className="sr-only">Was soll geändert werden?</legend>
+          <label className="flex min-h-9 items-center gap-2"><input type="radio" name="scope" value="single" defaultChecked className="size-4 accent-emerald-600" />Nur diesen Termin ändern</label>
+          <label className="flex min-h-9 items-center gap-2"><input type="radio" name="scope" value="following" className="size-4 accent-emerald-600" />Diesen und alle folgenden ändern</label>
+        </fieldset>
+      ) : null}
       <FormField label="Titel" name="title" defaultValue={event?.title} placeholder="z. B. Fußballtraining" minLength={2} required />
       <div className="grid grid-cols-2 gap-3">
         <FormField label="Datum" name="date" type="date" defaultValue={event ? dateKey(event.startsAt) : date} required />
         <FormField label="Uhrzeit" name="time" type="time" defaultValue={timed ? formatTime(event.startsAt) : ""} hint="Leer = ganztägig" />
         <FormField label="Bis Datum (optional)" name="endDate" type="date" defaultValue={lastDay ? dateKey(lastDay) : ""} />
         <FormField label="Bis Uhrzeit (optional)" name="endTime" type="time" defaultValue={timed && event.endsAt ? formatTime(event.endsAt) : ""} />
+      </div>
+      <div className={`grid-cols-2 gap-3 ${event?.series ? "hidden group-has-[[value=following]:checked]/form:grid" : "grid"}`}>
+        <SelectField label="Wiederholen" name="frequency" defaultValue={event?.series?.frequency ?? ""}>
+          <option value="">Nie</option>
+          {calendarFrequencies.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+        </SelectField>
+        <div className="group-has-[[name=frequency]>[value='']:checked]/form:hidden">
+          <FormField label="Letzter Tag (optional)" name="until" type="date" defaultValue={event?.series?.until ? dateKey(event.series.until) : ""} hint="Leer = ohne Ende" />
+        </div>
       </div>
       <MemberSelect members={members} emptyLabel="Ganze Familie" defaultValue={event?.familyMemberId ?? ""} />
       <FormField label="Ort (optional)" name="location" defaultValue={event?.location ?? ""} />
@@ -56,12 +73,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <p className="font-semibold break-words text-slate-950">{event.title}</p>
       <p className="text-xs break-words text-slate-700">{event.member ? `${event.member.icon ?? ""} ${event.member.name}`.trim() : "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
       {event.description ? <p className={`mt-1 text-xs break-words whitespace-pre-line text-slate-600 ${view === "day" ? "" : "line-clamp-4"}`}>{event.description}</p> : null}
+      {event.series ? <p className="mt-1 text-xs text-slate-700">🔁 {frequencyLabel(event.series.frequency)}</p> : null}
       {event.source ? <p className="mt-1 text-xs text-slate-500">aus {event.source.name}</p> : null}
       {canManage && event.planningEvent ? <Link href={`/app/planning/${event.planningEvent.id}`} className="mt-1 block text-xs font-semibold text-emerald-700 hover:underline">Zugehörige Planung öffnen</Link> : null}
       {canManage && !event.sourceId && !event.planningEvent ? (
         <Drawer label="Bearbeiten" title="Termin bearbeiten" variant="ghost" size="sm" className="-ml-2 min-h-7 px-2">
           <EventForm members={members} event={event} date={defaultDate} action={updateCalendarEventAction.bind(null, event.id)} />
-          <form action={deleteCalendarEventAction.bind(null, event.id)} className="mt-3"><ConfirmButton question={`„${event.title}“ löschen?`}>Termin löschen</ConfirmButton></form>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <form action={deleteCalendarEventAction.bind(null, event.id)}><ConfirmButton question={event.series ? `„${event.title}“ nur an diesem Tag löschen?` : `„${event.title}“ löschen?`}>{event.series ? "Nur diesen löschen" : "Termin löschen"}</ConfirmButton></form>
+            {event.series ? <form action={deleteFollowingCalendarEventsAction.bind(null, event.id)}><ConfirmButton question={`„${event.title}“ ab diesem Tag löschen?`}>Diesen und alle folgenden löschen</ConfirmButton></form> : null}
+          </div>
         </Drawer>
       ) : null}
     </article>

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 import { parseIcsCalendarEvents, type ImportedCalendarEvent } from "@/lib/ics";
+import { parseCalendarFrequency } from "@/lib/calendar-recurrence";
+import { createEvents, deleteFollowing, turnIntoSeries, updateFollowing } from "@/lib/calendar-series";
 import { getVisibleRange, parseCalendarDate, type CalendarView } from "@/lib/calendar-view";
 import { addWallDays, startOfWallDay, wallNow } from "@/lib/local-time";
 import { fetchPublicText } from "@/lib/safe-fetch";
@@ -99,6 +101,16 @@ export function parseCalendarEventInput(input: {
   };
 }
 
+
+/** Liest „Wiederholen“ und das Enddatum. null: Der Termin wiederholt sich nicht. */
+export function parseRepeatInput(input: { frequency?: string; until?: string }, startsAt: Date) {
+  if (!input.frequency) return null;
+  const frequency = parseCalendarFrequency(input.frequency);
+  if (!frequency) return invalid();
+  if (!input.until) return { frequency, until: null };
+  const until = parseCalendarDate(input.until);
+  return until && until >= startOfWallDay(startsAt) ? { frequency, until } : invalid();
+}
 
 export function parseCalendarSourceInput(input: { name?: string; url?: string; familyMemberId?: string }) {
   const parsed = calendarSourceInputSchema.safeParse(input);
@@ -235,7 +247,7 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
         startsAt: { lt: range.end },
         OR: [{ startsAt: { gte: range.start } }, { endsAt: { gt: range.start } }],
       },
-      include: { member: true, source: { select: { name: true } }, planningEvent: { select: { id: true } } },
+      include: { member: true, source: { select: { name: true } }, series: { select: { frequency: true, until: true } }, planningEvent: { select: { id: true } } },
       orderBy: { startsAt: "asc" },
     }),
     // Kalenderadressen enthalten geheime Schlüssel und sind nur für Eltern.
@@ -274,10 +286,16 @@ async function readCalendarEventForm(formData: FormData, familyId: string) {
   return { ...parsed, description: parsed.description || null, location: parsed.location || null };
 }
 
+function readRepeatForm(formData: FormData, startsAt: Date) {
+  const repeat = parseRepeatInput({ frequency: formData.get("frequency")?.toString(), until: formData.get("until")?.toString() }, startsAt);
+  if (isInvalidInput(repeat)) redirect("/app/calendar?error=invalid-repeat");
+  return repeat;
+}
+
 export async function createCalendarEvent(formData: FormData) {
   const context = await requireFamilyAdmin();
   const data = await readCalendarEventForm(formData, context.family.id);
-  await db.calendarEvent.create({ data: { familyId: context.family.id, ...data, createdByUserId: context.user.id } });
+  await createEvents({ familyId: context.family.id, createdByUserId: context.user.id }, data, readRepeatForm(formData, data.startsAt));
   return data.startsAt;
 }
 
@@ -287,15 +305,30 @@ const ownEvent = { sourceId: null, planningEvent: { is: null } };
 export async function updateCalendarEvent(eventId: string, formData: FormData) {
   const context = await requireFamilyAdmin();
   const data = await readCalendarEventForm(formData, context.family.id);
-  const event = await db.calendarEvent.findFirst({ where: { id: eventId, familyId: context.family.id, ...ownEvent }, select: { id: true } });
+  const event = await db.calendarEvent.findFirst({ where: { id: eventId, familyId: context.family.id, ...ownEvent }, select: { id: true, startsAt: true, seriesId: true } });
   if (!event) redirect("/app/calendar?error=invalid-event");
-  await db.calendarEvent.update({ where: { id: event.id }, data });
+  const owner = { familyId: context.family.id, createdByUserId: context.user.id };
+  const { id, startsAt, seriesId } = event;
+  if (seriesId && formData.get("scope") === "following") {
+    await updateFollowing({ id, startsAt, seriesId }, owner, data, readRepeatForm(formData, data.startsAt));
+  } else {
+    const repeat = seriesId ? null : readRepeatForm(formData, data.startsAt);
+    if (repeat) await turnIntoSeries(event, owner, data, repeat);
+    // Ein einzeln geänderter Termin gehört nicht mehr zur Serie, sonst würde die nächste Serienänderung ihn überschreiben.
+    else await db.calendarEvent.update({ where: { id }, data: { ...data, seriesId: null } });
+  }
   return data.startsAt;
 }
 
 export async function deleteCalendarEvent(eventId: string) {
   const context = await requireFamilyAdmin();
   await db.calendarEvent.deleteMany({ where: { id: eventId, familyId: context.family.id, ...ownEvent } });
+}
+
+export async function deleteFollowingCalendarEvents(eventId: string) {
+  const context = await requireFamilyAdmin();
+  const event = await db.calendarEvent.findFirst({ where: { id: eventId, familyId: context.family.id, ...ownEvent }, select: { startsAt: true, seriesId: true } });
+  if (event?.seriesId) await deleteFollowing({ startsAt: event.startsAt, seriesId: event.seriesId });
 }
 
 /** Entfernt einen Kalender samt importierten Terminen. */

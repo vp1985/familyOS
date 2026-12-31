@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createCalendarEvent, createCalendarSource, deleteCalendarEvent, deleteCalendarSource, syncCalendarSourceById, updateCalendarEvent } from "@/lib/calendar";
+import { createCalendarEvent, createCalendarSource, deleteCalendarEvent, deleteCalendarSource, deleteFollowingCalendarEvents, syncCalendarSourceById, updateCalendarEvent } from "@/lib/calendar";
 
 function showDate(date: Date): never {
   revalidatePath("/app", "layout");
@@ -19,6 +19,11 @@ export async function updateCalendarEventAction(eventId: string, formData: FormD
 
 export async function deleteCalendarEventAction(eventId: string) {
   await deleteCalendarEvent(eventId);
+  revalidatePath("/app", "layout");
+}
+
+export async function deleteFollowingCalendarEventsAction(eventId: string) {
+  await deleteFollowingCalendarEvents(eventId);
   revalidatePath("/app", "layout");
 }
 
