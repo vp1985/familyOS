@@ -4,7 +4,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 
 ## Rahmen
 
-- **Läuft auf dem NAS mit echten Daten** (seit Dezember 2026). Schemaänderungen immer als Migration, die vorhandene Daten unverändert lässt.
+- **Auf dem Server installiert, aber noch im Aufbau** (Stand 31.12.2026). Bis alles vollständig läuft, dürfen Daten verloren gehen. Die zusätzliche Sicherung auf das NAS kommt erst danach, bis dahin nicht vorschlagen und nichts davon abhängig machen. Schemaänderungen trotzdem immer als Migration, die auch mit vorhandenen Daten läuft. Ändert sich das, zuerst diese Zeile anpassen.
 - **Antworten:** Deutsch, direkt, ohne Wiederholungen. Erst planen, dann bauen. Kritik und eigene Vorschläge sind erwünscht.
 - **Tempo:** Jede fertige Aufgabe endet mit einer klaren Empfehlung, was als Nächstes drankommt und warum.
 - **Ein Chat pro Projekt.** Absprachen zwischen FamilyOS, VeraVital und TimeMark laufen über den FamilyOS-Chat.
