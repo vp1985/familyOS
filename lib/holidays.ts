@@ -1,4 +1,5 @@
 import { addWallDays, startOfWallDay } from "@/lib/local-time";
+import { getSchoolHoliday } from "@/lib/school-holidays";
 
 /**
  * Gesetzliche Feiertage je Bundesland, berechnet statt importiert: Sie stimmen für jedes Jahr und brauchen kein Internet.
@@ -66,7 +67,7 @@ export function getHoliday(stateValue: string | null | undefined, date: Date): s
 }
 
 export function withHolidays<T extends { date: Date }>(days: T[], state: string | null) {
-  return days.map((day) => ({ ...day, holiday: getHoliday(state, day.date) }));
+  return days.map((day) => ({ ...day, holiday: getHoliday(state, day.date), school: getSchoolHoliday(state, day.date) }));
 }
 
 /** Für Startseite und Tafel: heute und morgen, weil morgen die Läden zu sind. */

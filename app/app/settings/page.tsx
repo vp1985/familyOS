@@ -50,9 +50,9 @@ export default async function SettingsPage() {
             <Button type="submit" className="justify-self-start">Speichern</Button>
           </form>
         </Panel>
-        <Panel title="Feiertage">
+        <Panel title="Feiertage und Schulferien">
           <form action={updateHolidayStateAction} className="grid gap-3">
-            <SelectField label="Bundesland" name="holidayState" defaultValue={family.holidayState ?? ""} hint="Zeigt gesetzliche Feiertage in Kalender, Essensplan, Startseite und Familientafel.">
+            <SelectField label="Bundesland" name="holidayState" defaultValue={family.holidayState ?? ""} hint="Zeigt gesetzliche Feiertage in Kalender, Essensplan, Startseite und Familientafel. Schulferien gibt es bisher nur für Niedersachsen.">
               <option value="">Keine Feiertage anzeigen</option>
               {Object.entries(holidayStates).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </SelectField>

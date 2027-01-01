@@ -7,6 +7,7 @@ import { eventTimeLabel } from "@/lib/calendar";
 import { formatActivityLine, getCaregiverDashboardData, getDashboardData } from "@/lib/dashboard";
 import { requireFamilyContext } from "@/lib/family-context";
 import { getNextHolidays } from "@/lib/holidays";
+import { getSchoolHolidayNotice } from "@/lib/school-holidays";
 import { formatInstant, startOfWallDay, wallNow } from "@/lib/local-time";
 import { formatCents } from "@/lib/money";
 import { trainingLabel } from "@/lib/trainings";
@@ -26,10 +27,12 @@ type EventItem = { id: string; title: string; memberName: string; startsAt: Date
 function EventsPanel({ events, holidayState }: { events: EventItem[]; holidayState: string | null }) {
   const dayStart = startOfWallDay(wallNow());
   const holidays = getNextHolidays(holidayState, dayStart);
+  const school = getSchoolHolidayNotice(holidayState, dayStart);
   return (
     <Panel title="Termine heute" action={<MoreLink href="/app/calendar">Kalender</MoreLink>}>
       {holidays.today ? <Row className="bg-rose-50" title={holidays.today} detail="Heute ist Feiertag" /> : null}
       {holidays.tomorrow ? <Row className="bg-rose-50" title={holidays.tomorrow} detail="Morgen ist Feiertag" /> : null}
+      {school ? <Row className="bg-sky-50" title={school.title} detail={school.detail} /> : null}
       {events.length === 0 ? <Hint>Heute steht nichts mehr an.</Hint> : null}
       {events.map((event) => <Row key={event.id} title={event.title} detail={event.memberName} end={<Badge>{eventTimeLabel(event, dayStart)}</Badge>} />)}
     </Panel>

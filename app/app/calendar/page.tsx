@@ -8,7 +8,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Hint, PageHeader } from "@/components/ui/page";
-import { dayTone, WeekGrid } from "@/components/ui/week-nav";
+import { dayTone, schoolStripe, WeekGrid } from "@/components/ui/week-nav";
 import { eventTimeLabel, formatTime, getCalendarPageData } from "@/lib/calendar";
 import { calendarFrequencies, frequencyLabel } from "@/lib/calendar-recurrence";
 import { calendarViewCookie, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
@@ -134,6 +134,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {members.length > 0 ? (
         <ul aria-label="Farben" className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-700">
           {[null, ...members].map((member) => <li key={member?.id ?? "family"} className="flex items-center gap-1.5"><span aria-hidden="true" className={`size-2.5 rounded-full ${colorOf(member).dot}`} />{member?.name ?? "Ganze Familie"}</li>)}
+          {days.some((day) => day.school) ? <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-1 w-4 rounded-full bg-sky-500" />Schulferien</li> : null}
         </ul>
       ) : null}
 
@@ -149,8 +150,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         />
       ) : null}
       {view === "day" ? (
-        <section className={`grid max-w-3xl content-start gap-2 rounded-3xl border p-4 shadow-sm lg:rounded-2xl ${dayTone(days[0].date, days[0].holiday)}`}>
+        <section className={`grid max-w-3xl content-start gap-2 rounded-3xl border p-4 lg:rounded-2xl ${dayTone(days[0].date, days[0].holiday)} ${days[0].school ? schoolStripe : "shadow-sm"}`}>
           {days[0].holiday ? <p className="font-semibold text-rose-800">{days[0].holiday}</p> : null}
+          {days[0].school ? <p className="font-semibold text-sky-800">{days[0].school.name}</p> : null}
           {days[0].events.length === 0 ? <p className="text-sm text-slate-500">Keine Termine an diesem Tag.</p> : days[0].events.map((event) => renderEvent(event, days[0].date))}
         </section>
       ) : null}
