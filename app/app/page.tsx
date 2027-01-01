@@ -13,6 +13,7 @@ import { getNextHolidays } from "@/lib/holidays";
 import { getSchoolHolidayNotice } from "@/lib/school-holidays";
 import { formatInstant, startOfWallDay, wallNow } from "@/lib/local-time";
 import { formatCents } from "@/lib/money";
+import { personPath } from "@/lib/people";
 import { trainingLabel } from "@/lib/trainings";
 import type { UnlockSummary } from "@/lib/unlocks";
 import { confirmDashboardTaskAction, markDashboardTaskDoneAction, returnDashboardTaskAction } from "./actions";
@@ -27,7 +28,8 @@ function MoreLink({ href, children = "Alle" }: { href: string; children?: React.
 
 type EventItem = { id: string; title: string; memberName: string; startsAt: Date; endsAt?: Date | null; allDay?: boolean };
 
-function EventsPanel({ events, birthdays, holidayState }: { events: EventItem[]; birthdays: Birthday[]; holidayState: string | null }) {
+/** `canPlanGifts` fehlt bei der Betreuung: Sie darf „Beziehungen“ nicht öffnen. */
+function EventsPanel({ events, birthdays, holidayState, canPlanGifts }: { events: EventItem[]; birthdays: Birthday[]; holidayState: string | null; canPlanGifts?: (personId: string) => boolean }) {
   const dayStart = startOfWallDay(wallNow());
   const holidays = getNextHolidays(holidayState, dayStart);
   const school = getSchoolHolidayNotice(holidayState, dayStart);
@@ -35,7 +37,7 @@ function EventsPanel({ events, birthdays, holidayState }: { events: EventItem[];
     <Panel title="Termine heute" action={<MoreLink href="/app/calendar">Kalender</MoreLink>}>
       {holidays.today ? <Row className="bg-rose-50" title={holidays.today} detail="Heute ist Feiertag" /> : null}
       {holidays.tomorrow ? <Row className="bg-rose-50" title={holidays.tomorrow} detail="Morgen ist Feiertag" /> : null}
-      {getUpcomingBirthdays(birthdays, dayStart).map(({ id, title, when }) => <Row key={`${id}-${when}`} className="bg-fuchsia-50" title={`🎂 ${title}`} detail={when} />)}
+      {getUpcomingBirthdays(birthdays, dayStart).map(({ id, title, when }) => <Row key={`${id}-${when}`} className="bg-fuchsia-50" title={`🎂 ${title}`} detail={when} end={canPlanGifts?.(id) ? <MoreLink href={personPath(id)}>Geschenke</MoreLink> : null} />)}
       {school ? <Row className="bg-sky-50" title={school.title} detail={school.detail} /> : null}
       {events.length === 0 ? <Hint>Heute steht nichts mehr an.</Hint> : null}
       {events.map((event) => <Row key={event.id} title={event.title} detail={event.memberName} end={<Badge>{eventTimeLabel(event, dayStart)}</Badge>} />)}
@@ -172,7 +174,7 @@ async function ParentDashboard() {
         ) : null}
 
         <SchoolPanel entries={school} showNames />
-        <EventsPanel events={agenda.upcomingEvents} birthdays={birthdays} holidayState={context.family.holidayState} />
+        <EventsPanel events={agenda.upcomingEvents} birthdays={birthdays} holidayState={context.family.holidayState} canPlanGifts={(personId) => personId !== context.familyMemberId} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
 
         {trainings.length > 0 ? (

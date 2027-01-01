@@ -39,7 +39,7 @@ before(async () => {
   }
   await db.relationshipContact.createMany({ data: [
     { id: id("oma"), familyId: id("fam1"), createdByUserId: id("alex"), name: "Oma", birthDay: 29, birthMonth: 3 },
-    { familyId: id("fam2"), createdByUserId: id("fremd"), name: "Onkel", birthDay: 12, birthMonth: 3 },
+    { id: id("onkel"), familyId: id("fam2"), createdByUserId: id("fremd"), name: "Onkel", birthDay: 12, birthMonth: 3 },
   ] });
 });
 
@@ -56,13 +56,14 @@ test("eine Woche vorher und am Tag selbst, nur die Eltern der Familie", { skip }
   const everyone = ["alex: 🎂 Mika wird 9", "bo: 🎂 Mika wird 9", "fremd: 🎂 Onkel"];
   const week = await run("2027-03-05T08:00");
   assert.deepEqual(week.got, everyone);
-  assert.equal(week.details[0].message.body, "In einer Woche, am Freitag, 12. März.");
-  assert.equal(week.details[0].message.url, "/app/calendar?view=day&date=2027-03-12");
+  assert.equal(week.details[0].message.body, "In einer Woche, am Freitag, 12. März. Tippe für Geschenkideen.");
+  assert.deepEqual(week.details.map(({ message }) => message.url).sort(), [id("onkel"), id("p-mika"), id("p-mika")].map((person) => `/app/relationships#person-${person}`), "zur Karte der Person");
   assert.deepEqual((await run("2027-03-05T08:05")).got, [], "kein zweites Mal");
   for (const day of ["06", "08", "11"]) assert.deepEqual((await run(`2027-03-${day}T12:00`)).got, [], day);
   const today = await run("2027-03-12T20:00");
   assert.deepEqual(today.got, everyone);
   assert.equal(today.details[0].message.body, "Heute ist Geburtstag.");
+  assert.equal(today.details[0].message.url, "/app/calendar?view=day&date=2027-03-12");
   assert.equal(today.details[0].ttl, 4 * 3600, "verfällt um Mitternacht");
   assert.deepEqual((await run("2028-03-12T08:00")).got.slice(0, 2), ["alex: 🎂 Mika wird 10", "bo: 🎂 Mika wird 10"], "im nächsten Jahr wieder");
 });
