@@ -113,5 +113,5 @@ test("Feiertage stehen heute und morgen auf der Tafel, sobald ein Bundesland gew
   assert.deepEqual((await getBoardData(id("fam1"), heiligabend)).tomorrow.events, []);
   await db.family.update({ where: { id: id("fam1") }, data: { holidayState: "NI" } });
   assert.deepEqual((await getBoardData(id("fam1"), heiligabend)).tomorrow.events.map((event) => event.title), ["1. Weihnachtstag"]);
-  assert.deepEqual((await getBoardData(id("fam1"), new Date("2027-12-25T12:00:00.000Z"))).shared.events.map((event) => [event.title, event.time]), [["1. Weihnachtstag", "Feiertag"]]);
+  assert.deepEqual((await getBoardData(id("fam1"), new Date("2027-12-25T12:00:00.000Z"))).shared.events.map((event) => [event.title, event.time]), [["1. Weihnachtstag", "Feiertag"], ["Weihnachtsferien", "bis Samstag, 8. Januar"]]);
 });

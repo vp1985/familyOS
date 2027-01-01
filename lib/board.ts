@@ -12,6 +12,7 @@ import { addWallDays, endOfWallDay, formatDue, fromWallTime, startOfWallDay, wal
 import { mealKindLabel } from "@/lib/meal-planner";
 import { requireOneChanged } from "@/lib/owned-record";
 import { setFamilyShoppingItemChecked } from "@/lib/shopping";
+import { getSchoolHolidayNotice } from "@/lib/school-holidays";
 import { completeOpenTask, refreshTaskSeries } from "@/lib/tasks";
 
 /**
@@ -89,6 +90,8 @@ export async function getBoardData(familyId: string, instant = new Date()) {
     .map((event) => ({ id: event.id, title: event.title, time: eventTimeLabel(event, day), person: event.member?.name ?? null }));
   const holidays = getNextHolidays(family.holidayState, today);
   const holidayEntry = (title: string | null) => title ? [{ id: "holiday", title, time: "Feiertag", person: null }] : [];
+  const school = getSchoolHolidayNotice(family.holidayState, today);
+  const schoolEntry = school ? [{ id: "school", title: school.title, time: school.detail, person: null }] : [];
   const mealsOf = (day: Date) => meals
     .filter((meal) => startOfWallDay(meal.plannedDate).getTime() === day.getTime())
     .map((meal) => ({ id: meal.id, title: meal.dishName, detail: [mealKindLabel(meal.mealKind), meal.member?.name].filter(Boolean).join(" · ") }));
@@ -109,7 +112,7 @@ export async function getBoardData(familyId: string, instant = new Date()) {
       })),
       finished: finished.find((row) => row.familyMemberId === member.id)?._count ?? 0,
     })),
-    shared: { events: [...holidayEntry(holidays.today), ...eventsOf(today, (memberId) => memberId === null)], meals: mealsOf(today) },
+    shared: { events: [...holidayEntry(holidays.today), ...schoolEntry, ...eventsOf(today, (memberId) => memberId === null)], meals: mealsOf(today) },
     tomorrow: { label: formatDayLabel(tomorrow), events: [...holidayEntry(holidays.tomorrow), ...eventsOf(tomorrow)], meals: mealsOf(tomorrow) },
     shopping: { items: shopping, count: shoppingCount },
   };
