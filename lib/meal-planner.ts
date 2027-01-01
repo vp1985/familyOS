@@ -2,12 +2,13 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withHolidays } from "@/lib/holidays";
+import { parseServings } from "@/lib/dish-input";
 import { getDishes } from "@/lib/dishes";
 import { requireOneChanged } from "@/lib/owned-record";
 import { eventsBetween, formatDayLabel, getWeekRange, groupEventsByDay } from "@/lib/calendar";
 import { getViewPeriod, parseCalendarDate } from "@/lib/calendar-view";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
-import { startOfWallDay, wallNow } from "@/lib/local-time";
+import { wallNow } from "@/lib/local-time";
 import { findCookConflicts } from "@/lib/meal-conflicts";
 
 export { formatDayLabel, getWeekRange };
@@ -164,8 +165,7 @@ export async function getMealPlannerPageData(view: MealView, dateParam?: string)
       select: { id: true, title: true, startsAt: true, endsAt: true, allDay: true, familyMemberId: true, member: { select: { name: true, color: true } } },
       orderBy: { startsAt: "asc" },
     }),
-    // Nur Eltern planen und brauchen die Vorlagen.
-    context.canManage ? getDishes(familyId, startOfWallDay(wallNow())) : Promise.resolve([]),
+    getDishes(familyId),
   ]);
 
   const dayCount = view === "fourweeks" ? 28 : 7;
@@ -207,6 +207,7 @@ export async function saveMealPlanEntry(formData: FormData, entryId?: string) {
     mealKind: parsed.mealKind,
     note: parsed.note || null,
     ingredients: parsed.ingredients || null,
+    servings: parseServings(formData.get("servings")),
     visibleInNutrition: parsed.visibleInNutrition,
   };
   if (entryId) {
