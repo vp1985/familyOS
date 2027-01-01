@@ -7,6 +7,8 @@ import { canRateForMember } from "@/lib/family-access-policy";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 import { startOfWallDay, wallNow } from "@/lib/local-time";
 import { requireOneChanged } from "@/lib/owned-record";
+import { parseRecipeLink, readRecipeFromHtml } from "@/lib/recipe-import";
+import { fetchPublicText } from "@/lib/safe-fetch";
 import { STARTER_SERVINGS, starterRecipes } from "@/lib/starter-recipes";
 
 const recipesPath = "/app/meals/recipes";
@@ -72,21 +74,49 @@ export async function rateDish(dishId: string, familyMemberId: string, formData:
   else await db.dishRating.upsert({ where: { dishId_familyMemberId: key }, create: { ...key, rating }, update: { rating } });
 }
 
-export async function saveDish(formData: FormData, dishId?: string) {
+/** Liest ein Rezept aus dem Internet als Vorschlag für das Formular. Gespeichert wird hier nichts. */
+export async function loadRecipeFromLink(input: string | undefined) {
+  const context = await requireFamilyAdmin();
+  const link = parseRecipeLink(input);
+  const empty = { name: "", servings: DEFAULT_SERVINGS, minutes: null, link, ingredients: null, note: null, categories: [], steps: null, thermomixSteps: null, airfryerSteps: null };
+  if (!link) return { link: null, recipe: empty, notes: input ? ["Das ist kein gültiger Link. Er muss mit https:// oder http:// beginnen."] : [] };
+
+  const byHand = "Du kannst es hier von Hand eintragen, der Link steht schon drin.";
+  const html = await fetchPublicText(link, "Recipe").catch(() => null);
+  if (html === null) return { link, recipe: empty, notes: [`Die Seite ließ sich nicht laden. Manche Seiten sperren das oder verlangen eine Anmeldung. ${byHand}`] };
+  const found = readRecipeFromHtml(html);
+  if (!found) return { link, recipe: empty, notes: [`Auf dieser Seite wurde kein lesbares Rezept gefunden. ${byHand}`] };
+
+  const { shortened, ...recipe } = found;
+  const exists = await db.dish.findUnique({ where: { familyId_nameKey: { familyId: context.family.id, nameKey: dishKey(recipe.name) } }, select: { id: true } });
+  return {
+    link,
+    recipe: { ...empty, ...recipe, servings: recipe.servings ?? DEFAULT_SERVINGS },
+    notes: [
+      ...(exists ? [`„${recipe.name}“ gibt es bei euch schon. Gib diesem Rezept bitte einen anderen Namen.`] : []),
+      ...(recipe.servings === null ? [`Die Portionen standen nicht dabei. Bitte prüfe, ob ${DEFAULT_SERVINGS} stimmt.`] : []),
+      ...(shortened ? ["Das Rezept war zu lang und wurde gekürzt. Bitte prüfe das Ende der Zutaten und Schritte."] : []),
+    ],
+  };
+}
+
+export async function saveDish(formData: FormData, dishId?: string): Promise<string> {
   const context = await requireFamilyAdmin();
   const familyId = context.family.id;
   const data = parseDish({ ...Object.fromEntries(["name", "ingredients", "note", "servings", "minutes", "link", "steps", "thermomixSteps", "airfryerSteps"].map((key) => [key, formData.get(key)?.toString()])), categories: formData.getAll("categories") });
   const path = dishId ? `${recipesPath}/${dishId}` : recipesPath;
   if (!data) redirect(`${path}?error=invalid-dish`);
   let changed = { count: 1 };
+  let id = dishId ?? "";
   try {
     if (dishId) changed = await db.dish.updateMany({ where: { id: dishId, familyId }, data });
-    else await db.dish.create({ data: { ...data, familyId, createdByUserId: context.user.id } });
+    else ({ id } = await db.dish.create({ data: { ...data, familyId, createdByUserId: context.user.id }, select: { id: true } }));
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") redirect(`${path}?error=dish-exists`);
     throw error;
   }
   requireOneChanged(changed, recipesPath);
+  return id;
 }
 
 /** Übernimmt ausgewählte Vorschläge. Was es schon gibt, bleibt unverändert. */
