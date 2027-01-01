@@ -21,6 +21,7 @@ const errorMessages: Record<string, string> = {
   "invalid-archive": "Dieses Profil kann nicht archiviert werden.",
   "invalid-child-account": "Bitte gib einen Kinder-Login und ein Passwort mit mindestens 8 Zeichen an.",
   "login-name-taken": "Diesen Kinder-Login nutzt schon ein Geschwisterkind.",
+  "profile-taken": "Dieses Profil gehört schon zu einem anderen Zugang.",
   "invalid-account": "Bitte prüfe Name, E-Mail und Passwort (mindestens 8 Zeichen).",
   "email-exists": "Diese E-Mail wird schon verwendet.",
   "wrong-password": "Das aktuelle Passwort stimmt nicht.",

@@ -133,7 +133,7 @@ async function ParentDashboard() {
 
       {backup.state === "stale" ? <Row className="bg-rose-50" title="Die Datensicherung ist überfällig" detail="Prüfe auf dem NAS, ob der Dienst „backup“ läuft." end={<MoreLink href="/app/settings">Details</MoreLink>} /> : null}
 
-      {members.length === 0 ? (
+      {members.length <= 1 ? (
         <Panel title="Los geht’s">
           <Hint>Lege zuerst Profile für alle in der Familie an. Danach kannst du Aufgaben verteilen, Konten führen und Termine zuordnen.</Hint>
           <Button asChild className="justify-self-start"><Link href="/app/family">Profile anlegen</Link></Button>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { homePathForRole } from "@/lib/family-access-policy";
+import { createParentProfile } from "@/lib/parent-profiles";
 import { clearLoginAttempts, isLoginBlocked, recordFailedLogin } from "@/lib/login-throttle";
 import { createSessionToken, hashPassword, hashSessionToken, normalizeEmail, verifyPassword } from "@/lib/auth-utils";
 
@@ -150,8 +151,11 @@ export async function registerAction(formData: FormData) {
       data: { name: parsed.data.familyName.trim() },
     });
 
+    const profile = await createParentProfile(tx, family.id, createdUser.name);
+
     await tx.familyUser.create({
       data: {
+        familyMemberId: profile.id,
         userId: createdUser.id,
         familyId: family.id,
         role: "owner",

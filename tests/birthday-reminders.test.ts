@@ -67,6 +67,11 @@ test("eine Woche vorher und am Tag selbst, nur die Eltern der Familie", { skip }
   assert.deepEqual((await run("2028-03-12T08:00")).got.slice(0, 2), ["alex: 🎂 Mika wird 10", "bo: 🎂 Mika wird 10"], "im nächsten Jahr wieder");
 });
 
+test("an den eigenen Geburtstag wird niemand erinnert", { skip }, async () => {
+  await db.familyMember.create({ data: { id: id("p-alex"), familyId: id("fam1"), name: "Alex", role: "parent", birthday: new Date("1985-07-20"), userAccounts: { connect: { familyId_userId: { familyId: id("fam1"), userId: id("alex") } } } } });
+  for (const time of ["2027-07-13T08:00", "2027-07-20T08:00"]) assert.deepEqual((await run(time)).got, ["bo: 🎂 Alex wird 42"], time);
+});
+
 test("nur zwischen 8 und 22 Uhr, auch über die Sommerzeit hinweg", { skip }, async () => {
   for (const time of ["2027-03-22T07:55", "2027-03-22T22:00", "2027-03-29T00:30"]) assert.deepEqual((await run(time)).got, [], time);
   assert.deepEqual((await run("2027-03-22T08:00")).got, ["alex: 🎂 Oma", "bo: 🎂 Oma"]);

@@ -7,9 +7,11 @@ import { ColorPicker } from "@/components/ui/color-picker";
 import { MemberName } from "@/components/ui/member-icon";
 import { ProfileIconPicker } from "@/components/ui/profile-icon-picker";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
+import { isManagerRole } from "@/lib/family-access-policy";
 import { createChildAccountAction } from "@/lib/family-access";
-import { accountRoleLabel, createFamilyAccountAction, getFamilyAccounts, resetFamilyAccountPasswordAction, setFamilyAccountEnabledAction } from "@/lib/family-accounts";
+import { accountRoleLabel, createFamilyAccountAction, getFamilyAccounts, linkParentProfileAction, resetFamilyAccountPasswordAction, setFamilyAccountEnabledAction } from "@/lib/family-accounts";
 import { archiveFamilyMemberAction, createFamilyMemberAction, getFamilyMembers, updateFamilyMemberAction } from "@/lib/family-members";
+import { NEW_PROFILE } from "@/lib/parent-profiles";
 import { formatWallDate, todayKey } from "@/lib/local-time";
 import { colorOf } from "@/lib/member-colors";
 
@@ -54,6 +56,23 @@ function EnableForm({ accountId, enabled, name }: { accountId: string; enabled: 
   );
 }
 
+type Profile = { id: string; name: string };
+
+function ProfileForm({ account, freeProfiles }: { account: { id: string; name: string; profile: Profile | null }; freeProfiles: Profile[] }) {
+  return (
+    <form key={account.profile?.id} action={linkParentProfileAction} className="grid gap-4">
+      <input type="hidden" name="accountId" value={account.id} />
+      <SelectField label="Familienprofil" name="profileId" defaultValue={account.profile?.id ?? freeProfiles[0]?.id ?? NEW_PROFILE} hint="Der Zugang heißt danach wie das Profil.">
+        {account.profile ? <option value={account.profile.id}>{account.profile.name}</option> : null}
+        {freeProfiles.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        <option value={NEW_PROFILE}>Neues Profil „{account.name}“</option>
+        {account.profile ? <option value="">Kein Profil</option> : null}
+      </SelectField>
+      <Button type="submit">Speichern</Button>
+    </form>
+  );
+}
+
 function ChildAccess({ member }: { member: Member }) {
   const account = member.userAccounts.find((entry) => entry.role === "child");
   if (account) {
@@ -89,7 +108,7 @@ function ChildAccess({ member }: { member: Member }) {
 }
 
 export default async function FamilyPage() {
-  const [{ context, members }, accounts] = await Promise.all([getFamilyMembers(), getFamilyAccounts()]);
+  const [{ context, members }, { accounts, freeProfiles }] = await Promise.all([getFamilyMembers(), getFamilyAccounts()]);
 
   return (
     <div className="space-y-5">
@@ -116,6 +135,12 @@ export default async function FamilyPage() {
                   {context.role === "owner" ? <option value="admin">Elternteil (voller Zugriff)</option> : null}
                 </SelectField>
                 <FormField label="Name" name="accountName" minLength={2} required />
+                {context.role === "owner" && freeProfiles.length > 0 ? (
+                  <SelectField label="Familienprofil" name="profileId" defaultValue={NEW_PROFILE} hint="Nur bei Elternteil. Betreuung bekommt kein Profil.">
+                    <option value={NEW_PROFILE}>Neues Profil mit diesem Namen</option>
+                    {freeProfiles.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </SelectField>
+                ) : null}
                 <FormField label="E-Mail" name="accountEmail" type="email" autoComplete="off" required />
                 <FormField label="Startpasswort" name="accountPassword" type="password" minLength={8} autoComplete="new-password" hint="Mindestens 8 Zeichen. Kann danach unter „Mein Konto“ geändert werden." required />
                 <Button type="submit">Zugang anlegen</Button>
@@ -126,31 +151,30 @@ export default async function FamilyPage() {
       />
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        {members.length === 0 ? <EmptyState title="Noch keine Profile" description="Lege zuerst die Kinder an. Sie bekommen dann Aufgaben, Konten und Punkte." /> : (
-          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
-            {members.map((member) => (
-              <Panel key={member.id} title={<><span aria-hidden="true" className={`size-3 rounded-full ${colorOf(member).dot}`} /><MemberName member={member} /></>} action={<Badge>{roleLabel(member.role)}</Badge>}>
-                {member.birthday ? <p className="text-xs text-slate-500">Geburtstag {formatWallDate(member.birthday)}</p> : null}
-                {member.role === "child" ? <ChildAccess member={member} /> : null}
-                <div className="flex flex-wrap gap-2">
-                  <Drawer label="Bearbeiten" title={`${member.name} bearbeiten`} size="sm" variant="secondary">
-                    <form action={updateFamilyMemberAction} className="grid gap-4">
-                      <input type="hidden" name="memberId" value={member.id} />
-                      <ProfileFields member={member} />
-                      <Button type="submit">Profil speichern</Button>
-                    </form>
-                  </Drawer>
-                  {member.userAccounts.every((account) => account.role === "child") ? (
-                    <form action={archiveFamilyMemberAction}>
-                      <input type="hidden" name="memberId" value={member.id} />
-                      <ConfirmButton question={`Profil von ${member.name} archivieren? Es verschwindet aus allen Bereichen, ein eigener Zugang wird gesperrt.`}>Archivieren</ConfirmButton>
-                    </form>
-                  ) : null}
-                </div>
-              </Panel>
-            ))}
-          </div>
-        )}
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+          {members.some((member) => member.role === "child") ? null : <EmptyState title="Noch keine Kinder" description="Lege die Kinder als Profile an. Sie bekommen dann Aufgaben, Konten und Punkte." />}
+          {members.map((member) => (
+            <Panel key={member.id} title={<><span aria-hidden="true" className={`size-3 rounded-full ${colorOf(member).dot}`} /><MemberName member={member} /></>} action={<Badge>{roleLabel(member.role)}</Badge>}>
+              {member.birthday ? <p className="text-xs text-slate-500">Geburtstag {formatWallDate(member.birthday)}</p> : null}
+              {member.role === "child" ? <ChildAccess member={member} /> : null}
+              <div className="flex flex-wrap gap-2">
+                <Drawer label="Bearbeiten" title={`${member.name} bearbeiten`} size="sm" variant="secondary">
+                  <form action={updateFamilyMemberAction} className="grid gap-4">
+                    <input type="hidden" name="memberId" value={member.id} />
+                    <ProfileFields member={member} />
+                    <Button type="submit">Profil speichern</Button>
+                  </form>
+                </Drawer>
+                {member.userAccounts.every((account) => account.role === "child") ? (
+                  <form action={archiveFamilyMemberAction}>
+                    <input type="hidden" name="memberId" value={member.id} />
+                    <ConfirmButton question={`Profil von ${member.name} archivieren? Es verschwindet aus allen Bereichen, ein eigener Zugang wird gesperrt.`}>Archivieren</ConfirmButton>
+                  </form>
+                ) : null}
+              </div>
+            </Panel>
+          ))}
+        </div>
 
         <div className="grid gap-4">
           <Panel title="Zugänge für Erwachsene">
@@ -158,11 +182,16 @@ export default async function FamilyPage() {
               <Row
                 key={account.id}
                 title={<>{account.name}{account.isSelf ? " (du)" : ""}</>}
-                detail={<>{account.email} · {accountRoleLabel(account.role)}{account.enabled ? "" : " · gesperrt"}</>}
-                end={account.canManage ? (
+                detail={<>{account.email} · {accountRoleLabel(account.role)}{account.enabled ? "" : " · gesperrt"}{isManagerRole(account.role) && !account.profile ? <span className="block font-semibold text-amber-800">Noch mit keinem Profil verbunden</span> : null}</>}
+                end={account.canLink || account.canManage ? (
                   <>
-                    <Drawer label="Passwort" title={`Passwort für ${account.name}`} size="sm" variant="secondary"><PasswordForm accountId={account.id} /></Drawer>
-                    <EnableForm accountId={account.id} enabled={account.enabled} name={account.name} />
+                    {account.canLink ? <Drawer label={account.profile ? "Profil" : "Profil verbinden"} title={`Profil von ${account.name}`} size="sm" variant="secondary"><ProfileForm account={account} freeProfiles={freeProfiles} /></Drawer> : null}
+                    {account.canManage ? (
+                      <>
+                        <Drawer label="Passwort" title={`Passwort für ${account.name}`} size="sm" variant="secondary"><PasswordForm accountId={account.id} /></Drawer>
+                        <EnableForm accountId={account.id} enabled={account.enabled} name={account.name} />
+                      </>
+                    ) : null}
                   </>
                 ) : null}
               />
