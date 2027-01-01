@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   createRelationshipContactAction,
   createRelationshipGiftIdeaAction,
@@ -62,12 +63,12 @@ function ContactFields({ members, contact }: { members: Members; contact?: Conta
   );
 }
 
-function PreferenceForm({ contactId }: { contactId: string }) {
+function PreferenceForm({ contactId, own }: { contactId: string; own?: boolean }) {
   return (
     <form action={createRelationshipPreferenceAction} className="grid gap-4">
       <input type="hidden" name="contactId" value={contactId} />
       <div className="grid grid-cols-2 gap-3">
-        <SelectField label="Kategorie" name="category" defaultValue="DRINK">{preferenceCategories.map((value) => <option key={value} value={value}>{preferenceCategoryLabel(value)}</option>)}</SelectField>
+        <SelectField label="Kategorie" name="category" defaultValue="DRINK">{preferenceCategories.filter((value) => !own || value !== "GIFT_IDEA").map((value) => <option key={value} value={value}>{preferenceCategoryLabel(value)}</option>)}</SelectField>
         <SelectField label="Art" name="sentiment" defaultValue="LIKES">
           <option value="LIKES">mag</option>
           <option value="DISLIKES">mag nicht</option>
@@ -153,7 +154,7 @@ function GiftListCard({ list }: { list: GiftList }) {
 }
 
 /** Vorlieben und Geschenklisten, für Familienmitglieder und alle anderen gleich. */
-function PersonDetails({ contactRef, name, details, children }: { contactRef: string; name: string; details: Pick<Contact, "preferences" | "giftLists" | "notes"> | null; children?: React.ReactNode }) {
+function PersonDetails({ contactRef, name, details, own, children }: { contactRef: string; name: string; own?: boolean; details: Pick<Contact, "preferences" | "giftLists" | "notes"> | null; children?: React.ReactNode }) {
   const preferences = details?.preferences ?? [];
   const chips = buildPreferenceChips(preferences);
   return (
@@ -165,9 +166,10 @@ function PersonDetails({ contactRef, name, details, children }: { contactRef: st
         </div>
       ) : null}
       {details?.giftLists.map((list) => <GiftListCard key={list.id} list={list} />)}
+      {own ? <p className="text-sm text-slate-600">Geschenklisten für dich selbst zeigt FamilyOS dir nie. So bleibt jedes Geschenk eine Überraschung.</p> : null}
       <div className="flex flex-wrap gap-2">
         <Drawer label="Vorliebe / Allergie" title={`${name}: Vorlieben & Allergien`} size="sm" variant="secondary">
-          <PreferenceForm contactId={contactRef} />
+          <PreferenceForm contactId={contactRef} own={own} />
           {preferences.length > 0 ? <h3 className="mt-6 mb-2 text-sm font-semibold">Gespeichert</h3> : null}
           {preferences.map((preference) => (
             <form key={preference.id} action={deleteRelationshipPreferenceAction.bind(null, preference.id)} className="flex items-center justify-between gap-2 text-sm">
@@ -176,7 +178,7 @@ function PersonDetails({ contactRef, name, details, children }: { contactRef: st
             </form>
           ))}
         </Drawer>
-        <Drawer label="Geschenkliste" title={`Geschenkliste für ${name}`} size="sm" variant="secondary"><GiftListForm contactId={contactRef} /></Drawer>
+        {own ? null : <Drawer label="Geschenkliste" title={`Geschenkliste für ${name}`} size="sm" variant="secondary"><GiftListForm contactId={contactRef} /></Drawer>}
         {children}
       </div>
     </>
@@ -214,7 +216,7 @@ function ContactCard({ contact, members }: { contact: Contact; members: Members 
 const grid = "grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3";
 
 export default async function RelationshipsPage() {
-  const { members, contacts } = await getRelationshipsPageData();
+  const { context, members, contacts, unlinkedParents } = await getRelationshipsPageData();
 
   return (
     <div className="space-y-5">
@@ -237,10 +239,16 @@ export default async function RelationshipsPage() {
       {members.length > 0 ? (
         <section className="space-y-3">
           <h2 className="font-semibold">Familie</h2>
+          {unlinkedParents > 0 ? (
+            <div className="grid justify-items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950 lg:rounded-xl">
+              <p>{unlinkedParents === 1 ? "Ein Elternzugang ist" : `${unlinkedParents} Elternzugänge sind`} noch mit keinem Profil verbunden. Bis dahin sind dort auch Geschenklisten für die eigene Person zu sehen.</p>
+              <Button asChild size="sm" variant="secondary"><Link href="/app/family">Profil verbinden</Link></Button>
+            </div>
+          ) : null}
           <div className={grid}>
             {members.map((member) => (
               <Panel key={member.id} title={<MemberName member={member} />}>
-                <PersonDetails contactRef={memberContactRef(member.id)} name={member.name} details={member.ownContact} />
+                <PersonDetails contactRef={memberContactRef(member.id)} name={member.name} details={member.ownContact} own={member.id === context.familyMemberId} />
               </Panel>
             ))}
           </div>
