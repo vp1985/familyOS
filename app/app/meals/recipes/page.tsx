@@ -3,6 +3,7 @@ import { addStarterRecipesAction, createDishAction } from "@/app/app/meals/actio
 import { RecipeBadges } from "@/components/meals/recipe-badges";
 import { RecipeBrowser } from "@/components/meals/recipe-browser";
 import { RecipeForm } from "@/components/meals/recipe-form";
+import { RecipeLinkForm } from "@/components/meals/recipe-link-form";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Hint, PageHeader } from "@/components/ui/page";
@@ -21,6 +22,7 @@ export default async function RecipesPage() {
         actions={context.canManage ? (
           <>
             <Drawer label="Neues Rezept" title="Neues Rezept"><RecipeForm action={createDishAction} /></Drawer>
+            <Drawer label="Aus Link" title="Rezept aus Link" variant="secondary"><RecipeLinkForm /></Drawer>
             {suggestions.length > 0 ? (
               <Drawer label={`Vorschläge (${suggestions.length})`} title="Vorschläge übernehmen" variant="secondary">
                 <form action={addStarterRecipesAction} className="grid gap-3">

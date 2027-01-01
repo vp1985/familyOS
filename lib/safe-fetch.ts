@@ -20,32 +20,44 @@ export function isInternalAddress(address: string): boolean {
   return version === 0 || internalAddresses.check(address, version === 6 ? "ipv6" : "ipv4");
 }
 
-async function assertPublicHost(url: URL) {
+async function assertPublicHost(url: URL, allowPrivate: boolean) {
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Nur http- und https-Adressen sind erlaubt.");
-  // Für einen eigenen Kalenderserver im Heimnetz (z. B. Nextcloud) bewusst abschaltbar.
-  if (process.env.FAMILYOS_ALLOW_PRIVATE_CALENDAR_HOSTS === "true") return;
+  if (allowPrivate) return;
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) ? [host] : (await lookup(host, { all: true })).map((entry) => entry.address);
-  if (addresses.length === 0 || addresses.some(isInternalAddress)) throw new Error("Interne Adressen sind für Kalender nicht erlaubt.");
+  if (addresses.length === 0 || addresses.some(isInternalAddress)) throw new Error("Interne Adressen sind nicht erlaubt.");
+}
+
+/** Ältere Seiten liefern Umlaute noch nicht als UTF-8. */
+export function decodeText(bytes: Uint8Array, contentType: string | null): string {
+  const charset = /charset\s*=\s*["']?([\w-]+)/i;
+  const name = charset.exec(contentType ?? "")?.[1] ?? /<meta\b[^>]{0,200}charset\s*=\s*["']?([\w-]+)/i.exec(Buffer.from(bytes.subarray(0, 2048)).toString("latin1"))?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(name).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes);
+  }
 }
 
 /** Lädt Text von einer nutzereigenen Adresse, ohne dass darüber interne Dienste erreichbar werden. */
-export async function fetchPublicText(address: string): Promise<string> {
+export async function fetchPublicText(address: string, purpose: "Calendar" | "Recipe" = "Calendar"): Promise<string> {
+  // Für einen eigenen Kalenderserver im Heimnetz (z. B. Nextcloud) bewusst abschaltbar, für Rezepte nie.
+  const allowPrivate = purpose === "Calendar" && process.env.FAMILYOS_ALLOW_PRIVATE_CALENDAR_HOSTS === "true";
   let url = new URL(address);
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    await assertPublicHost(url);
+    await assertPublicHost(url, allowPrivate);
     const response = await fetch(url, {
       cache: "no-store",
       redirect: "manual",
       signal: AbortSignal.timeout(15_000),
-      headers: { "User-Agent": "FamilyOS Calendar Import" },
+      headers: { "User-Agent": `FamilyOS ${purpose} Import`, "Accept-Language": "de" },
     });
     const location = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && location) {
       url = new URL(location, url);
       continue;
     }
-    if (!response.ok) throw new Error(`Kalender konnte nicht geladen werden (${response.status})`);
+    if (!response.ok) throw new Error(`Die Adresse konnte nicht geladen werden (${response.status})`);
 
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -53,10 +65,10 @@ export async function fetchPublicText(address: string): Promise<string> {
     for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
       const chunk = part.value;
       size += chunk.byteLength;
-      if (size > MAX_BYTES) throw new Error("Der Kalender ist größer als 5 MB.");
+      if (size > MAX_BYTES) throw new Error("Der Inhalt ist größer als 5 MB.");
       chunks.push(chunk);
     }
-    return Buffer.concat(chunks).toString("utf8");
+    return decodeText(Buffer.concat(chunks), response.headers.get("content-type"));
   }
-  throw new Error("Der Kalender leitet zu oft weiter.");
+  throw new Error("Die Adresse leitet zu oft weiter.");
 }

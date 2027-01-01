@@ -51,3 +51,9 @@ export async function rateDishAction(dishId: string, familyMemberId: string, for
   await rateDish(dishId, familyMemberId, formData);
   revalidatePath("/app/meals", "layout");
 }
+
+export async function importDishAction(formData: FormData) {
+  const dishId = await saveDish(formData);
+  revalidatePath("/app/meals", "layout");
+  redirect(`/app/meals/recipes/${dishId}`);
+}

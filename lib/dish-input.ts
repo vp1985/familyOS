@@ -14,7 +14,8 @@ export const recipeDevices = [
 
 export type RecipeDevice = (typeof recipeDevices)[number]["key"];
 
-const optionalText = (max: number) => z.string().trim().max(max).optional().transform((value) => value?.replace(/\r\n?/g, "\n") || null);
+/** Browser schicken jeden Zeilenumbruch als zwei Zeichen, im Formular zählt er als eins. */
+const optionalText = (max: number) => z.string().transform((value) => value.replace(/\r\n?/g, "\n").trim()).pipe(z.string().max(max)).optional().transform((value) => value || null);
 
 const dishSchema = z.object({
   name: z.string().trim().min(2).max(120),
