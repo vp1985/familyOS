@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import test, { after, before, beforeEach } from "node:test";
 import { db } from "../lib/db";
-import { getWeekTrainings, syncAllTrainings, syncFamilyTrainings, trainingLabel, trainingUrl } from "../lib/trainings";
+import { getWeekTrainings, loadTrainingCalendar, syncAllTrainings, syncFamilyTrainings, trainingLabel, trainingUrl } from "../lib/trainings";
 import { fakeTrainingToken, startFakeVeraVital, workout } from "./fake-veravital";
 
 const skip = Boolean(process.env.DATABASE_URL) || existsSync(".env") ? false : "DATABASE_URL oder .env nötig";
@@ -41,7 +41,7 @@ beforeEach(async () => {
   await db.training.deleteMany({ where: { familyId: fam } });
   await db.taskTemplate.deleteMany({ where: { familyId: fam } });
   await db.trainingLink.update({ where: { familyId: fam }, data: { token: fakeTrainingToken, lastError: null } });
-  Object.assign(fake.state, { workouts: [], reply: null, asked: [] });
+  Object.assign(fake.state, { workouts: [], entries: [], versions: [1, 2], reply: null, asked: [] });
 });
 after(async () => {
   if (skip) return;
@@ -145,4 +145,31 @@ test("Störungen löschen nichts und werden vermerkt", { skip }, async () => {
   assert.equal(await syncAllTrainings(now, { familyId: fam }), 1);
   assert.equal(await error(), "key");
   assert.equal(await db.training.count({ where: { familyId: fam } }), 1);
+});
+
+test("der Trainingskalender holt den Monat frisch und gibt nur die erlaubte Person heraus", { skip }, async () => {
+  const january = { start: at("2027-01-01T00:00"), end: at("2027-02-01T00:00") };
+  const exercises = [{ name: "Kniebeugen", sets: [{ reps: 10, weightKg: 40, durationSec: null }] }];
+  fake.state.workouts = [{ ...workout("m", "vv-mika", at("2027-01-06T10:00")), exercises }, { ...workout("a", "vv-alex", at("2027-01-07T10:00")), exercises }];
+  fake.state.entries = [{ id: "e", memberId: "vv-mika", name: "Dehnen", at: "2027-01-08T11:00:00.000Z", sets: null, reps: null, durationSec: 600 }];
+  const load = (childMemberId: string | null, person?: string, ownMemberId?: string) => loadTrainingCalendar(fam, { childMemberId, person, ownMemberId }, january);
+
+  const child = await load(id("mika"), id("alex-p"));
+  assert.deepEqual([child.people.map(({ name }) => name), child.person, Object.keys(child.days)], [["Mika"], id("mika"), ["2027-01-06", "2027-01-08"]]);
+  assert.ok(!JSON.stringify(child).includes("vv-"));
+  assert.equal(fake.state.asked[0], "2026-12-31T23:00:00.000Z");
+  assert.deepEqual(await load(id("lina"), id("mika")), { connected: true, people: [], person: null, days: {}, error: null });
+
+  assert.deepEqual(Object.keys((await load(null, undefined, id("alex-p"))).days), ["2027-01-07"]);
+  assert.equal((await load(null, id("mika"))).person, id("mika"));
+  assert.notEqual((await load(null, id("fremd"))).person, id("fremd"));
+  assert.equal((await loadTrainingCalendar(id("fam2"), { childMemberId: null }, january)).connected, false);
+  assert.equal(await db.training.count({ where: { familyId: fam } }), 0);
+
+  fake.state.versions = [1];
+  assert.deepEqual([(await load(null)).error, (await load(null)).days], ["format", {}]);
+  fake.state.reply = { status: 502, body: "x" };
+  assert.equal((await load(null)).error, "offline");
+  await db.trainingLink.update({ where: { familyId: fam }, data: { token: "vv_getrennt" } });
+  assert.equal((await load(null)).error, "key");
 });

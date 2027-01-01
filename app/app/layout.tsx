@@ -9,11 +9,12 @@ import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/lib/auth";
 import { accountRoleLabel } from "@/lib/family-accounts";
 import { requireFamilyContext } from "@/lib/family-context";
+import { usesTrainings } from "@/lib/trainings";
 import { unlockModules } from "@/lib/unlock-modules";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const context = await requireFamilyContext();
-  const groups = navGroupsForRole(context.role, { renovation: context.family.renovationModuleEnabled, unlock: unlockModules(context.family).any });
+  const groups = navGroupsForRole(context.role, { renovation: context.family.renovationModuleEnabled, unlock: unlockModules(context.family).any, training: await usesTrainings(context.family.id) });
   const logout = <form action={logoutAction}><Button type="submit" variant="secondary" size="sm">Abmelden</Button></form>;
 
   return (

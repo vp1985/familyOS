@@ -2,15 +2,16 @@ import type { Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireFamilyAdmin } from "@/lib/family-context";
+import { requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 import { addWallDays, fromWallTime, startOfWallDay, toWallTime, wallNow } from "@/lib/local-time";
 import { mondayOf } from "@/lib/calendar-view";
 import { notifyTask } from "@/lib/push-events";
+import { groupTrainingDays, selectTrainingMonth } from "@/lib/training-calendar";
 import { completeOpenTask, refreshTaskSeries } from "@/lib/tasks";
 
 /**
- * Trainings aus VeraVital. FamilyOS holt nur ab, wer wann wie lange trainiert hat; die Schnittstelle beschreibt
- * docs/veravital.md. Die Adresse steht auf dem Server, weil sonst jede Familie fremde Geräte im Heimnetz abfragen könnte.
+ * Trainings aus VeraVital, die Schnittstelle beschreibt docs/veravital.md. Gespeichert wird nur, wer wann wie lange
+ * trainiert hat. Übungen und Sätze holt der Trainingskalender bei jedem Öffnen frisch und speichert sie nicht. Die Adresse steht auf dem Server, weil sonst jede Familie fremde Geräte im Heimnetz abfragen könnte.
  */
 const id = z.string().min(1).max(64);
 /** Ein leerer oder überlanger Name soll nicht den ganzen Abgleich verhindern. */
@@ -24,6 +25,18 @@ const answerSchema = z.object({
 type Answer = z.infer<typeof answerSchema>;
 type SyncError = "key" | "offline" | "format";
 
+const isSyncError = (value: unknown): value is SyncError => value === "key" || value === "offline" || value === "format";
+
+const amount = z.number().min(0).max(1_000_000).nullable();
+const calendarSchema = z.object({
+  version: z.literal(2),
+  workouts: z.array(z.object({
+    id, memberId: id, name, startedAt: z.iso.datetime(), durationSec: z.number().min(0),
+    exercises: z.array(z.object({ name, sets: z.array(z.object({ reps: amount, weightKg: amount, durationSec: amount })).max(1000) })).max(200),
+  })).max(20_000),
+  entries: z.array(z.object({ id, memberId: id, name, at: z.iso.datetime(), sets: amount, reps: amount, durationSec: amount })).max(20_000),
+});
+
 const DAYS_BACK = 14;
 /** Wer nur kurz auf „Fertig“ tippt, hat noch keine Aufgabe erledigt. */
 export const MIN_TASK_MINUTES = 10;
@@ -34,8 +47,9 @@ export function trainingUrl(env: Partial<Record<string, string>> = process.env) 
   return url && (url.protocol === "https:" || local) ? new URL("/api/familyos/workouts", url) : null;
 }
 
-async function fetchTrainings(url: URL, token: string, since: Date): Promise<Answer | SyncError> {
+async function fetchAnswer(url: URL, token: string, since: Date, version?: 2): Promise<unknown> {
   const target = new URL(url);
+  if (version) target.searchParams.set("version", String(version));
   target.searchParams.set("since", since.toISOString());
   let response: Response;
   try {
@@ -45,7 +59,12 @@ async function fetchTrainings(url: URL, token: string, since: Date): Promise<Ans
   } catch {
     return "offline";
   }
-  return answerSchema.safeParse(await response.json().catch(() => null)).data ?? "format";
+  return response.json().catch(() => null);
+}
+
+async function fetchTrainings(url: URL, token: string, since: Date): Promise<Answer | SyncError> {
+  const answer = await fetchAnswer(url, token, since);
+  return isSyncError(answer) ? answer : answerSchema.safeParse(answer).data ?? "format";
 }
 
 /** Gleicht eine Familie ab. Fehlt ein Training im abgeholten Zeitraum, wurde es in VeraVital gelöscht. */
@@ -129,6 +148,41 @@ export async function syncAllTrainings(now = new Date(), scope: Prisma.TrainingL
 
 export async function usesTrainings(familyId: string) {
   return trainingUrl() !== null && await db.trainingLink.count({ where: { familyId } }) > 0;
+}
+
+/** Eltern sehen alle zugeordneten Personen, Kinder nur sich selbst, Betreuung nichts. */
+export async function getTrainingPageData(params: { person?: string; month?: string }, now = new Date()) {
+  const context = await requireFamilyAdminOrChild();
+  const month = selectTrainingMonth(params.month, wallNow(now));
+  const calendar = await loadTrainingCalendar(context.family.id, { childMemberId: context.childMemberId, ownMemberId: context.familyMemberId, person: params.person }, month);
+  return { context, month, ...calendar };
+}
+
+/** Ohne eigene Rechteprüfung, siehe `getTrainingPageData`. */
+export async function loadTrainingCalendar(familyId: string, scope: { childMemberId: string | null; ownMemberId?: string | null; person?: string }, { start, end }: { start: Date; end: Date }) {
+  const url = trainingUrl();
+  const link = url && await db.trainingLink.findUnique({ where: { familyId }, select: { token: true } });
+  if (!url || !link) return { connected: false, people: [], person: null, days: {}, error: null };
+  const people = await db.familyMember.findMany({
+    where: { familyId, archivedAt: null, trainingPersonId: { not: null }, ...(scope.childMemberId ? { id: scope.childMemberId } : {}) },
+    orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+    select: { id: true, name: true, icon: true, trainingPersonId: true },
+  });
+  const person = people.find((member) => member.id === scope.person) ?? people.find((member) => member.id === scope.ownMemberId) ?? people[0];
+  const shown = people.map(({ id: memberId, name: label, icon }) => ({ id: memberId, name: label, icon }));
+  const result = (days: ReturnType<typeof groupTrainingDays>, error: SyncError | null) => ({ connected: true, people: shown, person: person?.id ?? null, days, error });
+  if (!person) return result({}, null);
+  const answer = await fetchAnswer(url, link.token, fromWallTime(start), 2);
+  if (isSyncError(answer)) return result({}, answer);
+  const data = calendarSchema.safeParse(answer).data;
+  if (!data) return result({}, "format");
+  // Nur die gewählte Person verlässt den Server.
+  const mine = (item: { memberId: string }) => item.memberId === person.trainingPersonId;
+  return result(groupTrainingDays(
+    data.workouts.filter(mine).map(({ id: key, name: title, startedAt, durationSec, exercises }) => ({ id: key, name: title, startedAt, durationSec, exercises })),
+    data.entries.filter(mine).map(({ id: key, name: title, at, sets, reps, durationSec }) => ({ id: key, name: title, at, sets, reps, durationSec })),
+    start, end,
+  ), null);
 }
 
 /** Trainingstage und Minuten dieser Woche je zugeordneter Person. Leer ohne Verbindung. */

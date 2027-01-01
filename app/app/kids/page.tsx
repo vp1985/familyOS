@@ -105,7 +105,7 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
             </Panel>
           ) : null}
 
-          {training ? <Panel title="Mein Training"><Row title="Diese Woche" end={<strong>{trainingLabel(training)}</strong>} /></Panel> : null}
+          {training ? <Panel title="Mein Training" action={<Link href="/app/training" className="text-sm font-semibold text-emerald-700 hover:underline">Kalender</Link>}><Row title="Diese Woche" end={<strong>{trainingLabel(training)}</strong>} /></Panel> : null}
 
           <Panel title="Meine Medienzeit">
             {!media || media.rules.length === 0 ? <Hint>Noch keine Medienzeit eingestellt.</Hint> : null}
