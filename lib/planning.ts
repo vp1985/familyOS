@@ -8,6 +8,7 @@ import {
   setChecklistItemChecked,
 } from "@/lib/checklists";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { activeContact, outsideFamily } from "@/lib/people";
 import { buildProjectGuestPreferenceSummary } from "@/lib/projects";
 import { updateTaskOccurrenceStatus } from "@/lib/tasks";
 
@@ -287,9 +288,9 @@ export async function getPlanningFormData() {
   const context = await requireFamilyAdmin();
   const [members, contacts, giftLists, checklistTemplates] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
-    db.relationshipContact.findMany({ where: { familyId: context.family.id }, orderBy: [{ name: "asc" }, { createdAt: "asc" }] }),
+    db.relationshipContact.findMany({ where: { familyId: context.family.id, ...outsideFamily }, orderBy: [{ name: "asc" }, { createdAt: "asc" }] }),
     db.relationshipGiftList.findMany({
-      where: { familyId: context.family.id },
+      where: { familyId: context.family.id, contact: activeContact },
       include: { contact: true },
       orderBy: [{ eventDate: "asc" }, { createdAt: "desc" }],
     }),
@@ -329,14 +330,14 @@ export async function getPlanningDetailData(planningId: string) {
   if (!plan) redirect("/app/planning?error=not-found");
 
   const [contacts, checklistTemplates, giftLists, familyMembers] = await Promise.all([
-    db.relationshipContact.findMany({ where: { familyId: context.family.id }, orderBy: [{ name: "asc" }, { createdAt: "asc" }] }),
+    db.relationshipContact.findMany({ where: { familyId: context.family.id, ...outsideFamily }, orderBy: [{ name: "asc" }, { createdAt: "asc" }] }),
     db.checklistTemplate.findMany({
       where: { familyId: context.family.id, active: true },
       include: { items: { orderBy: { sortOrder: "asc" } } },
       orderBy: [{ category: "asc" }, { title: "asc" }],
     }),
     db.relationshipGiftList.findMany({
-      where: { familyId: context.family.id },
+      where: { familyId: context.family.id, contact: activeContact },
       include: { contact: true },
       orderBy: [{ eventDate: "asc" }, { createdAt: "desc" }],
     }),
@@ -364,7 +365,7 @@ async function countFamilyRecords(input: {
 }) {
   const [members, contacts, giftLists, templates] = await Promise.all([
     db.familyMember.count({ where: { archivedAt: null, familyId: input.familyId, id: { in: input.participantIds } } }),
-    db.relationshipContact.count({ where: { familyId: input.familyId, id: { in: input.guestContactIds } } }),
+    db.relationshipContact.count({ where: { familyId: input.familyId, ...outsideFamily, id: { in: input.guestContactIds } } }),
     db.relationshipGiftList.count({ where: { familyId: input.familyId, id: { in: input.giftListIds } } }),
     db.checklistTemplate.count({ where: { familyId: input.familyId, active: true, id: { in: input.checklistTemplateIds } } }),
   ]);
@@ -614,7 +615,7 @@ export async function addPlanningGuests(planningId: string, formData: FormData) 
   if (!parsed.success) redirect(`/app/planning/${planningId}?error=invalid-guests`);
   const [plan, count] = await Promise.all([
     db.planningEvent.findFirst({ where: { id: planningId, familyId: context.family.id }, select: { id: true, costProjectId: true } }),
-    db.relationshipContact.count({ where: { familyId: context.family.id, id: { in: parsed.data.ids } } }),
+    db.relationshipContact.count({ where: { familyId: context.family.id, ...outsideFamily, id: { in: parsed.data.ids } } }),
   ]);
   if (!plan || count !== parsed.data.ids.length) redirect(`/app/planning/${planningId}?error=invalid-guests`);
 

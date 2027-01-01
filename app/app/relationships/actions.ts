@@ -8,6 +8,7 @@ import {
   deleteRelationshipGiftIdea,
   deleteRelationshipGiftList,
   deleteRelationshipPreference,
+  mergeRelationshipContact,
   saveRelationshipContact,
   saveRelationshipGiftIdea,
   saveRelationshipGiftList,
@@ -16,7 +17,7 @@ import {
 
 export async function createRelationshipContactAction(formData: FormData) {
   await saveRelationshipContact(formData);
-  revalidatePath("/app/relationships");
+  revalidatePath("/app", "layout");
   redirect("/app/relationships");
 }
 
@@ -40,7 +41,12 @@ export async function createRelationshipGiftIdeaAction(formData: FormData) {
 
 export async function deleteRelationshipContactAction(id: string) {
   await deleteRelationshipContact(id);
-  revalidatePath("/app/relationships");
+  revalidatePath("/app", "layout");
+}
+
+export async function mergeRelationshipContactAction(id: string) {
+  await mergeRelationshipContact(id);
+  revalidatePath("/app", "layout");
 }
 
 export async function deleteRelationshipPreferenceAction(id: string) {
@@ -60,7 +66,7 @@ export async function updateRelationshipGiftIdeaStatusAction(ideaId: string, for
 
 export async function updateRelationshipContactAction(id: string, formData: FormData) {
   await saveRelationshipContact(formData, id);
-  revalidatePath("/app/relationships");
+  revalidatePath("/app", "layout");
 }
 
 export async function updateRelationshipGiftListAction(id: string, formData: FormData) {

@@ -369,7 +369,6 @@ model User {
   createdMediaAllowanceRules      MediaAllowanceRule[]      @relation("MediaAllowanceRuleCreatedBy")
   createdMediaRestrictions        MediaRestriction[]        @relation("MediaRestrictionCreatedBy")
   releasedMediaRestrictions       MediaRestriction[]        @relation("MediaRestrictionReleasedBy")
-  createdCompetitionPlayers       CompetitionPlayer[]       @relation("CompetitionPlayerCreatedBy")
   createdChecklistTemplates       ChecklistTemplate[]       @relation("ChecklistTemplateCreatedBy")
   createdChecklistInstances       ChecklistInstance[]       @relation("ChecklistInstanceCreatedBy")
   checkedChecklistItems           ChecklistItemInstance[]   @relation("ChecklistItemCheckedBy")
@@ -455,7 +454,6 @@ model Family {
   taskOccurrences            TaskOccurrence[]
   mediaAllowanceRules        MediaAllowanceRule[]
   mediaRestrictions          MediaRestriction[]
-  competitionPlayers         CompetitionPlayer[]
   checklistTemplates         ChecklistTemplate[]
   checklistInstances         ChecklistInstance[]
   planningEvents             PlanningEvent[]
@@ -478,7 +476,6 @@ model Family {
   shoppingItems              ShoppingItem[]
   taskReferenceRuns          TaskReferenceRun[]
   boardDevices               BoardDevice[]
-  birthdays                  Birthday[]
   unlockBridge               UnlockBridge?
   screenUnlocks              ScreenUnlock[]
   unlockRules                UnlockRule[]
@@ -566,6 +563,7 @@ model FamilyMember {
   cookedMeals            MealPlanEntry[]       @relation("MealCook")
   schoolDays             SchoolDay[]
   relationshipContacts   RelationshipContact[] @relation("RelationshipContactRelatedMember")
+  ownContact             RelationshipContact?  @relation("RelationshipContactOfMember")
   taskTimeEntries        TaskTimeEntry[]       @relation("TaskTimeEntryChild")
   workAccountEntries     WorkAccountEntry[]    @relation("WorkAccountEntryChild")
   workPayoutRequests     WorkPayoutRequest[]   @relation("WorkPayoutRequestChild")
@@ -675,12 +673,20 @@ model RelationshipContact {
   name                  String
   relationshipType      RelationshipType @default(FRIEND)
   relatedFamilyMemberId String?
+  /// Gesetzt: Kontakt gehört zu diesem Familienmitglied. Name und Geburtstag kommen dann aus dem Profil.
+  familyMemberId        String?          @unique
+  birthDay              Int?
+  birthMonth            Int?
+  /// Leer = Alter unbekannt.
+  birthYear             Int?
+  playsChess            Boolean          @default(false)
   notes                 String?
   createdByUserId       String
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
 
   family              Family                   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  familyMember        FamilyMember?            @relation("RelationshipContactOfMember", fields: [familyMemberId], references: [id], onDelete: Cascade)
   relatedFamilyMember FamilyMember?            @relation("RelationshipContactRelatedMember", fields: [relatedFamilyMemberId], references: [id], onDelete: SetNull)
   createdBy           User                     @relation("RelationshipContactCreatedBy", fields: [createdByUserId], references: [id])
   preferences         RelationshipPreference[]
@@ -1329,22 +1335,6 @@ model MediaRestriction {
   @@index([releasedByUserId])
 }
 
-model CompetitionPlayer {
-  id              String   @id @default(cuid())
-  familyId        String
-  name            String
-  createdByUserId String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  family    Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  createdBy User   @relation("CompetitionPlayerCreatedBy", fields: [createdByUserId], references: [id])
-
-  @@unique([familyId, name])
-  @@index([familyId, name])
-  @@index([createdByUserId])
-}
-
 model PointTransaction {
   id              String   @id @default(cuid())
   familyId        String
@@ -1869,23 +1859,6 @@ model CalendarSeries {
   @@index([filledUntil])
 }
 
-/// Geburtstage von Menschen ohne Profil. Für Familienmitglieder zählt FamilyMember.birthday.
-model Birthday {
-  id        String   @id @default(cuid())
-  familyId  String
-  name      String
-  day       Int
-  month     Int
-  /// Leer = Alter unbekannt.
-  year      Int?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
-
-  @@index([familyId])
-}
-
 model CalendarEvent {
   id              String    @id @default(cuid())
   familyId        String
@@ -2229,7 +2202,7 @@ model PushKey {
   privateKey String
 }
 
-/// Verschickte Erinnerungen. birthdayId ist ein Profil oder ein Eintrag aus Birthday, darum ohne Verknüpfung.
+/// Verschickte Erinnerungen. birthdayId ist ein Profil oder ein Kontakt, darum ohne Verknüpfung.
 model BirthdayReminder {
   birthdayId String
   userId     String

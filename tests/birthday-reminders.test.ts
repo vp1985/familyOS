@@ -29,7 +29,6 @@ before(async () => {
   if (skip) return;
   await db.family.createMany({ data: [{ id: id("fam1"), name: "A" }, { id: id("fam2"), name: "B" }] });
   await db.familyMember.create({ data: { id: id("p-mika"), familyId: id("fam1"), name: "Mika", role: "child", birthday: new Date("2018-03-12") } });
-  await db.birthday.createMany({ data: [{ id: id("oma"), familyId: id("fam1"), name: "Oma", day: 29, month: 3 }, { familyId: id("fam2"), name: "Onkel", day: 12, month: 3 }] });
   for (const [name, role] of Object.entries(people)) {
     await db.user.create({ data: {
       id: id(name), name, email: `${id(name)}@example.test`, passwordHash: "x",
@@ -38,6 +37,10 @@ before(async () => {
     } });
     await savePushDevice(id(`s-${name}`), { endpoint: `https://fcm.googleapis.com/fcm/send/${id(name)}`, p256dh: "x", auth: "x" });
   }
+  await db.relationshipContact.createMany({ data: [
+    { id: id("oma"), familyId: id("fam1"), createdByUserId: id("alex"), name: "Oma", birthDay: 29, birthMonth: 3 },
+    { familyId: id("fam2"), createdByUserId: id("fremd"), name: "Onkel", birthDay: 12, birthMonth: 3 },
+  ] });
 });
 
 beforeEach(async () => { if (!skip) await db.birthdayReminder.deleteMany({ where: { userId: { startsWith: prefix } } }); });

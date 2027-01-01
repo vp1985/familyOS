@@ -8,6 +8,7 @@ import { createEvents, deleteFollowing, turnIntoSeries, updateFollowing } from "
 import { getVisibleRange, parseCalendarDate, type CalendarView } from "@/lib/calendar-view";
 import { withHolidays } from "@/lib/holidays";
 import { getBirthdays, sortByNextBirthday, withBirthdays } from "@/lib/birthdays";
+import { outsideFamily } from "@/lib/people";
 import { addWallDays, startOfWallDay, wallNow } from "@/lib/local-time";
 import { fetchPublicText } from "@/lib/safe-fetch";
 
@@ -238,7 +239,7 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
   const date = parseCalendarDate(dateParam) ?? startOfWallDay(wallNow());
   const range = getVisibleRange(view, date);
 
-  const [members, events, birthdays, sources] = await Promise.all([
+  const [members, events, birthdays, sources, peopleWithoutBirthday] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.calendarEvent.findMany({
       where: { familyId: context.family.id, ...eventsBetween(range) },
@@ -250,6 +251,9 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
     context.canManage
       ? db.calendarSource.findMany({ where: { familyId: context.family.id }, include: { member: true }, orderBy: { createdAt: "desc" } })
       : Promise.resolve([]),
+    context.canManage
+      ? db.relationshipContact.findMany({ where: { familyId: context.family.id, ...outsideFamily, birthDay: null }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+      : Promise.resolve([]),
   ]);
 
   return {
@@ -260,6 +264,7 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
     todayKey: dayKey(wallNow()),
     // Zum Bearbeiten nur für Eltern. Im Kalender stehen Geburtstage für alle.
     birthdays: context.canManage ? sortByNextBirthday(birthdays, wallNow()) : [],
+    peopleWithoutBirthday,
     days: withBirthdays(withHolidays(groupEventsByDay(events, range.start, Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000)), context.family.holidayState), birthdays),
   };
 }
