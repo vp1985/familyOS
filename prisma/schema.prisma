@@ -456,6 +456,7 @@ model Family {
   planningGiftLists          PlanningGiftList[]
   planningDocuments          PlanningDocument[]
   mealPlanEntries            MealPlanEntry[]
+  schoolDays                 SchoolDay[]
   relationshipContacts       RelationshipContact[]
   relationshipPreferences    RelationshipPreference[]
   relationshipGiftLists      RelationshipGiftList[]
@@ -552,6 +553,7 @@ model FamilyMember {
   planningMemberships    PlanningMember[]
   planningDocuments      PlanningDocument[]    @relation("PlanningDocumentResponsible")
   mealPlanEntries        MealPlanEntry[]
+  schoolDays             SchoolDay[]
   relationshipContacts   RelationshipContact[] @relation("RelationshipContactRelatedMember")
   taskTimeEntries        TaskTimeEntry[]       @relation("TaskTimeEntryChild")
   workAccountEntries     WorkAccountEntry[]    @relation("WorkAccountEntryChild")
@@ -560,6 +562,24 @@ model FamilyMember {
 
   @@unique([familyId, trainingPersonId])
   @@index([familyId])
+}
+
+/// Stundenplan: ein Schultag je Kind und Wochentag (1 = Montag bis 5 = Freitag). Ohne Eintrag ist schulfrei.
+model SchoolDay {
+  id             String   @id @default(cuid())
+  familyId       String
+  familyMemberId String
+  weekday        Int
+  startTime      String
+  endTime        String
+  subjects       String[] @default([])
+  bring          String?
+
+  family Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  member FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([familyMemberId, weekday])
+  @@index([familyId, weekday])
 }
 
 model MealPlanEntry {

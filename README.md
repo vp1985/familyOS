@@ -9,9 +9,9 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Gruppe | Bereiche |
 |---|---|
 | Alltag | Start, Kalender (mit wiederkehrenden Terminen, Feiertagen je Bundesland, Schulferien für Niedersachsen und iCal-Feeds), Aufgaben mit Serien (auf Wunsch mit Ferienpause) und Belohnungen, Listen, Essensplan, gemeinsame Einkaufsliste |
-| Kinder | Kinder-Modus, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
+| Kinder | Kinder-Modus, Stundenplan, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
 | Geld | Kinderkonten, Arbeitskonto, Haushaltsbudget, Projekte mit geteilten Ausgaben |
-| Gemeinsames Gerät | Familientafel unter `/tafel`: heutige Termine und Aufgaben je Person, Essen, Einkaufsliste |
+| Gemeinsames Gerät | Familientafel unter `/tafel`: heutige Schule, Termine und Aufgaben je Person, Essen, Einkaufsliste |
 | Organisation | Planung, Beziehungen, Renovierung (abschaltbar), Tools, Familie, Einstellungen |
 
 ## Rollen
@@ -20,6 +20,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 |---|---|---|---|
 | Kalender, Essensplan, Regeln, Tools | verwalten | lesen | lesen |
 | Aufgaben | verwalten, bestätigen | sehen, abhaken | nur eigene, abhaken |
+| Stundenplan | verwalten | lesen | nur eigenen |
 | Listen | verwalten | abhaken | eigene, im Kinder-Modus |
 | Einkaufsliste | alles, Einkauf abschließen und buchen | eintragen, abhaken | eintragen, abhaken |
 | Mitteilungen | Termine, wenn ein Kind wartet oder sich Zeit freischaltet | keine | eigene und gemeinsame Termine, Antworten der Eltern |
