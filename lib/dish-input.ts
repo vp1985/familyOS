@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseCategories } from "@/lib/dish-categories";
 
 /** Rezepte sind Vorlagen: Ein Essensplan-Eintrag übernimmt die Werte und bleibt danach unabhängig. */
 export const QUICK_MINUTES = 30;
@@ -23,6 +24,7 @@ const dishSchema = z.object({
   minutes: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1).max(1440)]).optional().transform((value) => value ?? null),
   // Nur Webadressen, sonst ließe sich über den Link Skript-Code ausführen.
   link: z.union([z.literal("").transform(() => null), z.string().trim().max(500).regex(/^https?:\/\/\S+$/i)]).optional().transform((value) => value ?? null),
+  categories: z.array(z.unknown()).optional().transform((values) => parseCategories(values ?? [])),
   steps: optionalText(6000),
   thermomixSteps: optionalText(6000),
   airfryerSteps: optionalText(6000),

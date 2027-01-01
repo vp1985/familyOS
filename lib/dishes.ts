@@ -46,7 +46,7 @@ export async function getRecipe(dishId: string) {
 export async function saveDish(formData: FormData, dishId?: string) {
   const context = await requireFamilyAdmin();
   const familyId = context.family.id;
-  const data = parseDish(Object.fromEntries(["name", "ingredients", "note", "servings", "minutes", "link", "steps", "thermomixSteps", "airfryerSteps"].map((key) => [key, formData.get(key)?.toString()])));
+  const data = parseDish({ ...Object.fromEntries(["name", "ingredients", "note", "servings", "minutes", "link", "steps", "thermomixSteps", "airfryerSteps"].map((key) => [key, formData.get(key)?.toString()])), categories: formData.getAll("categories") });
   const path = dishId ? `${recipesPath}/${dishId}` : recipesPath;
   if (!data) redirect(`${path}?error=invalid-dish`);
   let changed = { count: 1 };

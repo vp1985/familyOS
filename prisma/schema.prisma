@@ -601,6 +601,8 @@ model Dish {
   servings        Int      @default(4)
   minutes         Int?
   link            String?
+  /// Schlüssel aus lib/dish-categories.ts.
+  categories      String[] @default([])
   /// Zubereitung, ein Schritt pro Zeile, je Gerät eine eigene.
   steps           String?
   thermomixSteps  String?
