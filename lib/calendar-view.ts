@@ -31,6 +31,12 @@ export function mondayOf(date: Date) {
   return addWallDays(startOfWallDay(date), -((date.getUTCDay() + 6) % 7));
 }
 
+/** Kalenderwoche nach ISO 8601: Die Woche gehört zu dem Jahr, in dem ihr Donnerstag liegt. */
+export function weekNumber(date: Date) {
+  const thursday = addWallDays(mondayOf(date), 3);
+  return Math.floor((thursday.getTime() - yearStart(thursday).getTime()) / (7 * 86_400_000)) + 1;
+}
+
 export function isWeekend(date: Date) {
   return date.getUTCDay() === 0 || date.getUTCDay() === 6;
 }
@@ -62,7 +68,7 @@ export function formatViewTitle(view: CalendarView, date: Date) {
   const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("de-DE", { ...options, timeZone: "UTC" }).format(date);
   if (view === "year") return String(date.getUTCFullYear());
   if (view === "month") return format({ month: "long", year: "numeric" });
-  if (view === "day") return format({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  if (view === "day") return `${format({ weekday: "long", day: "numeric", month: "long", year: "numeric" })} · KW ${weekNumber(date)}`;
   const { start, end } = getViewPeriod(view, date);
-  return `${formatWallDate(start)} – ${formatWallDate(addWallDays(end, -1))}`;
+  return `${view === "week" ? `KW ${weekNumber(start)} · ` : ""}${formatWallDate(start)} – ${formatWallDate(addWallDays(end, -1))}`;
 }

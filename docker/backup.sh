@@ -47,11 +47,16 @@ case "${1:-}" in
     until [ "$(psql -qXAt -c "SELECT to_regclass('\"BackupStatus\"') IS NOT NULL" 2>/dev/null)" = t ]; do sleep 2 & wait $!; done
     while true; do
       today="familyos-$(date +%Y-%m-%d).dump"
+      pause=900
       # Ab 3 Uhr, nach einer Pause des NAS sofort. Die allererste Sicherung entsteht direkt beim Start.
       if [ ! -e "$DIR/$today" ] && { [ "$(date +%H)" -ge 3 ] || [ -z "$(daily_files)" ]; }; then
-        if create_backup "$today"; then prune; else echo "Nächster Versuch in 15 Minuten." >&2; fi
+        if create_backup "$today"; then prune; else
+          # Beim ersten Start kann die Migration noch laufen und die Sicherung stören.
+          [ -n "$(daily_files)" ] || pause=10
+          echo "Nächster Versuch in $pause Sekunden." >&2
+        fi
       fi
-      sleep 900 &
+      sleep "$pause" &
       wait $!
     done
     ;;
