@@ -589,7 +589,7 @@ model SchoolDay {
   @@index([familyId, weekday])
 }
 
-/// Lieblingsgericht als Vorlage für den Essensplan.
+/// Rezept als Vorlage für den Essensplan.
 model Dish {
   id              String   @id @default(cuid())
   familyId        String
@@ -598,7 +598,13 @@ model Dish {
   nameKey         String
   ingredients     String?
   note            String?
-  isQuick         Boolean  @default(false)
+  servings        Int      @default(4)
+  minutes         Int?
+  link            String?
+  /// Zubereitung, ein Schritt pro Zeile, je Gerät eine eigene.
+  steps           String?
+  thermomixSteps  String?
+  airfryerSteps   String?
   createdByUserId String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -621,6 +627,7 @@ model MealPlanEntry {
   mealKind            MealKind  @default(UNSPECIFIED)
   note                String?
   ingredients         String?
+  servings            Int?
   ingredientsListedAt DateTime?
   sourceApp           String    @default("familyos")
   visibleInNutrition  Boolean   @default(true)

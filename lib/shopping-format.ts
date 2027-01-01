@@ -50,7 +50,7 @@ export function guessShoppingSection(name: string, quantity: string | null = nul
 export type ShoppingLine = { name: string; quantity: string | null };
 
 const unit = "(?:kg|g|mg|l|ml|cl|liter|gramm|kilo|stück|stk\\.?|packungen|packung|pck\\.?|pkg\\.?|dosen|dose|flaschen|flasche|gläser|glas|becher|beutel|bund|netz|kisten|kiste|kästen|kasten|tüten|tüte|el|tl|prisen|prise|zehen|zehe|scheiben|scheibe|rollen|rolle|x)";
-const quantityPattern = new RegExp(`^((?:ca\\.\\s*)?\\d+(?:[.,/-]\\d+)?(?:\\s*${unit}(?=\\s))?)\\s+(.+)$`, "i");
+const quantityPattern = new RegExp(`^((?:ca\\.\\s*)?\\d+(?:[.,/]\\d+)?(?:-\\d+(?:[.,]\\d+)?)?(?:\\s*${unit}(?=\\s))?)\\s+(.+)$`, "i");
 
 export function parseShoppingLine(line: string): ShoppingLine | null {
   const text = line.trim().replace(/^[-*•]\s*/, "").replace(/\s+/g, " ");

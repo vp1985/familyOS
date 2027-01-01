@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { createDishAction, createMealPlanEntryAction, deleteDishAction, deleteMealPlanEntryAction, rememberMealAction, updateDishAction, updateMealPlanEntryAction } from "@/app/app/meals/actions";
+import { createMealPlanEntryAction, deleteMealPlanEntryAction, rememberMealAction, updateMealPlanEntryAction } from "@/app/app/meals/actions";
 import { addMealIngredientsAction } from "@/app/app/shopping/actions";
 import { ViewSwitch } from "@/components/calendar/view-switch";
 import { DishPicker } from "@/components/meals/dish-picker";
@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
-import { Hint, PageHeader } from "@/components/ui/page";
+import { PageHeader } from "@/components/ui/page";
 import { PeriodNav, WeekGrid } from "@/components/ui/week-nav";
 import { eventTimeLabel } from "@/lib/calendar";
 import { calendarViews, formatViewTitle, shiftView } from "@/lib/calendar-view";
-import { dishKey } from "@/lib/dishes";
-import { formatWallDate, todayKey } from "@/lib/local-time";
+import { DEFAULT_SERVINGS, dishKey } from "@/lib/dish-input";
+import { todayKey } from "@/lib/local-time";
 import { getMealPlannerPageData, mealKindLabel, parseMealView } from "@/lib/meal-planner";
 import { colorOf } from "@/lib/member-colors";
 
@@ -27,7 +27,7 @@ type MealsData = Awaited<ReturnType<typeof getMealPlannerPageData>>;
 function MealFields({ members, dishes, date, plan }: { members: MealsData["members"]; dishes: MealsData["dishes"]; date: string; plan?: MealsData["days"][number]["plans"][number] }) {
   return (
     <>
-      {dishes.length > 0 ? <DishPicker dishes={dishes} /> : null}
+      <DishPicker dishes={dishes} servings={plan?.servings ?? (members.length || DEFAULT_SERVINGS)} ingredients={plan?.ingredients ?? null} />
       <FormField label="Gericht" name="dishName" placeholder="z. B. Nudeln mit Tomatensauce" defaultValue={plan?.dishName} minLength={2} required />
       <div className="grid grid-cols-2 gap-3">
         <FormField label="Datum" name="plannedDate" type="date" defaultValue={date} required />
@@ -53,54 +53,27 @@ function MealFields({ members, dishes, date, plan }: { members: MealsData["membe
   );
 }
 
-function DishFields({ dish }: { dish?: MealsData["dishes"][number] }) {
-  return (
-    <>
-      <FormField label="Gericht" name="name" placeholder="z. B. Nudeln mit Tomatensauce" defaultValue={dish?.name} minLength={2} maxLength={120} required />
-      <TextareaField label="Zutaten (optional)" name="ingredients" hint="Eine pro Zeile." placeholder={"500 g Nudeln\n1 Dose Tomaten"} maxLength={2000} defaultValue={dish?.ingredients ?? undefined} />
-      <TextareaField label="Notiz (optional)" name="note" placeholder="z. B. Rezept-Link" maxLength={2000} defaultValue={dish?.note ?? undefined} />
-      <label className="flex min-h-9 items-center gap-3 text-sm text-slate-800"><input type="checkbox" name="isQuick" defaultChecked={dish?.isQuick} className="size-4 accent-emerald-600" />⚡ Schnell gemacht, steht in der Auswahl oben</label>
-      <Button type="submit" className="justify-self-start">Speichern</Button>
-    </>
-  );
-}
-
 export default async function MealsPage({ searchParams }: { searchParams: Promise<{ view?: string; week?: string }> }) {
   const params = await searchParams;
   const view = parseMealView(params.view) ?? parseMealView((await cookies()).get(mealViewCookie)?.value) ?? "week";
   const { context, members, dishes, date, days } = await getMealPlannerPageData(view, params.week);
   const today = todayKey();
   const defaultDate = days.some((day) => day.key === today) ? today : days[0].key;
-  const knownDishes = new Set(dishes.map((dish) => dish.nameKey));
+  const recipeIds = new Map(dishes.map((dish) => [dish.nameKey, dish.id]));
   const href = (target: string, targetView: string = view) => `/app/meals?view=${targetView}&week=${target}`;
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Essensplan"
-        actions={context.canManage ? (
+        actions={
           <>
-            <Drawer label="Gericht eintragen" title="Gericht eintragen">
+            {context.canManage ? <Drawer label="Gericht eintragen" title="Gericht eintragen">
               <form action={createMealPlanEntryAction} className="grid gap-4"><MealFields members={members} dishes={dishes} date={defaultDate} /></form>
-            </Drawer>
-            <Drawer label="Lieblingsgerichte" title="Lieblingsgerichte" variant="secondary">
-              <div className="grid gap-3">
-                <details open={dishes.length === 0} className="rounded-2xl border border-slate-200 p-3">
-                  <summary className="cursor-pointer text-sm font-semibold">Neues Lieblingsgericht</summary>
-                  <form action={createDishAction} className="mt-3 grid gap-4"><DishFields /></form>
-                </details>
-                {dishes.length === 0 ? <Hint>Oder tippe im Essensplan bei einem Gericht auf „Merken“.</Hint> : null}
-                {dishes.map((dish) => (
-                  <details key={dish.id} className="min-w-0 rounded-2xl bg-slate-50 p-3">
-                    <summary className="cursor-pointer text-sm font-semibold break-words">{dish.isQuick ? "⚡ " : ""}{dish.name}{dish.lastPlanned ? <span className="ml-2 text-xs font-normal text-slate-600">zuletzt {formatWallDate(dish.lastPlanned)}</span> : null}</summary>
-                    <form action={updateDishAction.bind(null, dish.id)} className="mt-3 grid gap-4"><DishFields dish={dish} /></form>
-                    <form action={deleteDishAction.bind(null, dish.id)} className="mt-2"><ConfirmButton question={`„${dish.name}“ aus den Lieblingsgerichten entfernen? Geplante Essen bleiben.`}>Entfernen</ConfirmButton></form>
-                  </details>
-                ))}
-              </div>
-            </Drawer>
+            </Drawer> : null}
+            <Button asChild variant="secondary"><Link href="/app/meals/recipes">Rezepte</Link></Button>
           </>
-        ) : null}
+        }
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PeriodNav previous={href(dateKey(shiftView(view, date, -1)))} today={href(today)} next={href(dateKey(shiftView(view, date, 1)))} title={formatViewTitle(view, date)} />
@@ -128,6 +101,7 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
             {plan.member ? <p className="text-xs text-slate-500">für {plan.member.name}</p> : null}
             {plan.cook ? <p className="text-xs font-semibold text-slate-700">{plan.cook.name} kocht</p> : null}
             {plan.conflicts.map((event) => <p key={event.id} className="mt-1 rounded-md bg-amber-100 px-1.5 py-1 text-xs break-words text-amber-950">⚠ {plan.cook?.name}: {eventTimeLabel(event, days[index].date)} „{event.title}“</p>)}
+            {recipeIds.has(dishKey(plan.dishName)) ? <Link href={`/app/meals/recipes/${recipeIds.get(dishKey(plan.dishName))}${plan.servings ? `?portionen=${plan.servings}` : ""}`} prefetch={false} className="mt-1 inline-block py-1 text-xs font-semibold text-emerald-700 hover:underline">Rezept öffnen</Link> : null}
             {plan.note ? <p className="mt-1 text-xs break-words text-slate-600">{plan.note}</p> : null}
             {plan.ingredients ? (
               <form action={addMealIngredientsAction.bind(null, plan.id)}>
@@ -140,7 +114,7 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
                 <Drawer label="Ändern" title="Gericht ändern" size="sm" variant="ghost" className="min-h-7 px-2">
                   <form action={updateMealPlanEntryAction.bind(null, plan.id)} className="grid gap-4"><MealFields members={members} dishes={dishes} date={days[index].key} plan={plan} /></form>
                 </Drawer>
-                {knownDishes.has(dishKey(plan.dishName)) ? null : <form action={rememberMealAction.bind(null, plan.id)}><Button type="submit" size="sm" variant="ghost" className="min-h-7 px-2" aria-label={`${plan.dishName} als Lieblingsgericht merken`}>Merken</Button></form>}
+                {recipeIds.has(dishKey(plan.dishName)) ? null : <form action={rememberMealAction.bind(null, plan.id)}><Button type="submit" size="sm" variant="ghost" className="min-h-7 px-2" aria-label={`${plan.dishName} als Rezept merken`}>Merken</Button></form>}
                 <form action={deleteMealPlanEntryAction.bind(null, plan.id)}><ConfirmButton question={`„${plan.dishName}“ entfernen?`} className="min-h-7 px-2">Entfernen</ConfirmButton></form>
               </div>
             ) : null}
