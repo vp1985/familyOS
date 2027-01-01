@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { PersonAvatar } from "@/components/ui/person-avatar";
-import { formatAvatar, hairColors, hairStyles, parseAvatar, skinColors, type HairStyle } from "@/lib/avatars";
+import { formatAvatar, hairColors, hairStyles, iconText, parseAvatar, skinColors, type HairStyle } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 
 const symbols = [
@@ -12,9 +12,10 @@ const symbols = [
 const groups = [{ key: "f", label: "Damen und Mädchen" }, { key: "m", label: "Herren und Jungen" }] as const;
 const tile = "grid cursor-pointer place-items-center rounded-xl border border-slate-200 bg-white transition hover:bg-slate-50 aria-pressed:border-emerald-600 aria-pressed:bg-emerald-100 aria-pressed:ring-2 aria-pressed:ring-emerald-600";
 
+/** Ein Kürzel, das es nicht mehr gibt, zählt als leer. Sonst ließe sich das Profil nicht mehr speichern. */
 function startOf(value?: string | null) {
   const avatar = parseAvatar(value);
-  return { style: avatar?.style ?? null, hair: avatar?.hair ?? "brown", skin: avatar?.skin ?? "light", beard: avatar?.beard ?? false, symbol: avatar ? "" : value ?? "" } as const;
+  return { style: avatar?.style ?? null, hair: avatar?.hair ?? "brown", skin: avatar?.skin ?? "light", beard: avatar?.beard ?? false, symbol: avatar || !iconText(value) ? "" : value ?? "" } as const;
 }
 type Choice = Omit<ReturnType<typeof startOf>, "style" | "symbol"> & { style: HairStyle | null; symbol: string };
 
@@ -50,7 +51,7 @@ export function ProfileIconPicker({ name, value, hint }: { name: string; value?:
 
   const { style, hair, skin, beard, symbol } = choice;
   // Früher gewählte Symbole, die nicht mehr in der Liste stehen, bleiben wählbar.
-  const shownSymbols = value && !parseAvatar(value) && !symbols.includes(value) ? [value, ...symbols] : symbols;
+  const shownSymbols = value && iconText(value) && !parseAvatar(value) && !symbols.includes(value) ? [value, ...symbols] : symbols;
   return (
     <fieldset className="grid min-w-0 gap-3">
       <legend className="mb-1.5 text-sm font-medium text-slate-800">Symbol</legend>

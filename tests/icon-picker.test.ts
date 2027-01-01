@@ -18,7 +18,7 @@ test("ohne Symbol ist nichts vorgewählt und der Server nimmt den Standard", () 
 });
 
 test("das gespeicherte Symbol ist vorgewählt, auch ein früheres", () => {
-  for (const icon of ["🦊", "🧇", "👧🏻", "avatar:f-braid:blond:dark", "avatar:m-part:gray:brown:beard"]) assert.equal(sent(profile(icon)), icon);
+  for (const icon of ["🦊", "🧇", "👧🏻", "avatar:f-braid:blond:brown", "avatar:m-part:gray:brown:beard"]) assert.equal(sent(profile(icon)), icon);
   assert.match(profile("👧🏻"), /aria-pressed="true"[^>]*>👧🏻</);
 });
 
@@ -35,9 +35,11 @@ test("jede Kombination lässt sich speichern, zeichnen und als Text zeigen", () 
 });
 
 test("erfundene Kürzel werden abgelehnt und nie angezeigt", () => {
-  for (const icon of ["avatar:", "avatar:x:blond:light", "avatar:f-open:blond:light:beard", "avatar:m-part:gray:brown:beard:x", "avatar:toString:blond:light"]) {
+  for (const icon of ["avatar:", "avatar:x:blond:light", "avatar:f-open:blond:dark", "avatar:f-open:blond:light:beard", "avatar:m-part:gray:brown:beard:x", "avatar:toString:blond:light"]) {
     assert.deepEqual(parseFamilyMemberInput({ name: "Mika", icon }), { success: false }, icon);
     assert.equal(renderToStaticMarkup(createElement(MemberIcon, { icon })), "👤");
+    assert.equal(sent(profile(icon)), "");
+    assert.ok(!profile(icon).includes("avatar:"));
   }
 });
 
