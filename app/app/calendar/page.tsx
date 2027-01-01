@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { createCalendarEventAction, createCalendarSourceAction, deleteCalendarEventAction, deleteCalendarSourceAction, deleteFollowingCalendarEventsAction, syncCalendarSourceAction, updateCalendarEventAction } from "@/app/app/calendar/actions";
 import { MonthGrid, YearGrid } from "@/components/calendar/calendar-grids";
+import { BirthdaysDrawer } from "@/components/calendar/birthdays-drawer";
 import { ViewSwitch } from "@/components/calendar/view-switch";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
@@ -61,7 +62,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   // Links auf einen bestimmten Termin zeigen die Woche, sonst gilt die zuletzt gewählte Ansicht.
   const view = parseCalendarView(params.view) ?? (params.event ? null : parseCalendarView((await cookies()).get(calendarViewCookie)?.value)) ?? "week";
-  const { context, members, sources, date, days, todayKey } = await getCalendarPageData(view, params.date ?? params.week);
+  const { context, members, sources, birthdays, date, days, todayKey } = await getCalendarPageData(view, params.date ?? params.week);
   const { canManage } = context;
   const period = getViewPeriod(view, date);
   const showsToday = todayKey >= dateKey(period.start) && todayKey < dateKey(period.end);
@@ -96,6 +97,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         actions={canManage ? (
           <>
             <Drawer label="Termin eintragen" title="Termin eintragen"><EventForm members={members} date={defaultDate} action={createCalendarEventAction} /></Drawer>
+            <BirthdaysDrawer birthdays={birthdays} />
             <Drawer label="Kalender verbinden" title="Externe Kalender" variant="secondary">
               <div className="grid gap-5">
                 <form action={createCalendarSourceAction} className="grid gap-4">
@@ -149,6 +151,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <section className={`grid max-w-3xl content-start gap-2 rounded-3xl border p-4 lg:rounded-2xl ${dayTone(days[0].date, days[0].holiday)} ${days[0].school ? schoolStripe : "shadow-sm"}`}>
           {days[0].holiday ? <p className="font-semibold text-rose-800">{days[0].holiday}</p> : null}
           {days[0].school ? <p className="font-semibold text-sky-800">{days[0].school.name}</p> : null}
+          {days[0].birthdays.map(({ id, title }) => <p key={id} className="font-semibold text-fuchsia-900">🎂 {title}</p>)}
           {days[0].events.length === 0 ? <p className="text-sm text-slate-500">Keine Termine an diesem Tag.</p> : days[0].events.map((event) => renderEvent(event, days[0].date))}
         </section>
       ) : null}

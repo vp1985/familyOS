@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { deleteBirthday, saveBirthday } from "@/lib/birthdays";
 import { createCalendarEvent, createCalendarSource, deleteCalendarEvent, deleteCalendarSource, deleteFollowingCalendarEvents, syncCalendarSourceById, updateCalendarEvent } from "@/lib/calendar";
 
 function showDate(date: Date): never {
@@ -41,6 +42,18 @@ export async function syncCalendarSourceAction(sourceId: string) {
 
 export async function deleteCalendarSourceAction(sourceId: string) {
   await deleteCalendarSource(sourceId);
+  revalidatePath("/app", "layout");
+  redirect("/app/calendar");
+}
+
+export async function saveBirthdayAction(birthdayId: string | null, formData: FormData) {
+  await saveBirthday(birthdayId, formData);
+  revalidatePath("/app", "layout");
+  redirect("/app/calendar?saved=1");
+}
+
+export async function deleteBirthdayAction(birthdayId: string) {
+  await deleteBirthday(birthdayId);
   revalidatePath("/app", "layout");
   redirect("/app/calendar");
 }

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withHolidays } from "@/lib/holidays";
+import { getBirthdays, withBirthdays } from "@/lib/birthdays";
 import { parseServings } from "@/lib/dish-input";
 import { getDishes } from "@/lib/dishes";
 import { requireOneChanged } from "@/lib/owned-record";
@@ -153,7 +154,7 @@ export async function getMealPlannerPageData(view: MealView, dateParam?: string)
   const period = getViewPeriod(view, date);
   const familyId = context.family.id;
 
-  const [members, plans, events, dishes] = await Promise.all([
+  const [members, plans, events, dishes, birthdays] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.mealPlanEntry.findMany({
       where: { familyId, plannedDate: { gte: period.start, lt: period.end } },
@@ -166,6 +167,7 @@ export async function getMealPlannerPageData(view: MealView, dateParam?: string)
       orderBy: { startsAt: "asc" },
     }),
     getDishes(familyId),
+    getBirthdays(familyId),
   ]);
 
   const dayCount = view === "fourweeks" ? 28 : 7;
@@ -175,7 +177,7 @@ export async function getMealPlannerPageData(view: MealView, dateParam?: string)
     plans: day.plans.map((plan) => ({ ...plan, conflicts: findCookConflicts(plan, eventDays[index].events, context.family) })),
     events: eventDays[index].events,
   }));
-  return { context, members, dishes, date, days: withHolidays(days, context.family.holidayState) };
+  return { context, members, dishes, date, days: withBirthdays(withHolidays(days, context.family.holidayState), birthdays) };
 }
 
 export async function saveMealPlanEntry(formData: FormData, entryId?: string) {

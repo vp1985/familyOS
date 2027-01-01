@@ -1,3 +1,4 @@
+import { getBirthdays } from "@/lib/birthdays";
 import { db } from "@/lib/db";
 import { requireEverydayContext, requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
@@ -385,6 +386,7 @@ export async function getDashboardData() {
     pointLeaders,
     summary,
     agenda,
+    birthdays: await getBirthdays(context.family.id),
     meals: await getTodayMeals(context.family.id, now),
     shoppingCount: await countOpenShoppingItems(context.family.id),
     school: await getNextSchool(context.family.id, context.family.holidayState),
@@ -422,16 +424,17 @@ export async function getCaregiverDashboardData() {
   const context = await requireEverydayContext(["owner", "admin", "viewer"]);
   await refreshTaskSeries(context.family.id);
   const now = wallNow();
-  const [tasks, events, meals, shoppingCount, school] = await Promise.all([
+  const [tasks, events, birthdays, meals, shoppingCount, school] = await Promise.all([
     db.taskOccurrence.findMany({
       where: { familyId: context.family.id, member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, dueAt: { lte: endOfWallDay(now) } },
       select: { id: true, titleSnapshot: true, dueAt: true, member: { select: { name: true, icon: true } } },
       orderBy: { dueAt: "asc" },
     }),
     getTodayEvents(context.family.id, now),
+    getBirthdays(context.family.id),
     getTodayMeals(context.family.id, now),
     countOpenShoppingItems(context.family.id),
     getNextSchool(context.family.id, context.family.holidayState),
   ]);
-  return { context, tasks, events, meals, shoppingCount, school };
+  return { context, tasks, events, birthdays, meals, shoppingCount, school };
 }

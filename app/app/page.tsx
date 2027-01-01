@@ -8,6 +8,7 @@ import { getBackupStatus } from "@/lib/backup-status";
 import { eventTimeLabel } from "@/lib/calendar";
 import { formatActivityLine, getCaregiverDashboardData, getDashboardData } from "@/lib/dashboard";
 import { requireFamilyContext } from "@/lib/family-context";
+import { getUpcomingBirthdays, type Birthday } from "@/lib/birthdays";
 import { getNextHolidays } from "@/lib/holidays";
 import { getSchoolHolidayNotice } from "@/lib/school-holidays";
 import { formatInstant, startOfWallDay, wallNow } from "@/lib/local-time";
@@ -26,7 +27,7 @@ function MoreLink({ href, children = "Alle" }: { href: string; children?: React.
 
 type EventItem = { id: string; title: string; memberName: string; startsAt: Date; endsAt?: Date | null; allDay?: boolean };
 
-function EventsPanel({ events, holidayState }: { events: EventItem[]; holidayState: string | null }) {
+function EventsPanel({ events, birthdays, holidayState }: { events: EventItem[]; birthdays: Birthday[]; holidayState: string | null }) {
   const dayStart = startOfWallDay(wallNow());
   const holidays = getNextHolidays(holidayState, dayStart);
   const school = getSchoolHolidayNotice(holidayState, dayStart);
@@ -34,6 +35,7 @@ function EventsPanel({ events, holidayState }: { events: EventItem[]; holidaySta
     <Panel title="Termine heute" action={<MoreLink href="/app/calendar">Kalender</MoreLink>}>
       {holidays.today ? <Row className="bg-rose-50" title={holidays.today} detail="Heute ist Feiertag" /> : null}
       {holidays.tomorrow ? <Row className="bg-rose-50" title={holidays.tomorrow} detail="Morgen ist Feiertag" /> : null}
+      {getUpcomingBirthdays(birthdays, dayStart).map(({ id, title, when }) => <Row key={`${id}-${when}`} className="bg-fuchsia-50" title={`🎂 ${title}`} detail={when} />)}
       {school ? <Row className="bg-sky-50" title={school.title} detail={school.detail} /> : null}
       {events.length === 0 ? <Hint>Heute steht nichts mehr an.</Hint> : null}
       {events.map((event) => <Row key={event.id} title={event.title} detail={event.memberName} end={<Badge>{eventTimeLabel(event, dayStart)}</Badge>} />)}
@@ -98,7 +100,7 @@ export default async function AppDashboardPage() {
 }
 
 async function CaregiverDashboard() {
-  const { context, tasks, events, meals, shoppingCount, school } = await getCaregiverDashboardData();
+  const { context, tasks, events, birthdays, meals, shoppingCount, school } = await getCaregiverDashboardData();
   return (
     <div className="space-y-5">
       <PageHeader eyebrow={todayLabel()} title={`Hallo ${context.user.name}`} />
@@ -108,7 +110,7 @@ async function CaregiverDashboard() {
           {tasks.map((task) => <Row key={task.id} title={task.titleSnapshot} detail={<MemberName member={task.member} fallback="" />} end={<DoneButton occurrenceId={task.id} />} />)}
         </Panel>
         <SchoolPanel entries={school} showNames />
-        <EventsPanel events={events.map((event) => ({ ...event, memberName: event.member?.name ?? "Familie" }))} holidayState={context.family.holidayState} />
+        <EventsPanel events={events.map((event) => ({ ...event, memberName: event.member?.name ?? "Familie" }))} birthdays={birthdays} holidayState={context.family.holidayState} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
       </div>
     </div>
@@ -116,7 +118,7 @@ async function CaregiverDashboard() {
 }
 
 async function ParentDashboard() {
-  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, school, workReviews, trainings, unlocks } = await getDashboardData();
+  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, birthdays, meals, shoppingCount, school, workReviews, trainings, unlocks } = await getDashboardData();
   const shownAbove = new Set(unlocks.flatMap((child) => child.tasks.map((task) => task.id)));
   const confirmations = agenda.pendingConfirmations.filter((item) => !shownAbove.has(item.id));
   const backup = await getBackupStatus();
@@ -170,7 +172,7 @@ async function ParentDashboard() {
         ) : null}
 
         <SchoolPanel entries={school} showNames />
-        <EventsPanel events={agenda.upcomingEvents} holidayState={context.family.holidayState} />
+        <EventsPanel events={agenda.upcomingEvents} birthdays={birthdays} holidayState={context.family.holidayState} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
 
         {trainings.length > 0 ? (

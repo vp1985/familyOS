@@ -21,6 +21,7 @@ export function MealWeeks({ days, todayKey }: { days: Day[]; todayKey: string })
                 <strong className={cn("text-slate-950", day.key === todayKey && "text-emerald-700")}>{day.label}</strong>
                 {day.holiday ? <span className="font-semibold text-rose-800">{day.holiday}</span> : null}
                 {day.school && (day.school.from === day.key || day.date.getUTCDay() === 1) ? <span className="font-semibold text-sky-800">{day.school.name}</span> : null}
+                {day.birthdays.map(({ id, title }) => <span key={id} className="font-semibold text-fuchsia-900">🎂 {title}</span>)}
               </span>
               {day.plans.length === 0 ? <span className="mt-1 block text-xs text-slate-500">nichts geplant</span> : day.plans.map((plan) => (
                 <span key={plan.id} className="mt-1 block font-medium break-words text-slate-950">
