@@ -179,10 +179,13 @@ export async function updateFamilyMemberAction(formData: FormData) {
   }, member.role);
   if (isInvalidFamilyMemberInput(parsed)) redirect("/app/family?error=invalid-member");
 
-  await db.familyMember.update({
-    where: { id: memberId },
-    data: { ...parsed, color: parsed.color ?? undefined, birthday: parseBirthday(formData.get("birthday")) },
-  });
+  await db.$transaction([
+    db.familyMember.update({
+      where: { id: memberId },
+      data: { ...parsed, color: parsed.color ?? undefined, birthday: parseBirthday(formData.get("birthday")) },
+    }),
+    db.relationshipContact.updateMany({ where: { familyMemberId: memberId }, data: { name: parsed.name } }),
+  ]);
 
   revalidatePath("/app");
   revalidatePath("/app/family");

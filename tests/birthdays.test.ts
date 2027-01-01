@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import test, { after } from "node:test";
-import { getBirthdays, getBirthdaysOn, getUpcomingBirthdays, parseBirthdayInput, sortByNextBirthday, type Birthday } from "../lib/birthdays";
+import { getBirthdays, getBirthdaysOn, getUpcomingBirthdays, parseBirthdayInput, parseOptionalBirthday, sortByNextBirthday, type Birthday } from "../lib/birthdays";
 import { getBoardData } from "../lib/board";
 import { db } from "../lib/db";
 
@@ -13,7 +13,10 @@ const person = (name: string, month: number, dayOfMonth: number, year: number | 
 const titles = (birthdays: Birthday[], date: string) => getBirthdaysOn(birthdays, day(date)).map(({ title }) => title);
 
 after(async () => {
-  if (!skip) await db.family.deleteMany({ where: { id: { startsWith: familyId } } });
+  if (!skip) {
+    await db.family.deleteMany({ where: { id: { startsWith: familyId } } });
+    await db.user.deleteMany({ where: { id: familyId } });
+  }
   await db.$disconnect();
 });
 
@@ -42,14 +45,17 @@ test("die Startseite zeigt heute und sieben Tage voraus, auch über Silvester", 
 });
 
 test("erfundene Tage, Jahre und Geburten in der Zukunft gelten nicht", () => {
-  const input = { name: " Oma Inge ", day: "29", month: "2", year: "" };
+  const input = { day: "29", month: "2", year: "" };
   const parse = (changes: object) => parseBirthdayInput({ ...input, ...changes }, "2027-01-02");
-  assert.deepEqual(parse({}), { name: "Oma Inge", day: 29, month: 2, year: null });
+  assert.deepEqual(parse({}), { day: 29, month: 2, year: null });
   assert.equal(parse({ year: "1952" })?.year, 1952);
   assert.equal(parse({ day: "2", month: "1", year: "2027" })?.year, 2027);
-  for (const wrong of [{ year: "1953" }, { day: "31", month: "4" }, { day: "0" }, { month: "13" }, { month: "" }, { day: "1.5" }, { year: "1899" }, { year: "x" }, { name: "A" }, { name: "x".repeat(61) }, { day: "3", month: "1", year: "2027" }]) {
+  for (const wrong of [{ year: "1953" }, { day: "31", month: "4" }, { day: "0" }, { month: "13" }, { month: "" }, { day: "1.5" }, { year: "1899" }, { year: "x" }, { day: "3", month: "1", year: "2027" }]) {
     assert.equal(parse(wrong), null, JSON.stringify(wrong));
   }
+  assert.equal(parseOptionalBirthday({ day: "", month: "", year: "" }), null);
+  for (const partly of [{ day: "3" }, { year: "1950" }, { day: "31", month: "2" }]) assert.equal(parseOptionalBirthday(partly), undefined, JSON.stringify(partly));
+  assert.deepEqual(parseOptionalBirthday({ day: "3", month: "4", year: "" }), { day: 3, month: 4, year: null });
 });
 
 test("Profile und andere Menschen stehen auf der Tafel, Archivierte und fremde Familien nicht", { skip }, async () => {
@@ -60,7 +66,14 @@ test("Profile und andere Menschen stehen auf der Tafel, Archivierte und fremde F
     { familyId, name: "Weg", role: "child", birthday: day("2018-03-12"), archivedAt: new Date() },
     { familyId, name: "Ohne", role: "child" },
   ] });
-  await db.birthday.createMany({ data: [{ familyId, name: "Oma", day: 13, month: 3, year: 1950 }, { familyId: other, name: "Fremd", day: 12, month: 3 }] });
+  await db.user.create({ data: { id: familyId, name: "Alex", email: `${familyId}@example.test`, passwordHash: "x" } });
+  const mika = await db.familyMember.findFirstOrThrow({ where: { familyId, name: "Mika" } });
+  await db.relationshipContact.createMany({ data: [
+    { familyId, createdByUserId: familyId, name: "Oma", birthDay: 13, birthMonth: 3, birthYear: 1950 },
+    { familyId, createdByUserId: familyId, name: "Ohne Geburtstag" },
+    { familyId, createdByUserId: familyId, name: "Mika", familyMemberId: mika.id, birthDay: 1, birthMonth: 1 },
+    { familyId: other, createdByUserId: familyId, name: "Fremd", birthDay: 12, birthMonth: 3 },
+  ] });
   assert.deepEqual((await getBirthdays(familyId)).map(({ name, fromProfile }) => [name, fromProfile]), [["Mika", true], ["Oma", false]]);
   const board = await getBoardData(familyId, new Date("2027-03-12T10:00:00.000Z"));
   assert.deepEqual(board.shared.events.map(({ title }) => title), ["🎂 Mika wird 9"]);

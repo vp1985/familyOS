@@ -65,7 +65,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   // Links auf einen bestimmten Termin zeigen die Woche, sonst gilt die zuletzt gewählte Ansicht.
   const cookieStore = await cookies();
   const view = parseCalendarView(params.view) ?? (params.event ? null : parseCalendarView(cookieStore.get(calendarViewCookie)?.value)) ?? "week";
-  const { context, members, sources, birthdays, date, days: allDays, todayKey } = await getCalendarPageData(view, params.date ?? params.week);
+  const { context, members, sources, birthdays, peopleWithoutBirthday, date, days: allDays, todayKey } = await getCalendarPageData(view, params.date ?? params.week);
   const { canManage } = context;
   const hidden = parseHiddenPeople(cookieStore.get(calendarHiddenCookie)?.value, members.map((member) => member.id));
   const days = hideEventsOf(allDays, hidden, params.event);
@@ -102,7 +102,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         actions={canManage ? (
           <>
             <Drawer label="Termin eintragen" title="Termin eintragen"><EventForm members={members} date={defaultDate} action={createCalendarEventAction} /></Drawer>
-            <BirthdaysDrawer birthdays={birthdays} />
+            <BirthdaysDrawer birthdays={birthdays} people={peopleWithoutBirthday} />
             <Drawer label="Kalender verbinden" title="Externe Kalender" variant="secondary">
               <div className="grid gap-5">
                 <form action={createCalendarSourceAction} className="grid gap-4">

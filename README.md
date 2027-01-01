@@ -12,7 +12,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 | Kinder | Kinder-Modus, Stundenplan, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
 | Geld | Kinderkonten, Arbeitskonto, Haushaltsbudget, Projekte mit geteilten Ausgaben |
 | Gemeinsames Gerät | Familientafel unter `/tafel`: heutige Schule, Termine und Aufgaben je Person, Essen, Einkaufsliste |
-| Organisation | Planung, Beziehungen, Renovierung (abschaltbar), Tools, Familie, Einstellungen |
+| Organisation | Planung, Beziehungen (alle Menschen außerhalb der Familie, einmal angelegt), Renovierung (abschaltbar), Tools, Familie, Einstellungen |
 
 ## Rollen
 

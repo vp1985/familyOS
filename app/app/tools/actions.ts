@@ -2,28 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
-import { normalizeCompetitionPlayerName } from "@/lib/chess-competition";
+import { saveToPerson } from "@/lib/people";
 
-export async function createCompetitionPlayerAction(formData: FormData) {
-  const { family, user } = await requireFamilyAdmin();
-  const name = normalizeCompetitionPlayerName(String(formData.get("name") ?? ""));
-
-  if (name.length < 2) {
-    redirect("/app/tools?player=invalid#chess-clock-title");
-  }
-
-  await db.competitionPlayer.upsert({
-    where: { familyId_name: { familyId: family.id, name } },
-    create: {
-      familyId: family.id,
-      name,
-      createdByUserId: user.id,
-    },
-    update: {},
-  });
-
-  revalidatePath("/app/tools");
+export async function addChessGuestAction(formData: FormData) {
+  const context = await requireFamilyAdmin();
+  await saveToPerson(context, formData, { playsChess: true }, "/app/tools");
+  revalidatePath("/app", "layout");
   redirect("/app/tools#chess-clock-title");
 }

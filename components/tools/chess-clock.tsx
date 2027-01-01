@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChessPlayerOption } from "@/lib/chess-competition";
 import { CHESS_RESULT_OPTIONS } from "@/lib/chess-competition";
-import { createCompetitionPlayerAction } from "@/app/app/tools/actions";
+import { addChessGuestAction } from "@/app/app/tools/actions";
+import { PersonPicker } from "@/components/relationships/person-picker";
+import { Button } from "@/components/ui/button";
 
 type Side = "white" | "black";
 type ClockStatus = "idle" | "running" | "paused" | "flagged" | "ended";
@@ -57,7 +59,7 @@ function playerName(players: ChessPlayerOption[], selectedId: string, fallback: 
   return players.find((player) => player.id === selectedId)?.name ?? fallback;
 }
 
-export function ChessClock({ players, canAddGuests }: { players: ChessPlayerOption[]; canAddGuests: boolean }) {
+export function ChessClock({ players, people }: { players: ChessPlayerOption[]; /** Wählbare Gäste, nur für Eltern. */ people: Array<{ id: string; name: string }> | null }) {
   const [minutesInput, setMinutesInput] = useState(5);
   const [incrementInput, setIncrementInput] = useState(0);
   const [whiteTime, setWhiteTime] = useState(toMilliseconds(5));
@@ -279,10 +281,15 @@ export function ChessClock({ players, canAddGuests }: { players: ChessPlayerOpti
                 </select>
               </label>
             </div>
-            {canAddGuests ? <form action={createCompetitionPlayerAction} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <input name="name" minLength={2} maxLength={80} placeholder="Gastnamen hinzufügen" className="min-h-11 w-full min-w-0 rounded-2xl border border-slate-200 bg-white px-3 text-base text-slate-950" />
-              <button type="submit" className="rounded-2xl bg-slate-950 px-4 text-sm font-bold text-white">Speichern</button>
-            </form> : null}
+            {people ? (
+              <details>
+                <summary className="cursor-pointer py-1 text-sm font-semibold text-emerald-700">Gast hinzufügen</summary>
+                <form action={addChessGuestAction} className="mt-2 grid gap-3">
+                  <PersonPicker people={people} label="Gast" />
+                  <Button type="submit" className="justify-self-start">Hinzufügen</Button>
+                </form>
+              </details>
+            ) : null}
           </div>
 
           <div>

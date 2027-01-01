@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { parseEuroToCents } from "@/lib/money";
+import { outsideFamily } from "@/lib/people";
 
 const projectInputSchema = z.object({
   title: z.string().trim().min(2),
@@ -380,7 +381,7 @@ export async function getProjectDetail(projectId: string) {
   if (!project) redirect("/app/projects?error=not-found");
 
   const availableRelationshipContacts = await db.relationshipContact.findMany({
-    where: { familyId: context.family.id },
+    where: { familyId: context.family.id, ...outsideFamily },
     orderBy: [{ name: "asc" }, { createdAt: "asc" }],
   });
 
@@ -606,7 +607,7 @@ export async function addProjectGuests(projectId: string, formData: FormData) {
 
   const [project, validContactCount] = await Promise.all([
     db.project.findFirst({ where: { id: projectId, familyId: context.family.id }, select: { id: true } }),
-    db.relationshipContact.count({ where: { familyId: context.family.id, id: { in: parsed.contactIds } } }),
+    db.relationshipContact.count({ where: { familyId: context.family.id, ...outsideFamily, id: { in: parsed.contactIds } } }),
   ]);
 
   if (!project) redirect("/app/projects?error=not-found");

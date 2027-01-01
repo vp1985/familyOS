@@ -1,7 +1,7 @@
 export type ChessPlayerOption = {
   id: string;
   name: string;
-  source: "family" | "competition";
+  source: "family" | "guest";
 };
 
 export const CHESS_RESULT_OPTIONS = [
@@ -11,13 +11,9 @@ export const CHESS_RESULT_OPTIONS = [
   { value: "CANCELLED", label: "abgebrochen / nicht gewertet" },
 ] as const;
 
-export function normalizeCompetitionPlayerName(name: string) {
-  return name.trim().replace(/\s+/g, " ").slice(0, 80);
-}
-
 export function buildChessPlayerOptions(
   familyMembers: Array<{ id: string; name: string }>,
-  competitionPlayers: Array<{ id: string; name: string }>,
+  guests: Array<{ id: string; name: string }>,
 ): ChessPlayerOption[] {
   const familyOptions = familyMembers.map((member) => ({
     id: `family:${member.id}`,
@@ -25,10 +21,10 @@ export function buildChessPlayerOptions(
     source: "family" as const,
   }));
 
-  const externalOptions = competitionPlayers.map((player) => ({
-    id: `competition:${player.id}`,
+  const externalOptions = guests.map((player) => ({
+    id: `guest:${player.id}`,
     name: player.name,
-    source: "competition" as const,
+    source: "guest" as const,
   }));
 
   return [...familyOptions, ...externalOptions].sort((a, b) => a.name.localeCompare(b.name, "de"));
