@@ -18,7 +18,9 @@ export function PageHeader({ eyebrow, title, description, actions }: {
   );
 }
 
-export function Panel({ title, badge, action, className, bodyClassName, children }: {
+export function Panel({ id, title, badge, action, className, bodyClassName, children }: {
+  /** Sprungziel: Wer über einen Link hierher kommt, sieht den Kasten hervorgehoben. */
+  id?: string;
   title?: React.ReactNode;
   badge?: React.ReactNode;
   action?: React.ReactNode;
@@ -27,7 +29,7 @@ export function Panel({ title, badge, action, className, bodyClassName, children
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm lg:rounded-2xl", className)}>
+    <section id={id} className={cn("min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm lg:rounded-2xl", id && "scroll-mt-20 target:ring-2 target:ring-emerald-500", className)}>
       {title ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-base font-semibold text-slate-950">{title}{badge !== undefined ? <Badge>{badge}</Badge> : null}</h3>

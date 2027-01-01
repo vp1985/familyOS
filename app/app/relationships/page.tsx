@@ -23,7 +23,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Badge, PageHeader, Panel } from "@/components/ui/page";
 import { formatWallDate } from "@/lib/local-time";
-import { memberContactRef } from "@/lib/people";
+import { memberContactRef, personAnchor } from "@/lib/people";
 import { centsToInput, formatCents } from "@/lib/money";
 import {
   buildPreferenceChips,
@@ -194,7 +194,7 @@ function ContactCard({ contact, members }: { contact: Contact; members: Members 
   const birthday = birthdayText(contact);
   const sameName = members.filter((member) => member.name.trim().toLowerCase() === contact.name.trim().toLowerCase());
   return (
-    <Panel title={contact.name} action={<Badge>{relationshipTypeLabel(contact.relationshipType)}</Badge>}>
+    <Panel id={personAnchor(contact.id)} title={contact.name} action={<Badge>{relationshipTypeLabel(contact.relationshipType)}</Badge>}>
       {sameName.length === 1 ? (
         <form action={mergeRelationshipContactAction.bind(null, contact.id)} className="grid justify-items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950 lg:rounded-xl">
           <p>{contact.name} gibt es auch als Familienmitglied. Ist das derselbe Mensch?</p>
@@ -247,7 +247,7 @@ export default async function RelationshipsPage() {
           ) : null}
           <div className={grid}>
             {members.map((member) => (
-              <Panel key={member.id} title={<MemberName member={member} />}>
+              <Panel key={member.id} id={personAnchor(member.id)} title={<MemberName member={member} />}>
                 <PersonDetails contactRef={memberContactRef(member.id)} name={member.name} details={member.ownContact} own={member.id === context.familyMemberId} />
               </Panel>
             ))}

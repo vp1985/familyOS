@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { getBirthdays, getBirthdaysOn, type Birthday } from "@/lib/birthdays";
 import { db } from "@/lib/db";
 import { addWallDays, startOfWallDay, wallNow } from "@/lib/local-time";
+import { personPath } from "@/lib/people";
 import { reachableUser, sendPush, type PushSender } from "@/lib/push";
 
 /** Geburtstagserinnerungen für Eltern. Läuft mit den Terminerinnerungen alle fünf Minuten und erinnert nicht doppelt. */
@@ -13,7 +14,7 @@ const UNTIL_HOUR = 22;
 
 export function birthdayReminderBody(date: Date, daysBefore: number) {
   if (daysBefore === 0) return "Heute ist Geburtstag.";
-  return `In einer Woche, am ${new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(date)}.`;
+  return `In einer Woche, am ${new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(date)}. Tippe für Geschenkideen.`;
 }
 
 export async function sendDueBirthdayReminders(now = new Date(), send?: PushSender, scope: Prisma.FamilyUserWhereInput = {}) {
@@ -43,7 +44,7 @@ export async function sendDueBirthdayReminders(now = new Date(), send?: PushSend
         const result = await sendPush({ session: { userId } }, {
           title: `🎂 ${birthday.title}`,
           body: birthdayReminderBody(date, daysBefore),
-          url: `/app/calendar?view=day&date=${date.toISOString().slice(0, 10)}`,
+          url: daysBefore === 0 ? `/app/calendar?view=day&date=${date.toISOString().slice(0, 10)}` : personPath(birthday.id),
           tag: `birthday-${birthday.id}`,
           // „Heute“ stimmt nur bis Mitternacht.
         }, send, Math.round((addWallDays(today, 1).getTime() - wall.getTime()) / 1000));

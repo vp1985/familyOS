@@ -99,3 +99,7 @@ export const renameMember = (memberId: string, name: string): Prisma.PrismaPromi
   db.relationshipContact.updateMany({ where: { familyMemberId: memberId }, data: { name } }),
   db.user.updateMany({ where: { familyUsers: { some: { familyMemberId: memberId } } }, data: { name } }),
 ];
+
+/** Springt unter „Beziehungen“ zur Karte mit Vorlieben und Geschenklisten, für Mitglieder wie für Kontakte. */
+export const personAnchor = (id: string) => `person-${id}`;
+export const personPath = (id: string) => `/app/relationships#${personAnchor(id)}`;
