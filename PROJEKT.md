@@ -41,6 +41,10 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 
 ## Offen
 
+- **WebUntis und IServ** (Plan steht, vom Nutzer auf später verschoben): nur über iCal-Links, nie mit gespeicherten Schul-Passwörtern.
+  - IServ: Die Link-Freigabe eines Kalenders passt schon heute in „Kalender verbinden“. Klausurkalender und Aufgaben sind darin voraussichtlich nicht enthalten. Links mit `webcal://` lehnt das Formular noch ab.
+  - WebUntis: eigener Link je Kind im Stundenplan statt im Kalender, sonst wird jede Stunde ein Termin. Stündlich laden, daraus die Woche sowie Beginn und Ende zeigen. „Mitnehmen“ bleibt von Hand, ohne Link gilt `SchoolDay`.
+  - Vorher klären: Hat die Schule den iCal-Link für Eltern oder Schüler freigeschaltet ([Zusatzmodul nötig](https://help.untis.at/hc/de/articles/360014979580))? Wie stehen Ausfall und Vertretung im Link? Das zeigt erst ein echter Plan.
 - Hintergrundbilder für Grundrisse: brauchen einen Datei-Upload. Erst bauen, wenn die Renovierung wirklich genutzt wird.
 - Mahlzeiten aus VeraVital im Essensplan: VeraVital braucht dafür zuerst eine abgesicherte Schnittstelle.
 - Die Skizze `sketches/025-familyos-veravital-board` hängt an derselben Schnittstelle.
