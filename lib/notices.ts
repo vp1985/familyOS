@@ -50,6 +50,7 @@ const errorMessages: Record<string, string> = {
   "not-enough-points": "Dafür reichen die Punkte noch nicht.",
   "invalid-badge": "Bitte gib Kind und Badge-Namen an.",
   "invalid-education-minutes": "Bitte gib an, wie viele Minuten Fokuszeit es sein sollen.",
+  "invalid-timetable": "Bitte gib je Schultag Beginn und Ende an, das Ende nach dem Beginn.",
   "invalid-rule": "Bitte prüfe die Angaben zur Regel.",
   "invalid-rule-set": "Bitte wähle mindestens eine Regel oder Kategorie aus.",
   "invalid-rule-event": "Bitte wähle eine Person und beschreibe, was passiert ist.",

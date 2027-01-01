@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { SchoolPanel } from "@/components/timetable/school-panel";
 import { Button } from "@/components/ui/button";
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
 import { getBackupStatus } from "@/lib/backup-status";
@@ -96,7 +97,7 @@ export default async function AppDashboardPage() {
 }
 
 async function CaregiverDashboard() {
-  const { context, tasks, events, meals, shoppingCount } = await getCaregiverDashboardData();
+  const { context, tasks, events, meals, shoppingCount, school } = await getCaregiverDashboardData();
   return (
     <div className="space-y-5">
       <PageHeader eyebrow={todayLabel()} title={`Hallo ${context.user.name}`} />
@@ -105,6 +106,7 @@ async function CaregiverDashboard() {
           {tasks.length === 0 ? <Hint>Alles erledigt.</Hint> : null}
           {tasks.map((task) => <Row key={task.id} title={task.titleSnapshot} detail={`${task.member.icon ?? ""} ${task.member.name}`} end={<DoneButton occurrenceId={task.id} />} />)}
         </Panel>
+        <SchoolPanel entries={school} showNames />
         <EventsPanel events={events.map((event) => ({ ...event, memberName: event.member?.name ?? "Familie" }))} holidayState={context.family.holidayState} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
       </div>
@@ -113,7 +115,7 @@ async function CaregiverDashboard() {
 }
 
 async function ParentDashboard() {
-  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, workReviews, trainings, unlocks } = await getDashboardData();
+  const { context, members, activeConsequences, badges, pointLeaders, summary, agenda, meals, shoppingCount, school, workReviews, trainings, unlocks } = await getDashboardData();
   const shownAbove = new Set(unlocks.flatMap((child) => child.tasks.map((task) => task.id)));
   const confirmations = agenda.pendingConfirmations.filter((item) => !shownAbove.has(item.id));
   const backup = await getBackupStatus();
@@ -166,6 +168,7 @@ async function ParentDashboard() {
           </Panel>
         ) : null}
 
+        <SchoolPanel entries={school} showNames />
         <EventsPanel events={agenda.upcomingEvents} holidayState={context.family.holidayState} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
 

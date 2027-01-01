@@ -13,6 +13,7 @@ import { mealKindLabel } from "@/lib/meal-planner";
 import { requireOneChanged } from "@/lib/owned-record";
 import { setFamilyShoppingItemChecked } from "@/lib/shopping";
 import { getSchoolHolidayNotice } from "@/lib/school-holidays";
+import { getSchoolOn, type SchoolEntry } from "@/lib/timetable";
 import { completeOpenTask, refreshTaskSeries } from "@/lib/tasks";
 
 /**
@@ -91,6 +92,9 @@ export async function getBoardData(familyId: string, instant = new Date()) {
   const holidays = getNextHolidays(family.holidayState, today);
   const holidayEntry = (title: string | null) => title ? [{ id: "holiday", title, time: "Feiertag", person: null }] : [];
   const school = getSchoolHolidayNotice(family.holidayState, today);
+  const [schoolToday, schoolTomorrow] = await Promise.all([today, tomorrow].map((day) => getSchoolOn(familyId, family.holidayState, day)));
+  const lessons = (entry: SchoolEntry, title: string) => ({ id: `school-${entry.member.id}`, title, time: [`${entry.startTime}–${entry.endTime} Uhr`, entry.bring ? `🎒 ${entry.bring}` : null].filter(Boolean).join(" · "), person: null });
+  const clock = now.toISOString().slice(11, 16);
   const schoolEntry = school ? [{ id: "school", title: school.title, time: school.detail, person: null }] : [];
   const mealsOf = (day: Date) => meals
     .filter((meal) => startOfWallDay(meal.plannedDate).getTime() === day.getTime())
@@ -102,7 +106,10 @@ export async function getBoardData(familyId: string, instant = new Date()) {
     now: instant.getTime(),
     members: members.map((member) => ({
       ...member,
-      events: eventsOf(today, (memberId) => memberId === member.id),
+      events: [
+        ...schoolToday.filter((entry) => entry.member.id === member.id && clock < entry.endTime).map((entry) => lessons(entry, "Schule")),
+        ...eventsOf(today, (memberId) => memberId === member.id),
+      ],
       tasks: tasks.filter((task) => task.familyMemberId === member.id).map((task) => ({
         id: task.id,
         title: task.titleSnapshot,
@@ -113,7 +120,7 @@ export async function getBoardData(familyId: string, instant = new Date()) {
       finished: finished.find((row) => row.familyMemberId === member.id)?._count ?? 0,
     })),
     shared: { events: [...holidayEntry(holidays.today), ...schoolEntry, ...eventsOf(today, (memberId) => memberId === null)], meals: mealsOf(today) },
-    tomorrow: { label: formatDayLabel(tomorrow), events: [...holidayEntry(holidays.tomorrow), ...eventsOf(tomorrow)], meals: mealsOf(tomorrow) },
+    tomorrow: { label: formatDayLabel(tomorrow), events: [...holidayEntry(holidays.tomorrow), ...schoolTomorrow.map((entry) => lessons(entry, `Schule: ${entry.member.name}`)), ...eventsOf(tomorrow)], meals: mealsOf(tomorrow) },
     shopping: { items: shopping, count: shoppingCount },
   };
 }

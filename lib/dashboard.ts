@@ -3,6 +3,7 @@ import { requireEverydayContext, requireFamilyAdmin, requireFamilyAdminOrChild }
 import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
 import { mealKindLabel } from "@/lib/meal-planner";
 import { refreshTaskSeries } from "@/lib/tasks";
+import { getNextSchool } from "@/lib/timetable";
 import { countOpenWorkReviews } from "@/lib/work-account";
 import { formatCents } from "@/lib/money";
 import { usesUnlockTasks } from "@/lib/unlock-modules";
@@ -386,6 +387,7 @@ export async function getDashboardData() {
     agenda,
     meals: await getTodayMeals(context.family.id, now),
     shoppingCount: await countOpenShoppingItems(context.family.id),
+    school: await getNextSchool(context.family.id, context.family.holidayState),
     workReviews: await countOpenWorkReviews(context.family.id),
     trainings: await getWeekTrainings(context.family.id),
     unlocks: await usesUnlockTasks(context.family) ? await getTodayUnlocks(context.family.id) : [],
@@ -419,7 +421,7 @@ export async function getCaregiverDashboardData() {
   const context = await requireEverydayContext(["owner", "admin", "viewer"]);
   await refreshTaskSeries(context.family.id);
   const now = wallNow();
-  const [tasks, events, meals, shoppingCount] = await Promise.all([
+  const [tasks, events, meals, shoppingCount, school] = await Promise.all([
     db.taskOccurrence.findMany({
       where: { familyId: context.family.id, member: { archivedAt: null }, status: { in: ["open", "in_progress"] }, dueAt: { lte: endOfWallDay(now) } },
       select: { id: true, titleSnapshot: true, dueAt: true, member: { select: { name: true, icon: true } } },
@@ -428,6 +430,7 @@ export async function getCaregiverDashboardData() {
     getTodayEvents(context.family.id, now),
     getTodayMeals(context.family.id, now),
     countOpenShoppingItems(context.family.id),
+    getNextSchool(context.family.id, context.family.holidayState),
   ]);
-  return { context, tasks, events, meals, shoppingCount };
+  return { context, tasks, events, meals, shoppingCount, school };
 }
