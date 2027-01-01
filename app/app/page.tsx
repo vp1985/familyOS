@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { SchoolPanel } from "@/components/timetable/school-panel";
 import { Button } from "@/components/ui/button";
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { getBackupStatus } from "@/lib/backup-status";
 import { eventTimeLabel } from "@/lib/calendar";
 import { formatActivityLine, getCaregiverDashboardData, getDashboardData } from "@/lib/dashboard";
@@ -75,7 +76,7 @@ function UnlocksPanel({ children }: { children: UnlockSummary[] }) {
     <Panel title="Heute freigeschaltet">
       {children.map((child) => (
         <div key={child.id} className="grid gap-2">
-          <h4 className="px-1 text-sm font-semibold text-slate-700">{child.icon ?? "👤"} {child.name}</h4>
+          <h4 className="px-1 text-sm font-semibold text-slate-700"><MemberName member={child} /></h4>
           {child.unlocks.map((unlock) => (
             <Row key={unlock.id} title={unlock.services.join(", ")} detail={`${time(unlock.startsAt)} bis ${time(unlock.endsAt)} Uhr · ${unlock.devices.join(", ")}`} end={!unlock.tasksChecked ? <Badge tone="red">Aufgaben nicht geprüft</Badge> : unlock.status !== "confirmed" ? <Badge tone="amber">nicht bestätigt</Badge> : null} />
           ))}
@@ -104,7 +105,7 @@ async function CaregiverDashboard() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel title="Heute offene Aufgaben" badge={tasks.length} action={<MoreLink href="/app/tasks" />}>
           {tasks.length === 0 ? <Hint>Alles erledigt.</Hint> : null}
-          {tasks.map((task) => <Row key={task.id} title={task.titleSnapshot} detail={`${task.member.icon ?? ""} ${task.member.name}`} end={<DoneButton occurrenceId={task.id} />} />)}
+          {tasks.map((task) => <Row key={task.id} title={task.titleSnapshot} detail={<MemberName member={task.member} fallback="" />} end={<DoneButton occurrenceId={task.id} />} />)}
         </Panel>
         <SchoolPanel entries={school} showNames />
         <EventsPanel events={events.map((event) => ({ ...event, memberName: event.member?.name ?? "Familie" }))} holidayState={context.family.holidayState} />
@@ -174,7 +175,7 @@ async function ParentDashboard() {
 
         {trainings.length > 0 ? (
           <Panel title="Training diese Woche" action={<MoreLink href="/app/training" />}>
-            {trainings.map((person) => <Row key={person.id} title={`${person.icon ?? "👤"} ${person.name}`} end={trainingLabel(person)} />)}
+            {trainings.map((person) => <Row key={person.id} title={<MemberName member={person} />} end={trainingLabel(person)} />)}
           </Panel>
         ) : null}
 
@@ -186,7 +187,7 @@ async function ParentDashboard() {
 
         {pointLeaders.length > 0 ? (
           <Panel title="Punkte" action={<MoreLink href="/app/rewards">Belohnen</MoreLink>}>
-            {pointLeaders.map((leader) => <Row key={leader.member.id} title={`${leader.member.icon ?? "👤"} ${leader.member.name}`} end={<strong>{leader.points}</strong>} />)}
+            {pointLeaders.map((leader) => <Row key={leader.member.id} title={<MemberName member={leader.member} />} end={<strong>{leader.points}</strong>} />)}
             {badges.length > 0 ? (
               <div className="flex flex-wrap gap-2 pt-1">
                 {badges.map((badge) => <Badge key={badge.id} tone="amber">{badge.icon} {badge.title} · {badge.member.name}</Badge>)}

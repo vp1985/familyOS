@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { iconText } from "@/lib/avatars";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { nextMemberColor, parseMemberColor, type MemberColor } from "@/lib/member-colors";
@@ -9,7 +10,8 @@ const familyMemberInputSchema = z.object({
   name: z.string().trim().min(2),
   role: z.enum(["parent", "child", "other"]).default("child"),
   color: z.string().trim().optional(),
-  icon: z.string().trim().optional(),
+  // Ein Emoji kann aus vielen Zeichen bestehen. Erfundene Kürzel für gezeichnete Personen gelten nicht.
+  icon: z.string().trim().max(60).refine((icon) => iconText(icon) !== null || icon === "").optional(),
 });
 
 export type FamilyMemberInput = {

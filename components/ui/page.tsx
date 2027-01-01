@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 export function PageHeader({ eyebrow, title, description, actions }: {
   eyebrow?: string;
-  title: string;
+  title: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
@@ -67,7 +67,7 @@ export function Hint({ children }: { children: React.ReactNode }) {
   return <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-sm text-slate-500 lg:rounded-xl">{children}</p>;
 }
 
-export function Stat({ label, value, helper, tone }: { label: string; value: React.ReactNode; helper?: string; tone?: "green" | "red" }) {
+export function Stat({ label, value, helper, tone }: { label: React.ReactNode; value: React.ReactNode; helper?: string; tone?: "green" | "red" }) {
   return (
     <div className="min-w-0 rounded-3xl border border-slate-200 bg-white px-4 py-3 shadow-sm lg:rounded-2xl">
       <p className="text-xs font-medium text-slate-500">{label}</p>

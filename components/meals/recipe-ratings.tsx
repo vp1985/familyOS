@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { rateDishAction } from "@/app/app/meals/actions";
 import { Panel } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { dishRatings } from "@/lib/dish-ratings";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +14,7 @@ export function RecipeRatings({ dishId, members, canManage }: { dishId: string; 
         const given = dishRatings.find(({ value }) => value === member.rating);
         return (
           <div key={member.id} role="group" aria-label={`Bewertung von ${member.name}`} className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-1.5">
-            <span className="min-w-0 font-semibold break-words">{member.icon ? `${member.icon} ` : ""}{member.name}</span>
+            <span className="min-w-0 font-semibold break-words"><MemberName member={member} fallback="" /></span>
             {member.canRate ? (
               <form action={rateDishAction.bind(null, dishId, member.id)} className="flex shrink-0 gap-1.5">
                 {dishRatings.map(({ value, icon, label }) => {

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge, PageHeader } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { checklistProgressLabel } from "@/lib/checklists";
 import { formatDue } from "@/lib/local-time";
 import { formatCents } from "@/lib/money";
@@ -35,7 +36,7 @@ function TaskCard({ task, today, canManage, showUnlock }: { task: Task; today: D
     <article className="rounded-2xl border border-slate-200 bg-white p-3 text-sm shadow-sm">
       <h4 className="font-semibold break-words text-slate-950">{task.titleSnapshot}</h4>
       <p className="mt-0.5 text-xs text-slate-500">
-        {task.member.icon ?? "👤"} {task.member.name} · <span className={overdue ? "font-semibold text-rose-700" : undefined}>{overdue ? "überfällig seit " : ""}{formatDue(task.dueAt)}</span>
+        <MemberName member={task.member} /> · <span className={overdue ? "font-semibold text-rose-700" : undefined}>{overdue ? "überfällig seit " : ""}{formatDue(task.dueAt)}</span>
         {isSeries ? <span title="Wiederkehrende Aufgabe"> · 🔁</span> : null}
         {showUnlock && task.taskTemplate.requiredForUnlock ? <span title="Vor dem Freischalten nötig"> · 🔓</span> : null}
       </p>
@@ -92,7 +93,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           <Button asChild size="sm" variant={params.person ? "secondary" : "primary"}><Link href="/app/tasks">Alle</Link></Button>
           {members.map((member) => (
             <Button key={member.id} asChild size="sm" variant={params.person === member.id ? "primary" : "secondary"}>
-              <Link href={`/app/tasks?person=${member.id}`}>{member.icon ?? "👤"} {member.name}</Link>
+              <Link href={`/app/tasks?person=${member.id}`}><MemberName member={member} /></Link>
             </Button>
           ))}
         </nav>

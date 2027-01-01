@@ -4,6 +4,7 @@ import { TrainingMonth } from "@/components/training/training-month";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader, Row } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { formatViewTitle } from "@/lib/calendar-view";
 import { todayKey } from "@/lib/local-time";
 import { getTrainingPageData } from "@/lib/trainings";
@@ -37,7 +38,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       {people.length > 1 ? (
         <nav aria-label="Person wählen" className="flex flex-wrap gap-2">
           {people.map((member) => (
-            <Link key={member.id} href={href({ person: member.id })} aria-current={member.id === person ? "true" : undefined} className={cn("inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold", member.id === person ? "border-emerald-600 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}>{member.icon ?? "👤"} {member.name}</Link>
+            <Link key={member.id} href={href({ person: member.id })} aria-current={member.id === person ? "true" : undefined} className={cn("inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold", member.id === person ? "border-emerald-600 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}><MemberName member={member} /></Link>
           ))}
         </nav>
       ) : null}

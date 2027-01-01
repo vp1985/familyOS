@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Hint, PageHeader, Panel, Row } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { getHoliday } from "@/lib/holidays";
 import { wallNow } from "@/lib/local-time";
 import { getSchoolHoliday } from "@/lib/school-holidays";
@@ -27,7 +28,7 @@ export default async function TimetablePage() {
       {children.map((child) => (
         <Panel
           key={child.id}
-          title={`${child.icon ?? "👤"} ${child.name}`}
+          title={<MemberName member={child} />}
           action={context.canManage ? (
             <Drawer label={child.schoolDays.length ? "Bearbeiten" : "Eintragen"} ariaLabel={`Stundenplan von ${child.name} bearbeiten`} title={`Stundenplan: ${child.name}`} size="sm" variant="secondary">
               <TimetableForm days={child.schoolDays} action={saveTimetableAction.bind(null, child.id)} />

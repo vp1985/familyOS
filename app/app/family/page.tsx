@@ -4,7 +4,8 @@ import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, SelectField } from "@/components/ui/form-field";
 import { ColorPicker } from "@/components/ui/color-picker";
-import { IconPicker } from "@/components/ui/icon-picker";
+import { MemberName } from "@/components/ui/member-icon";
+import { ProfileIconPicker } from "@/components/ui/profile-icon-picker";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
 import { createChildAccountAction } from "@/lib/family-access";
 import { accountRoleLabel, createFamilyAccountAction, getFamilyAccounts, resetFamilyAccountPasswordAction, setFamilyAccountEnabledAction } from "@/lib/family-accounts";
@@ -26,7 +27,7 @@ function ProfileFields({ member }: { member?: Member }) {
       <FormField label="Name" name="name" defaultValue={member?.name} placeholder="z. B. Mika" minLength={2} required />
       <FormField label="Geburtstag (optional)" name="birthday" type="date" max={todayKey()} defaultValue={member?.birthday?.toISOString().slice(0, 10) ?? ""} hint="Für Medienregeln nach Alter" />
       <ColorPicker name="color" value={member?.color} hint={member ? undefined : "Ohne Auswahl vergibt FamilyOS eine freie Farbe."} />
-      <IconPicker name="icon" kind="profile" value={member?.icon} hint={member ? undefined : "Ohne Auswahl vergibt FamilyOS ein Standardsymbol."} />
+      <ProfileIconPicker name="icon" value={member?.icon} hint={member ? undefined : "Ohne Auswahl vergibt FamilyOS ein Standardsymbol."} />
     </>
   );
 }
@@ -128,7 +129,7 @@ export default async function FamilyPage() {
         {members.length === 0 ? <EmptyState title="Noch keine Profile" description="Lege zuerst die Kinder an. Sie bekommen dann Aufgaben, Konten und Punkte." /> : (
           <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
             {members.map((member) => (
-              <Panel key={member.id} title={<><span aria-hidden="true" className={`size-3 rounded-full ${colorOf(member).dot}`} />{`${member.icon ?? "👤"} ${member.name}`}</>} action={<Badge>{roleLabel(member.role)}</Badge>}>
+              <Panel key={member.id} title={<><span aria-hidden="true" className={`size-3 rounded-full ${colorOf(member).dot}`} /><MemberName member={member} /></>} action={<Badge>{roleLabel(member.role)}</Badge>}>
                 {member.birthday ? <p className="text-xs text-slate-500">Geburtstag {formatWallDate(member.birthday)}</p> : null}
                 {member.role === "child" ? <ChildAccess member={member} /> : null}
                 <div className="flex flex-wrap gap-2">

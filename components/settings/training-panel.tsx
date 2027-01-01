@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { FormField, SelectField } from "@/components/ui/form-field";
 import { Badge, Panel, Row } from "@/components/ui/page";
+import { iconText } from "@/lib/avatars";
 import { formatInstant } from "@/lib/local-time";
 import type { getTrainingSettings } from "@/lib/trainings";
 
@@ -25,7 +26,7 @@ export function TrainingPanel({ link, members }: NonNullable<Awaited<ReturnType<
         <form action={saveTrainingPeopleAction} className="grid gap-3">
           <p className="text-sm font-semibold text-slate-950">Wer ist wer in VeraVital?</p>
           {members.map((member) => (
-            <SelectField key={member.id} label={`${member.icon ?? "👤"} ${member.name}`} name={`person-${member.id}`} defaultValue={member.trainingPersonId ?? ""}>
+            <SelectField key={member.id} label={`${iconText(member.icon) ?? "👤"} ${member.name}`} name={`person-${member.id}`} defaultValue={member.trainingPersonId ?? ""}>
               <option value="">Trainiert nicht mit</option>
               {link.people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
             </SelectField>

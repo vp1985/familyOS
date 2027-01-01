@@ -3,6 +3,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { getConsequenceFormData, getConsequencesPageData } from "@/lib/consequences";
 import { formatWallDate, todayKey } from "@/lib/local-time";
 import { createConsequenceAction, updateConsequenceAction, updateConsequenceStatusAction } from "./actions";
@@ -61,7 +62,7 @@ export default async function ConsequencesPage() {
       <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {active.map((consequence) => (
           <Panel key={consequence.id} title={consequence.title} action={consequence.endDate && consequence.endDate.toISOString().slice(0, 10) < today ? <Badge tone="amber">abgelaufen</Badge> : <Badge>aktiv</Badge>}>
-            <p className="text-sm text-slate-600">{consequence.member.icon ?? "👤"} {consequence.member.name} · {period(consequence)}</p>
+            <p className="text-sm text-slate-600"><MemberName member={consequence.member} /> · {period(consequence)}</p>
             {consequence.description ? <p className="text-sm">{consequence.description}</p> : null}
             {consequence.ruleEvent ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Bezug: {consequence.ruleEvent.rule.title} · {consequence.ruleEvent.note}</p> : null}
             <div className="flex flex-wrap gap-2">

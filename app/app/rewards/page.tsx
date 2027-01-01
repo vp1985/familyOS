@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField } from "@/components/ui/form-field";
 import { IconPicker } from "@/components/ui/icon-picker";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { getGamificationPageData } from "@/lib/gamification";
 import { assignBadgeAction, createPointTransactionAction, createRewardAction, deactivateRewardAction, deleteBadgeAction, redeemRewardAction, updateRewardAction } from "./actions";
 
@@ -43,7 +44,7 @@ export default async function RewardsPage() {
               <form action={assignBadgeAction} className="grid gap-4">
                 <MemberSelect members={members} label="Kind" />
                 <FormField label="Badge" name="badgeTitle" placeholder="z. B. Mathe-Held" minLength={2} required />
-                <IconPicker name="icon" kind="badge" value="🏅" />
+                <IconPicker name="icon" value="🏅" />
                 <FormField label="Beschreibung (optional)" name="badgeDescription" />
                 <SelectField label="Sichtbar für" name="visibility" defaultValue={context.family.showPositiveBadgesToFamily ? "family" : "private"}>
                   <option value="family">Ganze Familie</option>
@@ -64,7 +65,7 @@ export default async function RewardsPage() {
 
       <section aria-label="Rangliste" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {balances.map(({ member, points, xp, badges }, index) => (
-          <Panel key={member.id} title={`${index + 1}. ${member.icon ?? "👤"} ${member.name}`} action={<strong className="text-lg text-emerald-700">{points}</strong>} className={member.id === context.childMemberId ? "border-emerald-400" : undefined}>
+          <Panel key={member.id} title={<>{index + 1}. <MemberName member={member} /></>} action={<strong className="text-lg text-emerald-700">{points}</strong>} className={member.id === context.childMemberId ? "border-emerald-400" : undefined}>
             {xp ? <p className="text-xs text-slate-500">{xp} XP gesammelt</p> : null}
             <div className="flex flex-wrap gap-1.5">
               {badges.length === 0 ? <span className="text-xs text-slate-400">Noch kein Badge</span> : null}

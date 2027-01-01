@@ -5,6 +5,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, SelectField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
+import { MemberIcon, MemberName } from "@/components/ui/member-icon";
 import { checklistProgressLabel, getKidsChecklistData } from "@/lib/checklists";
 import { canDeleteChildLedgerEntry } from "@/lib/child-ledger";
 import { getKidsMoneyData, moneyOccurrenceStatusLabel } from "@/lib/child-money";
@@ -66,12 +67,12 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow={isChild ? undefined : "Kinder-Modus"} title={`${child.icon ?? "⭐"} ${isChild ? `Hallo ${child.name}` : child.name}`} actions={isChild && unlockModules(context.family).any ? <Button asChild><Link href="/app/unlock">🔓 Freischalten</Link></Button> : undefined} />
+      <PageHeader eyebrow={isChild ? undefined : "Kinder-Modus"} title={<><MemberIcon icon={child.icon} fallback="⭐" /> {isChild ? `Hallo ${child.name}` : child.name}</>} actions={isChild && unlockModules(context.family).any ? <Button asChild><Link href="/app/unlock">🔓 Freischalten</Link></Button> : undefined} />
       {!isChild && view.children.length > 1 ? (
         <nav aria-label="Kind wählen" className="flex flex-wrap gap-2">
           {view.children.map((entry) => (
             <Button key={entry.id} asChild size="sm" variant={entry.id === child.id ? "primary" : "secondary"}>
-              <Link href={`/app/kids?kind=${entry.id}`}>{entry.icon ?? "⭐"} {entry.name}</Link>
+              <Link href={`/app/kids?kind=${entry.id}`}><MemberName member={entry} fallback="⭐" /></Link>
             </Button>
           ))}
         </nav>

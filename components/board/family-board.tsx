@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MemberName } from "@/components/ui/member-icon";
 import type { BoardCheck, BoardData } from "@/lib/board";
 import { cn } from "@/lib/utils";
 
@@ -130,7 +131,7 @@ function Entry({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+function Section({ title, count, children }: { title: React.ReactNode; count?: number; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="mb-3 flex items-baseline justify-between gap-2 text-lg font-bold text-slate-950">{title}{count ? <span className="text-base font-semibold text-slate-600">{count}</span> : null}</h2>
@@ -168,7 +169,7 @@ export function FamilyBoard({ initial, isDevice }: { initial: BoardData; isDevic
         <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
           {data.members.length === 0 ? <Section title="Noch keine Profile"><Quiet>Eltern legen sie unter „Familie“ an.</Quiet></Section> : null}
           {data.members.map((member) => (
-            <Section key={member.id} title={`${member.icon ?? "🙂"} ${member.name}`} count={member.tasks.length}>
+            <Section key={member.id} title={<MemberName member={member} fallback="🙂" />} count={member.tasks.length}>
               <div className="grid gap-2">
                 {member.events.length ? <ul className="grid gap-2">{member.events.map((event) => <Entry key={event.id} title={event.title} detail={event.time} />)}</ul> : null}
                 {member.tasks.map((task) => <CheckButton key={task.id} title={task.title} detail={task.due} late={task.overdue} {...check("task", task.id)} />)}

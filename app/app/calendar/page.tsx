@@ -9,6 +9,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Hint, PageHeader } from "@/components/ui/page";
 import { dayTone, PeriodNav, schoolStripe, WeekGrid } from "@/components/ui/week-nav";
+import { MemberName } from "@/components/ui/member-icon";
 import { eventTimeLabel, formatTime, getCalendarPageData } from "@/lib/calendar";
 import { calendarFrequencies, frequencyLabel } from "@/lib/calendar-recurrence";
 import { calendarViewCookie, calendarViews, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
@@ -71,7 +72,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <article key={event.id} className={`min-w-0 rounded-xl border-l-4 px-2.5 py-2 text-sm ${colorOf(event.member).card} ${params.event === event.id ? "ring-2 ring-emerald-400" : ""}`}>
       <p className="text-xs font-semibold text-slate-700">{eventTimeLabel(event, day)}</p>
       <p className="font-semibold break-words text-slate-950">{event.title}</p>
-      <p className="text-xs break-words text-slate-700">{event.member ? `${event.member.icon ?? ""} ${event.member.name}`.trim() : "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
+      <p className="text-xs break-words text-slate-700">{event.member ? <MemberName member={event.member} fallback="" /> : "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
       {event.description ? <p className={`mt-1 text-xs break-words whitespace-pre-line text-slate-600 ${view === "day" ? "" : "line-clamp-4"}`}>{event.description}</p> : null}
       {event.series ? <p className="mt-1 text-xs text-slate-700">🔁 {frequencyLabel(event.series.frequency)}</p> : null}
       {event.source ? <p className="mt-1 text-xs text-slate-500">aus {event.source.name}</p> : null}

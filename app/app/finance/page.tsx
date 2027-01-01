@@ -17,6 +17,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, MemberSelect, SelectField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { centsToInput } from "@/lib/money";
 import { getChildMoneyOverview, moneyOccurrenceStatusLabel, sumChildMoneyRules } from "@/lib/child-money";
 import { canChildBookKind, childCashAccountNameSuggestions, financeAccountKindLabel, formatCents, getChildFinanceOverview, moneyTransactionLabel } from "@/lib/finances";
@@ -131,7 +132,7 @@ export default async function FinancePage() {
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Alle Kinder zusammen" value={formatCents(totalBalanceCents)} />
         {children.slice(0, 3).map((child) => (
-          <Stat key={child.id} label={`${child.icon ?? "🧒"} ${child.name}`} value={formatCents(accounts.filter((account) => account.familyMemberId === child.id).reduce((sum, account) => sum + account.balanceCents, 0))} />
+          <Stat key={child.id} label={<MemberName member={child} fallback="🧒" />} value={formatCents(accounts.filter((account) => account.familyMemberId === child.id).reduce((sum, account) => sum + account.balanceCents, 0))} />
         ))}
       </section>
 
@@ -141,7 +142,7 @@ export default async function FinancePage() {
             {accounts.map((account) => (
               <Row
                 key={account.id}
-                title={`${account.member.icon ?? "🧒"} ${account.member.name}: ${account.name}`}
+                title={<><MemberName member={account.member} fallback="🧒" />: {account.name}</>}
                 detail={[financeAccountKindLabel(account.kind), account.childManaged ? "vom Kind angelegt" : null, account.childCanBook ? "Kind darf buchen" : null].filter(Boolean).join(" · ")}
                 end={(
                   <>

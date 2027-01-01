@@ -14,6 +14,7 @@ Für jede neue Sitzung. Funktionen, Rollen und Befehle stehen im [README](README
 - **PC und Handy:** Ab 1024 px volle Breite mit Seitenleiste, darunter Handy-Ansicht. Keine feste Mindestbreite.
 - **Betreuung** (Rolle `viewer`): sieht den Alltag und darf abhaken. Kein Geld, keine Zeiten, keine Einstellungen.
 - **Kinder:** sehen von Geschwistern nur Punkte und Badges, sonst nur Eigenes und Gemeinsames.
+- **Symbole von Personen:** ein Emoji oder eine selbst gezeichnete Figur (`lib/avatars.ts`), weil Emojis Frisur, Haar- und Hautfarbe nicht frei kombinieren. Beides steht in `FamilyMember.icon`. Anzeigen nur über `MemberIcon`, `MemberName` oder, wo nur Text geht, `iconText`.
 - **Geld:** Buchungen werden storniert oder korrigiert, nie überschrieben. Lohn entsteht erst durch die Freigabe der Eltern.
 - **Einkaufsliste:** Alle tragen ein und haken ab. Fremde Einträge ändern, Einkauf abschließen und buchen nur Eltern.
 - **Betrieb:** Docker auf dem eigenen NAS, erreichbar nur im Heimnetz und über Tailscale, mit HTTPS über Tailscale oder einen Reverse Proxy ([Anleitung](docs/nas.md)). GitHub baut nach grüner CI aus `main` fertige Images, das NAS holt sie mit `docker/update.sh` (stündlich per Cron oder von Hand). Kein Watchtower: Sicherung und Migration müssen vor dem Umschalten laufen. **Jeder Merge kann also innerhalb rund einer Stunde live gehen, auch tagsüber.** Die Datenbank wird nachts gesichert (`docker/backup.sh`), Warnung in der App nach zwei Tagen ohne Sicherung.

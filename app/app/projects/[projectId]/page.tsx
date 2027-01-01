@@ -5,6 +5,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { FormField, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row, Stat } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { formatCents } from "@/lib/money";
 import { getProjectDetail, projectInvolvedMemberIds } from "@/lib/projects";
 import {
@@ -63,7 +64,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
                     <legend className="mb-2 text-sm font-medium">Gleichmäßig aufteilen auf</legend>
                     {project.participants.map(({ id, member }) => (
                       <label key={id} className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                        <input name="shareMemberIds" value={member.id} type="checkbox" defaultChecked className="size-4" /> {member.icon ?? "👤"} {member.name}
+                        <input name="shareMemberIds" value={member.id} type="checkbox" defaultChecked className="size-4" /> <MemberName member={member} />
                       </label>
                     ))}
                   </fieldset>
@@ -81,7 +82,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
                     <label key={member.id} className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
                       {involvedIds.has(member.id) ? <input type="hidden" name="participantIds" value={member.id} /> : null}
                       <input name="participantIds" value={member.id} type="checkbox" defaultChecked={participantIds.has(member.id)} disabled={involvedIds.has(member.id)} className="size-4" />
-                      <span>{member.icon ?? "👤"} {member.name}{involvedIds.has(member.id) ? <span className="block text-xs text-slate-500">hat schon Ausgaben oder Abrechnungen</span> : null}</span>
+                      <span><MemberName member={member} />{involvedIds.has(member.id) ? <span className="block text-xs text-slate-500">hat schon Ausgaben oder Abrechnungen</span> : null}</span>
                     </label>
                   ))}
                 </fieldset>

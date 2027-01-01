@@ -1,21 +1,13 @@
-const profileIcons = [
-  "👧", "👦", "👧🏻", "👦🏻", "👱‍♀️", "👱", "👩", "👨", "👩‍🦰", "👨‍🦰", "👩‍🦱", "👨‍🦱", "🧔", "👵", "👴", "👶",
-  "🦊", "🐱", "🐶", "🐰", "🐻", "🐼", "🐯", "🦁", "🐸", "🐵", "🐧", "🦄", "🦖", "🐢", "🐬", "🦋",
-  "⚽", "🎸", "🎮", "🚀", "🌈", "🌸", "⭐", "👑",
-];
 const badgeIcons = ["🏅", "🏆", "🥇", "⭐", "🌟", "👑", "💪", "❤️", "🎉", "🚀", "🧹", "🍽️", "📚", "🧮", "🎨", "🎵", "⚽", "🚲", "🌱", "🐾", "🤝", "😇", "🦸", "🔥"];
 
-/** Symbolauswahl per Tippen, ohne Emoji-Tastatur. Ohne Auswahl bleibt das Feld leer und der Server nimmt sein Standardsymbol. */
-export function IconPicker({ name, label = "Icon", kind, value, hint }: {
+/** Auswahl für Badges per Tippen, ohne Emoji-Tastatur. Für Personen gibt es den `ProfileIconPicker`. */
+export function IconPicker({ name, label = "Icon", value }: {
   name: string;
   label?: string;
-  kind: "profile" | "badge";
   value?: string | null;
-  hint?: string;
 }) {
-  const icons = kind === "profile" ? profileIcons : badgeIcons;
   // Früher frei eingetippte Symbole bleiben wählbar.
-  const options = value && !icons.includes(value) ? [value, ...icons] : icons;
+  const options = value && !badgeIcons.includes(value) ? [value, ...badgeIcons] : badgeIcons;
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1.5 text-sm font-medium text-slate-800">{label}</legend>
@@ -27,7 +19,6 @@ export function IconPicker({ name, label = "Icon", kind, value, hint }: {
           </label>
         ))}
       </div>
-      {hint ? <p className="mt-1.5 text-xs text-slate-500">{hint}</p> : null}
     </fieldset>
   );
 }
