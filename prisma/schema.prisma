@@ -385,6 +385,7 @@ model User {
   createdShoppingItems            ShoppingItem[]            @relation("ShoppingItemCreatedBy")
   checkedShoppingItems            ShoppingItem[]            @relation("ShoppingItemCheckedBy")
   eventReminders                  EventReminder[]
+  birthdayReminders               BirthdayReminder[]
   boardDevices                    BoardDevice[]             @relation("BoardDeviceCreatedBy")
   unlockBridges                   UnlockBridge[]
 }
@@ -2226,6 +2227,20 @@ model PushKey {
   id         Int    @id @default(1)
   publicKey  String
   privateKey String
+}
+
+/// Verschickte Erinnerungen. birthdayId ist ein Profil oder ein Eintrag aus Birthday, darum ohne Verknüpfung.
+model BirthdayReminder {
+  birthdayId String
+  userId     String
+  date       DateTime
+  daysBefore Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([birthdayId, userId, date, daysBefore])
+  @@index([userId])
+  @@index([date])
 }
 
 /// Vermerk, dass jemand an einen Termin erinnert wurde. Mit Beginn, damit ein verschobener Termin neu erinnert.
