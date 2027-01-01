@@ -1377,6 +1377,8 @@ model TaskTemplate {
   doneByTraining               Boolean            @default(false)
   recurrenceType               TaskRecurrenceType @default(once)
   weekdays                     Int[]              @default([])
+  /// Serie lässt Feiertage und Schulferien des Bundeslands aus.
+  pausesOnHolidays             Boolean            @default(false)
   startsAt                     DateTime?
   endsAt                       DateTime?
   dueTime                      String?

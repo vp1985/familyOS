@@ -3,6 +3,8 @@ import { PayFields } from "@/components/tasks/pay-fields";
 import { FormField, SelectField, TextareaField } from "@/components/ui/form-field";
 import { IconPicker } from "@/components/ui/icon-picker";
 import { Panel } from "@/components/ui/page";
+import { parseHolidayState } from "@/lib/holidays";
+import { schoolHolidays } from "@/lib/school-holidays";
 import { todayKey } from "@/lib/local-time";
 import { centsToInput } from "@/lib/money";
 
@@ -14,8 +16,9 @@ type TaskDefaults = Partial<Omit<TaskTemplate, "startsAt" | "endsAt">> & {
 };
 
 /** Dieselben Felder beim Anlegen und Bearbeiten. Ohne `showUnlock` und `showTraining` bleiben die Angaben dazu unsichtbar erhalten. */
-export function TaskFormFields({ members, showUnlock, showTraining, defaults = {} }: { showUnlock: boolean; showTraining: boolean; members: Array<{ id: string; name: string; icon: string | null }>; defaults?: TaskDefaults }) {
+export function TaskFormFields({ members, showUnlock, showTraining, holidayState, defaults = {} }: { holidayState: string | null; showUnlock: boolean; showTraining: boolean; members: Array<{ id: string; name: string; icon: string | null }>; defaults?: TaskDefaults }) {
   const steps = defaults.subtasks ?? [];
+  const state = parseHolidayState(holidayState);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
       <Panel title="Was und wer" bodyClassName="gap-4">
@@ -68,6 +71,13 @@ export function TaskFormFields({ members, showUnlock, showTraining, defaults = {
             ))}
           </div>
         </fieldset>
+        <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+          <input type="checkbox" name="pausesOnHolidays" defaultChecked={defaults.pausesOnHolidays} className="mt-0.5 size-4" />
+          <span><strong className="block">Pause an Ferien- und Feiertagen</strong><span className="text-slate-600">
+            Für Serien wie Hausaufgaben: An freien Tagen entsteht keine Aufgabe.
+            {state === null ? " Wirkt erst, wenn unter Einstellungen ein Bundesland gewählt ist." : schoolHolidays[state] ? "" : " Für euer Bundesland sind bisher nur Feiertage hinterlegt."}
+          </span></span>
+        </label>
         <FormField label="Enddatum (optional)" name="endsAt" type="date" defaultValue={defaults.endDate} hint="Ohne Enddatum läuft die Serie weiter, bis du sie beendest." />
       </Panel>
 

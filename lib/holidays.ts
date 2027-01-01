@@ -70,6 +70,9 @@ export function withHolidays<T extends { date: Date }>(days: T[], state: string 
   return days.map((day) => ({ ...day, holiday: getHoliday(state, day.date), school: getSchoolHoliday(state, day.date) }));
 }
 
+/** Tage, an denen Aufgabenserien mit Ferienpause aussetzen. */
+export const isHolidayBreak = (state: string | null | undefined, date: Date) => getHoliday(state, date) !== null || getSchoolHoliday(state, date) !== null;
+
 /** Für Startseite und Tafel: heute und morgen, weil morgen die Läden zu sind. */
 export function getNextHolidays(state: string | null, now: Date) {
   return { today: getHoliday(state, now), tomorrow: getHoliday(state, addWallDays(startOfWallDay(now), 1)) };

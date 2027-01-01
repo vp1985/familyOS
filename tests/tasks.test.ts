@@ -65,6 +65,7 @@ test("parseTaskTemplateInput normalizes assignments, recurrence, subtasks and op
     requiresConfirmation: true,
     requiredForUnlock: false,
     doneByTraining: false,
+    pausesOnHolidays: false,
     unlockNeedsConfirmation: false,
     payMode: "NONE",
     fixedAmountCents: null,

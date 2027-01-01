@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { mayAutoConfirmTask } from "@/lib/family-access-policy";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 import { bookMoneyWithTransaction } from "@/lib/finances";
+import { isHolidayBreak } from "@/lib/holidays";
 import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
 import { parseEuroToCents } from "@/lib/money";
 import { parseTaskCompensationConfig } from "@/lib/task-time";
@@ -50,6 +51,7 @@ const taskTemplateSchema = z.object({
   subtasks: z.array(z.string().trim().min(1)).default([]),
   recurrenceType: z.enum(["once", "daily", "weekly", "monthly", "weekdays"]).default("once"),
   weekdays: z.array(z.coerce.number().int().min(0).max(6)).default([]),
+  pausesOnHolidays: z.boolean().default(false),
   startsAt: z.date(),
   endsAt: z.date().optional(),
   dueTime: z.string().trim().regex(/^\d{2}:\d{2}$/).optional(),
@@ -138,6 +140,7 @@ export function parseTaskTemplateInput(formData: FormData) {
     subtasks: nonEmpty(formData.getAll("subtask")),
     recurrenceType: formData.get("recurrenceType")?.toString() || "once",
     weekdays: nonEmpty(formData.getAll("weekday")),
+    pausesOnHolidays: formData.get("pausesOnHolidays") === "on" && (formData.get("recurrenceType")?.toString() || "once") !== "once",
     startsAt,
     endsAt: endsAt ?? undefined,
     dueTime: normalizeOptionalText(formData.get("dueTime")),
@@ -219,6 +222,7 @@ export function generateTaskOccurrences(input: {
   /** Zeitraum für das Fortschreiben einer Serie; ohne Angabe gilt startsAt bis startsAt + horizonDays. */
   from?: Date;
   until?: Date;
+  isPaused?: (date: Date) => boolean;
   rewards?: RewardFields;
   pay?: PayFields;
   requiresConfirmation?: boolean;
@@ -230,7 +234,7 @@ export function generateTaskOccurrences(input: {
     endsAt: input.endsAt,
     from: input.from ?? input.startsAt,
     until: input.until ?? addWallDays(input.startsAt, input.horizonDays ?? TASK_HORIZON_DAYS),
-  });
+  }).filter((date) => input.recurrenceType === "once" || !input.isPaused?.(date));
 
   return dates.flatMap((date) => input.familyMemberIds.map((familyMemberId) => ({
     taskTemplateId: input.taskTemplateId,
@@ -295,7 +299,23 @@ async function ensureMembers(familyId: string, memberIds: string[]) {
 
 type TaskSeries = Prisma.TaskTemplateGetPayload<{ include: { subtasks: true; assignments: true } }>;
 
-function buildOccurrenceRows(template: TaskSeries, familyMemberIds: string[], from: Date, until: Date) {
+/** Die Familie wird immer vor der Serie gesperrt, damit ein Wechsel des Bundeslands und neue Termine nicht aneinander vorbeilaufen. */
+async function lockHolidayState(tx: Prisma.TransactionClient, familyId: string) {
+  const [family] = await tx.$queryRaw<Array<{ holidayState: string | null }>>`SELECT "holidayState" FROM "Family" WHERE "id" = ${familyId} FOR SHARE`;
+  return family?.holidayState ?? null;
+}
+
+/** Offene Termine ohne Zeiten, Medienzeit oder Listen; nur solche darf eine Planänderung entfernen. */
+const replaceable = {
+  status: "open",
+  timeEntries: { none: {} },
+  linkedMediaRestrictions: { none: {} },
+  checklistInstances: { none: {} },
+} satisfies Prisma.TaskOccurrenceWhereInput;
+
+const dayKey = (memberId: string, date: Date | null) => `${memberId} ${date?.toISOString().slice(0, 10)}`;
+
+function buildOccurrenceRows(template: TaskSeries, familyMemberIds: string[], from: Date, until: Date, holidayState: string | null) {
   return generateTaskOccurrences({
     taskTemplateId: template.id,
     title: template.title,
@@ -310,6 +330,7 @@ function buildOccurrenceRows(template: TaskSeries, familyMemberIds: string[], fr
     requiresConfirmation: template.requiresConfirmation,
     from,
     until,
+    isPaused: (date) => template.pausesOnHolidays && isHolidayBreak(holidayState, date),
   }).map((occurrence) => ({
     familyId: template.familyId,
     planningEventId: template.planningEventId,
@@ -350,13 +371,14 @@ export async function refreshTaskSeries(familyId: string, now = wallNow()) {
     const from = nextDay > today ? nextDay : today;
     if (from > until) continue;
     await db.$transaction(async (tx) => {
+      const holidayState = await lockHolidayState(tx, familyId);
       // Nur ein paralleler Aufruf gewinnt, sonst entstünden doppelte Termine.
       const claimed = await tx.taskTemplate.updateMany({
         where: { id: template.id, generatedUntil: template.generatedUntil, updatedAt: template.updatedAt },
         data: { generatedUntil: until },
       });
       if (claimed.count !== 1) return;
-      for (const data of buildOccurrenceRows(template, template.assignments.map((assignment) => assignment.familyMemberId), from, until)) {
+      for (const data of buildOccurrenceRows(template, template.assignments.map((assignment) => assignment.familyMemberId), from, until, holidayState)) {
         await tx.taskOccurrence.create({ data });
       }
     });
@@ -372,6 +394,48 @@ export async function refreshTaskSeries(familyId: string, now = wallNow()) {
         WHERE n."taskTemplateId" = o."taskTemplateId" AND n."familyMemberId" = o."familyMemberId"
           AND n."dueAt" > o."dueAt" AND n."dueAt" <= ${endOfWallDay(now)}
       )`;
+  await closeTasksBeforeBreak(familyId, today);
+}
+
+/** Auch ein ausgelassener Termin löst den vorigen ab. Sonst bliebe die letzte Aufgabe vor den Ferien wochenlang überfällig. */
+async function closeTasksBeforeBreak(familyId: string, today: Date) {
+  const overdue = { status: "open", dueAt: { lt: today } } satisfies Prisma.TaskOccurrenceWhereInput;
+  const series = await db.taskTemplate.findMany({
+    where: { familyId, isActive: true, pausesOnHolidays: true, startsAt: { not: null }, occurrences: { some: overdue } },
+    include: { family: { select: { holidayState: true } } },
+  });
+  for (const template of series) {
+    const { holidayState } = template.family;
+    const skipped = occurrenceDates({ ...template, startsAt: template.startsAt!, from: template.startsAt!, until: today })
+      .findLast((date) => isHolidayBreak(holidayState, date));
+    if (skipped) await db.taskOccurrence.updateMany({ where: { ...overdue, taskTemplateId: template.id, dueAt: { lt: skipped } }, data: { status: "missed" } });
+  }
+}
+
+/** Setzt das Bundesland und gleicht die schon eingetragenen Termine aller Serien mit Ferienpause ab. */
+export async function changeHolidayState(familyId: string, holidayState: string | null, now = wallNow()) {
+  const today = startOfWallDay(now);
+  await db.$transaction(async (tx) => {
+    const [family] = await tx.$queryRaw<Array<{ holidayState: string | null }>>`SELECT "holidayState" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`;
+    if (!family || family.holidayState === holidayState) return;
+    await tx.family.update({ where: { id: familyId }, data: { holidayState } });
+
+    const series = await tx.taskTemplate.findMany({
+      where: { familyId, isActive: true, pausesOnHolidays: true, recurrenceType: { not: "once" } },
+      include: { subtasks: true, assignments: { where: { member: { archivedAt: null } } }, occurrences: { where: { dueAt: { gte: today } }, select: { id: true, dueAt: true, familyMemberId: true } } },
+    });
+    for (const { occurrences, ...template } of series) {
+      const paused = occurrences.filter(({ dueAt }) => dueAt && isHolidayBreak(holidayState, dueAt)).map(({ id }) => id);
+      await tx.taskOccurrence.deleteMany({ where: { ...replaceable, id: { in: paused } } });
+      if (!template.generatedUntil) continue;
+      const taken = new Set(occurrences.map((occurrence) => dayKey(occurrence.familyMemberId, occurrence.dueAt)));
+      const rows = buildOccurrenceRows(template, template.assignments.map((assignment) => assignment.familyMemberId), today, template.generatedUntil, holidayState);
+      // Nur bisher pausierte Tage kommen zurück, einzeln gelöschte Termine bleiben weg.
+      for (const data of rows) {
+        if (isHolidayBreak(family.holidayState, data.dueAt) && !taken.has(dayKey(data.familyMemberId, data.dueAt))) await tx.taskOccurrence.create({ data });
+      }
+    }
+  }, { timeout: 20_000 });
 }
 
 export async function getTasksPageData(filter: { memberId?: string; showAll?: boolean } = {}) {
@@ -444,6 +508,7 @@ function templateFields(parsed: ParsedTaskTemplate) {
     doneByTraining: parsed.doneByTraining,
     recurrenceType: parsed.recurrenceType,
     weekdays: parsed.weekdays,
+    pausesOnHolidays: parsed.pausesOnHolidays,
     startsAt: parsed.startsAt,
     endsAt: parsed.endsAt ?? null,
     dueTime: parsed.dueTime ?? null,
@@ -475,6 +540,7 @@ export async function createTaskTemplate(formData: FormData) {
   const until = addWallDays(from, TASK_HORIZON_DAYS);
 
   return db.$transaction(async (tx) => {
+    const holidayState = await lockHolidayState(tx, context.family.id);
     const template = await tx.taskTemplate.create({
       data: {
         familyId: context.family.id,
@@ -487,7 +553,7 @@ export async function createTaskTemplate(formData: FormData) {
       include: { subtasks: true, assignments: true },
     });
 
-    for (const data of buildOccurrenceRows(template, parsed.familyMemberIds, from, until)) {
+    for (const data of buildOccurrenceRows(template, parsed.familyMemberIds, from, until, holidayState)) {
       await tx.taskOccurrence.create({ data });
     }
     const referenceRunId = formData.get("referenceRunId")?.toString();
@@ -501,6 +567,7 @@ export async function createTaskTemplate(formData: FormData) {
  * Termine werden nur neu erzeugt, wenn sich Zeitplan oder Personen ändern; einzeln gelöschte kehren sonst nicht zurück.
  */
 export async function updateTaskSeriesWithTransaction(tx: Prisma.TransactionClient, familyId: string, templateId: string, parsed: ParsedTaskTemplate, now = wallNow()) {
+  const holidayState = await lockHolidayState(tx, familyId);
   // Die Sperre hält das Fortschreiben der Serie und ein zweites Speichern auf.
   await tx.$queryRaw`SELECT "id" FROM "TaskTemplate" WHERE "id" = ${templateId} FOR UPDATE`;
   const old = await tx.taskTemplate.findFirst({ where: { id: templateId, familyId, isActive: true }, include: { assignments: true } });
@@ -516,6 +583,7 @@ export async function updateTaskSeriesWithTransaction(tx: Prisma.TransactionClie
     || (!once && (old.recurrenceType !== parsed.recurrenceType
       || old.startsAt?.getTime() !== fields.startsAt.getTime()
       || old.endsAt?.getTime() !== fields.endsAt?.getTime()
+      || old.pausesOnHolidays !== fields.pausesOnHolidays
       || old.weekdays.join() !== fields.weekdays.join()));
   const oldMemberIds = old.assignments.map((assignment) => assignment.familyMemberId);
   const addedMemberIds = parsed.familyMemberIds.filter((memberId) => !oldMemberIds.includes(memberId));
@@ -524,10 +592,7 @@ export async function updateTaskSeriesWithTransaction(tx: Prisma.TransactionClie
   await tx.taskOccurrence.deleteMany({
     where: {
       taskTemplateId: old.id,
-      status: "open",
-      timeEntries: { none: {} },
-      linkedMediaRestrictions: { none: {} },
-      checklistInstances: { none: {} },
+      ...replaceable,
       ...(switched ? {} : scheduleChanged ? { dueAt: { gte: today } } : { familyMemberId: { notIn: parsed.familyMemberIds } }),
     },
   });
@@ -574,10 +639,9 @@ export async function updateTaskSeriesWithTransaction(tx: Prisma.TransactionClie
     });
   }
 
-  const dayKey = (memberId: string, date: Date | null) => `${memberId} ${date?.toISOString().slice(0, 10)}`;
   const taken = new Set(remaining.map((occurrence) => dayKey(occurrence.familyMemberId, occurrence.dueAt)));
   const memberIds = scheduleChanged ? parsed.familyMemberIds : addedMemberIds;
-  for (const data of buildOccurrenceRows(template, memberIds, from, until)) {
+  for (const data of buildOccurrenceRows(template, memberIds, from, until, holidayState)) {
     if (!taken.has(dayKey(data.familyMemberId, data.dueAt))) await tx.taskOccurrence.create({ data });
   }
   return true;

@@ -52,7 +52,7 @@ export default async function SettingsPage() {
         </Panel>
         <Panel title="Feiertage und Schulferien">
           <form action={updateHolidayStateAction} className="grid gap-3">
-            <SelectField label="Bundesland" name="holidayState" defaultValue={family.holidayState ?? ""} hint="Zeigt gesetzliche Feiertage in Kalender, Essensplan, Startseite und Familientafel. Schulferien gibt es bisher nur für Niedersachsen.">
+            <SelectField label="Bundesland" name="holidayState" defaultValue={family.holidayState ?? ""} hint="Zeigt gesetzliche Feiertage in Kalender, Essensplan, Startseite und Familientafel. Schulferien gibt es bisher nur für Niedersachsen. Aufgabenserien können an diesen Tagen pausieren.">
               <option value="">Keine Feiertage anzeigen</option>
               {Object.entries(holidayStates).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </SelectField>
