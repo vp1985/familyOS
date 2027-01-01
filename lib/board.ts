@@ -7,6 +7,7 @@ import { createSessionToken, hashSessionToken } from "@/lib/auth-utils";
 import { eventCoversDay, eventTimeLabel, formatDayLabel } from "@/lib/calendar";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { getNextHolidays } from "@/lib/holidays";
 import { addWallDays, endOfWallDay, formatDue, fromWallTime, startOfWallDay, wallNow } from "@/lib/local-time";
 import { mealKindLabel } from "@/lib/meal-planner";
 import { requireOneChanged } from "@/lib/owned-record";
@@ -65,7 +66,7 @@ export async function getBoardData(familyId: string, instant = new Date()) {
   const tomorrow = addWallDays(today, 1);
   const end = addWallDays(today, 2);
   const [family, members, tasks, finished, events, meals, shopping, shoppingCount] = await Promise.all([
-    db.family.findUniqueOrThrow({ where: { id: familyId }, select: { name: true } }),
+    db.family.findUniqueOrThrow({ where: { id: familyId }, select: { name: true, holidayState: true } }),
     db.familyMember.findMany({ where: { familyId, archivedAt: null }, orderBy: [{ role: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, icon: true } }),
     db.taskOccurrence.findMany({
       where: { familyId, ...visibleTask, status: { in: ["open", "in_progress"] }, OR: [{ dueAt: null }, { dueAt: { lte: endOfWallDay(now) } }] },
@@ -86,6 +87,8 @@ export async function getBoardData(familyId: string, instant = new Date()) {
   const eventsOf = (day: Date, matches: (memberId: string | null) => boolean = () => true) => shownEvents
     .filter((event) => eventCoversDay(event, day) && matches(event.familyMemberId))
     .map((event) => ({ id: event.id, title: event.title, time: eventTimeLabel(event, day), person: event.member?.name ?? null }));
+  const holidays = getNextHolidays(family.holidayState, today);
+  const holidayEntry = (title: string | null) => title ? [{ id: "holiday", title, time: "Feiertag", person: null }] : [];
   const mealsOf = (day: Date) => meals
     .filter((meal) => startOfWallDay(meal.plannedDate).getTime() === day.getTime())
     .map((meal) => ({ id: meal.id, title: meal.dishName, detail: [mealKindLabel(meal.mealKind), meal.member?.name].filter(Boolean).join(" · ") }));
@@ -106,8 +109,8 @@ export async function getBoardData(familyId: string, instant = new Date()) {
       })),
       finished: finished.find((row) => row.familyMemberId === member.id)?._count ?? 0,
     })),
-    shared: { events: eventsOf(today, (memberId) => memberId === null), meals: mealsOf(today) },
-    tomorrow: { label: formatDayLabel(tomorrow), events: eventsOf(tomorrow), meals: mealsOf(tomorrow) },
+    shared: { events: [...holidayEntry(holidays.today), ...eventsOf(today, (memberId) => memberId === null)], meals: mealsOf(today) },
+    tomorrow: { label: formatDayLabel(tomorrow), events: [...holidayEntry(holidays.tomorrow), ...eventsOf(tomorrow)], meals: mealsOf(tomorrow) },
     shopping: { items: shopping, count: shoppingCount },
   };
 }
