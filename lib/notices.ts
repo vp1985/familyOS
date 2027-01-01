@@ -35,6 +35,7 @@ const errorMessages: Record<string, string> = {
   "invalid-date": "Bitte wähle ein gültiges Datum.",
   "invalid-dates": "Das Ende muss nach dem Beginn liegen.",
   "invalid-event": "Bitte prüfe Titel, Datum und Uhrzeit.",
+  "invalid-birthday": "Bitte prüfe Name, Tag, Monat und Jahr.",
   "invalid-repeat": "Der letzte Tag der Wiederholung darf nicht vor dem Termin liegen.",
   "invalid-source": "Bitte gib Name und Kalender-Link korrekt an.",
   "sync-failed": "Der Kalender konnte nicht geladen werden. Den Grund siehst du unter „Kalender verbinden“.",

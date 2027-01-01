@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { dayTone, schoolStripe } from "@/components/ui/week-nav";
 import { MemberIcon } from "@/components/ui/member-icon";
+import type { BirthdayOnDay } from "@/lib/birthdays";
 import { eventTimeLabel, type CalendarEventLike } from "@/lib/calendar";
 import { colorOf } from "@/lib/member-colors";
 import { isWeekend, weekNumber } from "@/lib/calendar-view";
@@ -9,13 +10,13 @@ import type { SchoolHoliday } from "@/lib/school-holidays";
 import { cn } from "@/lib/utils";
 
 type Event = CalendarEventLike & { member: { name: string; icon: string | null; color: string | null } | null };
-type Day = { key: string; date: Date; holiday: string | null; school: SchoolHoliday | null; events: Event[] };
+type Day = { key: string; date: Date; holiday: string | null; school: SchoolHoliday | null; birthdays: BirthdayOnDay[]; events: Event[] };
 
 const weekdays = ["Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa.", "So."];
 const dayHref = (key: string) => `/app/calendar?view=day&date=${key}`;
 const countLabel = (count: number) => count === 0 ? "keine Termine" : count === 1 ? "1 Termin" : `${count} Termine`;
 const longDate = (date: Date) => new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" }).format(date);
-const dayLabel = ({ date, holiday, school, events }: Day) => [longDate(date), holiday, school?.name, countLabel(events.length)].filter(Boolean).join(", ");
+const dayLabel = ({ date, holiday, school, birthdays, events }: Day) => [longDate(date), holiday, school?.name, ...birthdays.map(({ title }) => `Geburtstag: ${title}`), countLabel(events.length)].filter(Boolean).join(", ");
 
 /** Eine schmale Spalte für die Kalenderwoche, dann die sieben Tage. */
 const weekColumns = "grid grid-cols-[1.25rem_repeat(7,minmax(0,1fr))] gap-1";
@@ -43,7 +44,7 @@ export function MonthGrid({ days, todayKey, month }: { days: Day[]; todayKey: st
       <WeekdayRow className="lg:gap-2" />
       <div className={cn(weekColumns, "lg:gap-2")} style={{ "--weeks": weeks } as React.CSSProperties}>
         {days.map((day) => {
-          const { key, date, holiday, school, events } = day;
+          const { key, date, holiday, school, birthdays, events } = day;
           const outside = month !== undefined && date.getUTCMonth() !== month;
           const label = outside || date.getUTCDate() === 1 || (month === undefined && key === days[0].key) ? `${date.getUTCDate()}.${date.getUTCMonth() + 1}.` : date.getUTCDate();
           return (
@@ -53,7 +54,9 @@ export function MonthGrid({ days, todayKey, month }: { days: Day[]; todayKey: st
               <Link href={dayHref(key)} prefetch={false} aria-label={dayLabel(day)} className={cn("block rounded-md text-center text-sm font-semibold text-slate-950 after:absolute after:inset-0 hover:text-emerald-700 lg:px-1 lg:text-left lg:text-sm lg:after:hidden", typeof label === "string" && "text-xs leading-5", key === todayKey && "text-emerald-700")}>{label}</Link>
               {holiday ? <p title={holiday} className="hidden truncate px-1 text-xs font-semibold text-rose-800 lg:block">{holiday}</p> : null}
               {school && (school.from === key || date.getUTCDay() === 1) ? <p title={school.name} className="hidden truncate px-1 text-xs font-semibold text-sky-800 lg:block">{school.name}</p> : null}
-              <div aria-hidden="true" className="mt-1.5 flex justify-center gap-0.5 lg:hidden">
+              {birthdays.map(({ id, title }) => <p key={id} title={title} className="hidden truncate px-1 text-xs font-semibold text-fuchsia-900 lg:block">🎂 {title}</p>)}
+              <div aria-hidden="true" className="mt-1.5 flex items-center justify-center gap-0.5 lg:hidden">
+                {birthdays.length > 0 ? <span className="text-xs leading-none">🎂</span> : null}
                 {events.slice(0, 3).map((event) => <span key={event.id} className={cn("size-1.5 rounded-full", colorOf(event.member).dot)} />)}
               </div>
               <div className="mt-1 hidden gap-1 lg:grid">
@@ -87,7 +90,7 @@ export function YearGrid({ days, todayKey }: { days: Day[]; todayKey: string }) 
             <WeekdayRow />
             <div className={cn(weekColumns, "mt-1")}>
               {monthDays.map((day, index) => {
-                const { key, date, holiday, school, events } = day;
+                const { key, date, holiday, school, birthdays, events } = day;
                 return (
                 <Fragment key={key}>
                 {index === 0 || date.getUTCDay() === 1 ? <WeekLink day={day} className="pt-1" /> : null}
@@ -95,12 +98,13 @@ export function YearGrid({ days, todayKey }: { days: Day[]; todayKey: string }) 
                   href={dayHref(key)}
                   prefetch={false}
                   aria-label={dayLabel(day)}
-                  title={[holiday, school?.name, ...events.map((event) => event.title)].filter(Boolean).join(", ") || undefined}
+                  title={[holiday, school?.name, ...birthdays.map(({ title }) => `Geburtstag: ${title}`), ...events.map((event) => event.title)].filter(Boolean).join(", ") || undefined}
                   style={index === 0 ? { gridColumnStart: ((date.getUTCDay() + 6) % 7) + 2 } : undefined}
-                  className={cn("relative grid h-10 justify-center rounded-lg border border-transparent pt-1 text-xs text-slate-800 hover:ring-2 hover:ring-emerald-300 lg:h-8 lg:pt-1", dayTone(date, holiday), school && "shadow-[inset_0_3px_0_var(--color-sky-500)]", events.length === 0 && !holiday && !isWeekend(date) && "border-transparent", events.length > 0 && "border-slate-400 font-bold text-slate-950", key === todayKey && "ring-2 ring-emerald-500")}
+                  className={cn("relative grid h-10 justify-center rounded-lg border border-transparent pt-1 text-xs text-slate-800 hover:ring-2 hover:ring-emerald-300 lg:h-8 lg:pt-1", dayTone(date, holiday), school && "shadow-[inset_0_3px_0_var(--color-sky-500)]", events.length === 0 && !holiday && !isWeekend(date) && "border-transparent", (events.length > 0 || birthdays.length > 0) && "border-slate-400 font-bold text-slate-950", key === todayKey && "ring-2 ring-emerald-500")}
                 >
                   {date.getUTCDate()}
-                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0.5 flex justify-center gap-0.5">
+                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0.5 flex items-center justify-center gap-0.5">
+                    {birthdays.length > 0 ? <span className="text-[0.625rem] leading-none">🎂</span> : null}
                     {[...new Set(events.map((event) => colorOf(event.member).dot))].slice(0, 4).map((dot) => <span key={dot} className={cn("size-1.5 rounded-full", dot)} />)}
                   </span>
                 </Link>

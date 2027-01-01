@@ -477,6 +477,7 @@ model Family {
   shoppingItems              ShoppingItem[]
   taskReferenceRuns          TaskReferenceRun[]
   boardDevices               BoardDevice[]
+  birthdays                  Birthday[]
   unlockBridge               UnlockBridge?
   screenUnlocks              ScreenUnlock[]
   unlockRules                UnlockRule[]
@@ -1865,6 +1866,23 @@ model CalendarSeries {
 
   @@index([familyId])
   @@index([filledUntil])
+}
+
+/// Geburtstage von Menschen ohne Profil. Für Familienmitglieder zählt FamilyMember.birthday.
+model Birthday {
+  id        String   @id @default(cuid())
+  familyId  String
+  name      String
+  day       Int
+  month     Int
+  /// Leer = Alter unbekannt.
+  year      Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
 }
 
 model CalendarEvent {

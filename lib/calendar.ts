@@ -7,6 +7,7 @@ import { parseCalendarFrequency } from "@/lib/calendar-recurrence";
 import { createEvents, deleteFollowing, turnIntoSeries, updateFollowing } from "@/lib/calendar-series";
 import { getVisibleRange, parseCalendarDate, type CalendarView } from "@/lib/calendar-view";
 import { withHolidays } from "@/lib/holidays";
+import { getBirthdays, sortByNextBirthday, withBirthdays } from "@/lib/birthdays";
 import { addWallDays, startOfWallDay, wallNow } from "@/lib/local-time";
 import { fetchPublicText } from "@/lib/safe-fetch";
 
@@ -237,13 +238,14 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
   const date = parseCalendarDate(dateParam) ?? startOfWallDay(wallNow());
   const range = getVisibleRange(view, date);
 
-  const [members, events, sources] = await Promise.all([
+  const [members, events, birthdays, sources] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.calendarEvent.findMany({
       where: { familyId: context.family.id, ...eventsBetween(range) },
       include: { member: true, source: { select: { name: true } }, series: { select: { frequency: true, until: true } }, planningEvent: { select: { id: true } } },
       orderBy: { startsAt: "asc" },
     }),
+    getBirthdays(context.family.id),
     // Kalenderadressen enthalten geheime Schlüssel und sind nur für Eltern.
     context.canManage
       ? db.calendarSource.findMany({ where: { familyId: context.family.id }, include: { member: true }, orderBy: { createdAt: "desc" } })
@@ -256,7 +258,9 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
     sources,
     date,
     todayKey: dayKey(wallNow()),
-    days: withHolidays(groupEventsByDay(events, range.start, Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000)), context.family.holidayState),
+    // Zum Bearbeiten nur für Eltern. Im Kalender stehen Geburtstage für alle.
+    birthdays: context.canManage ? sortByNextBirthday(birthdays, wallNow()) : [],
+    days: withBirthdays(withHolidays(groupEventsByDay(events, range.start, Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000)), context.family.holidayState), birthdays),
   };
 }
 

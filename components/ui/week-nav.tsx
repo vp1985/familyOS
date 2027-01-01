@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import type { BirthdayOnDay } from "@/lib/birthdays";
 import { isWeekend } from "@/lib/calendar-view";
 import type { SchoolHoliday } from "@/lib/school-holidays";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ export const dayTone = (date: Date, holiday?: string | null) => holiday ? "borde
 export const schoolStripe = "shadow-[inset_0_4px_0_var(--color-sky-500)]";
 
 export function WeekGrid({ days, todayKey, dayClassName, renderDay }: {
-  days: Array<{ key: string; label: string; date: Date; holiday: string | null; school: SchoolHoliday | null }>;
+  days: Array<{ key: string; label: string; date: Date; holiday: string | null; school: SchoolHoliday | null; birthdays: BirthdayOnDay[] }>;
   todayKey: string;
   dayClassName?: string;
   renderDay: (index: number) => React.ReactNode;
@@ -33,6 +34,7 @@ export function WeekGrid({ days, todayKey, dayClassName, renderDay }: {
           <h3 className="px-1 text-sm font-semibold text-slate-950">{day.label}{day.key === todayKey ? <span className="ml-1 text-emerald-700">heute</span> : null}</h3>
           {day.holiday ? <p className="px-1 text-xs font-semibold break-words text-rose-800">{day.holiday}</p> : null}
           {day.school ? <p className="px-1 text-xs font-semibold break-words text-sky-800">{day.school.name}</p> : null}
+          {day.birthdays.map((birthday) => <p key={birthday.id} className="px-1 text-xs font-semibold break-words text-fuchsia-900">🎂 {birthday.title}</p>)}
           <div className="mt-2 grid gap-1.5">{renderDay(index)}</div>
         </section>
       ))}
