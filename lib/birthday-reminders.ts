@@ -24,16 +24,18 @@ export async function sendDueBirthdayReminders(now = new Date(), send?: PushSend
 
   const parents = await db.familyUser.findMany({
     where: { AND: [scope], role: { in: ["owner", "admin"] }, childAccountEnabled: true, user: reachableUser("birthdays") },
-    select: { familyId: true, userId: true },
+    select: { familyId: true, userId: true, familyMemberId: true },
   });
   const byFamily = new Map<string, Birthday[]>();
   let sent = 0;
-  for (const { familyId, userId } of parents) {
+  for (const { familyId, userId, familyMemberId } of parents) {
     const birthdays = byFamily.get(familyId) ?? await getBirthdays(familyId);
     byFamily.set(familyId, birthdays);
     for (const daysBefore of DAYS_BEFORE) {
       const date = addWallDays(today, daysBefore);
       for (const birthday of getBirthdaysOn(birthdays, date)) {
+        // Den eigenen Geburtstag kennt jeder selbst.
+        if (birthday.id === familyMemberId) continue;
         // Erst vermerken, dann senden: Zwei gleichzeitige Läufe erinnern so nicht doppelt.
         const key = { birthdayId: birthday.id, userId, date, daysBefore };
         const { count } = await db.birthdayReminder.createMany({ data: [key], skipDuplicates: true });

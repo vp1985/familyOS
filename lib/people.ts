@@ -92,3 +92,10 @@ export async function mergeContactIntoMember(context: Context, contactId: string
     });
   });
 }
+
+/** Ein Mensch, ein Name: Profil, Kontakt und Zugang werden zusammen umbenannt. */
+export const renameMember = (memberId: string, name: string): Prisma.PrismaPromise<unknown>[] => [
+  db.familyMember.update({ where: { id: memberId }, data: { name } }),
+  db.relationshipContact.updateMany({ where: { familyMemberId: memberId }, data: { name } }),
+  db.user.updateMany({ where: { familyUsers: { some: { familyMemberId: memberId } } }, data: { name } }),
+];

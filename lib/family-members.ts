@@ -4,6 +4,7 @@ import { z } from "zod";
 import { iconText } from "@/lib/avatars";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { renameMember } from "@/lib/people";
 import { nextMemberColor, parseMemberColor, type MemberColor } from "@/lib/member-colors";
 
 const familyMemberInputSchema = z.object({
@@ -184,7 +185,7 @@ export async function updateFamilyMemberAction(formData: FormData) {
       where: { id: memberId },
       data: { ...parsed, color: parsed.color ?? undefined, birthday: parseBirthday(formData.get("birthday")) },
     }),
-    db.relationshipContact.updateMany({ where: { familyMemberId: memberId }, data: { name: parsed.name } }),
+    ...renameMember(memberId, parsed.name),
   ]);
 
   revalidatePath("/app");
