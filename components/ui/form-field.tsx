@@ -1,4 +1,5 @@
 import * as React from "react";
+import { iconText } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 
 const controlClasses =
@@ -56,7 +57,7 @@ export function MemberSelect({ members, label = "Person", name = "familyMemberId
   return (
     <SelectField label={label} name={name} defaultValue="" required={!emptyLabel} {...props}>
       <option value="" disabled={!emptyLabel}>{emptyLabel ?? "Bitte wählen"}</option>
-      {members.map((member) => <option key={member.id} value={member.id}>{member.icon ? `${member.icon} ` : ""}{member.name}</option>)}
+      {members.map((member) => <option key={member.id} value={member.id}>{iconText(member.icon) ? `${iconText(member.icon)} ` : ""}{member.name}</option>)}
     </SelectField>
   );
 }

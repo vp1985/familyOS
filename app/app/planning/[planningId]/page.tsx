@@ -20,6 +20,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Drawer } from "@/components/ui/drawer";
 import { FormField, TextareaField } from "@/components/ui/form-field";
 import { PageHeader, Stat } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
+import { iconText } from "@/lib/avatars";
 import { checklistKindLabel, checklistProgressLabel, checklistStatusLabel } from "@/lib/checklists";
 import { formatCents } from "@/lib/money";
 import {
@@ -77,7 +79,7 @@ export default async function PlanningDetailPage({ params }: { params: Promise<{
                   <legend className="mb-2 text-sm font-medium">Zuständige</legend>
                   {familyMembers.map((member) => (
                     <label key={member.id} className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                      <input type="checkbox" name="participantIds" value={member.id} defaultChecked={plan.members.some((entry) => entry.familyMemberId === member.id)} className="size-4" /> {member.icon ?? "👤"} {member.name}
+                      <input type="checkbox" name="participantIds" value={member.id} defaultChecked={plan.members.some((entry) => entry.familyMemberId === member.id)} className="size-4" /> <MemberName member={member} />
                     </label>
                   ))}
                 </fieldset>
@@ -103,7 +105,7 @@ export default async function PlanningDetailPage({ params }: { params: Promise<{
         <CardHeader><CardTitle>Zuständige</CardTitle></CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {plan.members.map(({ member }) => (
-            <span key={member.id} className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">{member.icon ?? "👤"} {member.name}</span>
+            <span key={member.id} className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700"><MemberName member={member} /></span>
           ))}
         </CardContent>
       </Card>
@@ -149,7 +151,7 @@ export default async function PlanningDetailPage({ params }: { params: Promise<{
                 <div key={task.id} className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-3">
                   <div className="min-w-0">
                     <p className={task.status === "confirmed" ? "font-semibold text-slate-400 line-through" : "font-semibold text-slate-950"}>{task.titleSnapshot}</p>
-                    <p className="mt-1 text-xs text-slate-500">{task.member.icon ?? "👤"} {task.member.name} · {task.dueAt ? formatPlanningDateRange(task.dueAt, task.dueAt) : "ohne Datum"} · {taskStatusLabel(task.status)}</p>
+                    <p className="mt-1 text-xs text-slate-500"><MemberName member={task.member} /> · {task.dueAt ? formatPlanningDateRange(task.dueAt, task.dueAt) : "ohne Datum"} · {taskStatusLabel(task.status)}</p>
                   </div>
                   {task.status === "open" ? (
                     <form action={updatePlanningTaskAction.bind(null, plan.id, task.id, "in_progress")}><Button type="submit" size="sm" variant="secondary">Starten</Button></form>
@@ -170,7 +172,7 @@ export default async function PlanningDetailPage({ params }: { params: Promise<{
                   Zuständig
                   <select id="task-familyMemberId" name="familyMemberId" required className="min-h-11 rounded-2xl border border-slate-200 bg-white px-4 text-base text-slate-950">
                     <option value="">Bitte wählen</option>
-                    {plan.members.map(({ member }) => <option key={member.id} value={member.id}>{member.icon ?? "👤"} {member.name}</option>)}
+                    {plan.members.map(({ member }) => <option key={member.id} value={member.id}>{iconText(member.icon) ?? "👤"} {member.name}</option>)}
                   </select>
                 </label>
                 <FormField label="Fällig am" name="dueDate" type="date" defaultValue={isoDate(appointment.startsAt)} required />
@@ -225,7 +227,7 @@ export default async function PlanningDetailPage({ params }: { params: Promise<{
                   Zuständig optional
                   <select id="checklist-familyMemberId" name="familyMemberId" className="min-h-11 rounded-2xl border border-slate-200 bg-white px-4 text-base text-slate-950">
                     <option value="">Familie</option>
-                    {plan.members.map(({ member }) => <option key={member.id} value={member.id}>{member.icon ?? "👤"} {member.name}</option>)}
+                    {plan.members.map(({ member }) => <option key={member.id} value={member.id}>{iconText(member.icon) ?? "👤"} {member.name}</option>)}
                   </select>
                 </label>
                 <Button type="submit" className="w-full">Liste starten</Button>
@@ -262,7 +264,7 @@ export default async function PlanningDetailPage({ params }: { params: Promise<{
                 Zuständig optional
                 <select id="document-familyMemberId" name="familyMemberId" className="min-h-11 rounded-2xl border border-slate-200 bg-white px-4 text-base text-slate-950">
                   <option value="">Familie</option>
-                  {plan.members.map(({ member }) => <option key={member.id} value={member.id}>{member.icon ?? "👤"} {member.name}</option>)}
+                  {plan.members.map(({ member }) => <option key={member.id} value={member.id}>{iconText(member.icon) ?? "👤"} {member.name}</option>)}
                 </select>
               </label>
               <FormField label="Notiz optional" name="note" placeholder="z. B. noch mindestens 6 Monate gültig" />

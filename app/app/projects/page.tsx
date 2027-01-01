@@ -5,6 +5,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, TextareaField } from "@/components/ui/form-field";
 import { Badge, PageHeader } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { formatCents } from "@/lib/money";
 import { calculateProjectBalance, getProjectFormData, getProjectList } from "@/lib/projects";
 
@@ -34,7 +35,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                 <legend className="mb-2 text-sm font-medium">Wer teilt sich die Ausgaben?</legend>
                 {members.map((member) => (
                   <label key={member.id} className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                    <input name="participantIds" value={member.id} type="checkbox" className="size-4" /> {member.icon ?? "👤"} {member.name}
+                    <input name="participantIds" value={member.id} type="checkbox" className="size-4" /> <MemberName member={member} />
                   </label>
                 ))}
               </fieldset>

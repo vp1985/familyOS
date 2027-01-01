@@ -3,6 +3,7 @@ import { PayFields } from "@/components/tasks/pay-fields";
 import { FormField, SelectField, TextareaField } from "@/components/ui/form-field";
 import { IconPicker } from "@/components/ui/icon-picker";
 import { Panel } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { parseHolidayState } from "@/lib/holidays";
 import { schoolHolidays } from "@/lib/school-holidays";
 import { todayKey } from "@/lib/local-time";
@@ -38,7 +39,7 @@ export function TaskFormFields({ members, showUnlock, showTraining, holidayState
             {members.map((member) => (
               <label key={member.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
                 <input type="checkbox" name="familyMemberId" value={member.id} defaultChecked={defaults.memberIds?.includes(member.id)} className="size-4" />
-                {member.icon ?? "👤"} {member.name}
+                <MemberName member={member} />
               </label>
             ))}
           </div>
@@ -89,7 +90,7 @@ export function TaskFormFields({ members, showUnlock, showTraining, holidayState
             <FormField label="Geldbonus in €" name="moneyRewardEuro" defaultValue={centsToInput(defaults.moneyRewardCents)} inputMode="decimal" placeholder="1,50" hint="Fürs Abhaken, aufs Kinderkonto" />
             <FormField label="Badge" name="badgeRewardTitle" defaultValue={defaults.badgeRewardTitle ?? undefined} placeholder="z. B. Ordnungsheld" />
           </div>
-          <IconPicker label="Badge-Icon" name="badgeRewardIcon" kind="badge" value={defaults.badgeRewardIcon || "🏅"} />
+          <IconPicker label="Badge-Icon" name="badgeRewardIcon" value={defaults.badgeRewardIcon || "🏅"} />
         </Panel>
         <Panel title="Zeit und Lohn (optional)" bodyClassName="gap-4">
           <div className="grid grid-cols-2 gap-3">

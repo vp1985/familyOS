@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { dayTone, schoolStripe } from "@/components/ui/week-nav";
+import { MemberIcon } from "@/components/ui/member-icon";
 import { eventTimeLabel, type CalendarEventLike } from "@/lib/calendar";
 import { colorOf } from "@/lib/member-colors";
 import { isWeekend, weekNumber } from "@/lib/calendar-view";
@@ -58,7 +59,7 @@ export function MonthGrid({ days, todayKey, month }: { days: Day[]; todayKey: st
               <div className="mt-1 hidden gap-1 lg:grid">
                 {events.slice(0, visible).map((event) => (
                   <Link key={event.id} href={`${dayHref(key)}&event=${event.id}`} prefetch={false} title={`${eventTimeLabel(event, date)} ${event.title} · ${event.member?.name ?? "Familie"}`} className={cn("truncate rounded-md px-1.5 py-0.5 text-xs", colorOf(event.member).chip)}>
-                    {event.allDay ? null : <span className="mr-1 font-semibold">{eventTimeLabel(event, date).split("–")[0]}</span>}{event.member?.icon ? `${event.member.icon} ` : ""}{event.title}
+                    {event.allDay ? null : <span className="mr-1 font-semibold">{eventTimeLabel(event, date).split("–")[0]}</span>}{event.member?.icon ? <><MemberIcon icon={event.member.icon} className="h-[1.2em] w-[1.05em] align-[-0.25em]" /> </> : null}{event.title}
                   </Link>
                 ))}
                 {events.length > visible ? <Link href={dayHref(key)} prefetch={false} className="px-1.5 text-xs font-semibold text-slate-600 hover:underline">+{events.length - visible} weitere</Link> : null}

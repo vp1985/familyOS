@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
 import { PageHeader } from "@/components/ui/page";
+import { MemberIcon } from "@/components/ui/member-icon";
 import { checklistKindLabel } from "@/lib/checklists";
 import { todayKey } from "@/lib/local-time";
 import { getPlanningFormData } from "@/lib/planning";
@@ -58,7 +59,7 @@ export default async function NewPlanningPage() {
                 {members.map((member) => (
                   <label key={member.id} className="flex min-h-11 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800">
                     <input type="checkbox" name="participantIds" value={member.id} defaultChecked={member.role === "parent"} className="h-5 w-5 rounded border-slate-300 text-emerald-600" />
-                    <span aria-hidden="true" className="text-xl">{member.icon ?? "👤"}</span>
+                    <span aria-hidden="true" className="text-xl"><MemberIcon icon={member.icon} /></span>
                     <span>{member.name}</span>
                   </label>
                 ))}

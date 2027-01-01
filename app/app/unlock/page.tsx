@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField } from "@/components/ui/form-field";
 import { Badge, Hint, PageHeader, Panel, Row } from "@/components/ui/page";
+import { MemberName } from "@/components/ui/member-icon";
 import { formatInstant } from "@/lib/local-time";
 import { getUnlockPageData, type UnlockCategoryView, type UnlockChild } from "@/lib/screen-time";
 import type { Catalog } from "@/lib/unlock-gateway";
@@ -104,7 +105,7 @@ function ParentView({ children: kids, categories, catalog }: { children: UnlockC
     <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
       {kids.length === 0 ? <Hint>Noch keine Kinderprofile angelegt.</Hint> : null}
       {kids.map((child) => (
-        <Panel key={child.id} title={`${child.icon ?? "👤"} ${child.name}`} action={catalog ? (
+        <Panel key={child.id} title={<MemberName member={child} />} action={catalog ? (
           <div className="flex gap-2">
             <Drawer label="Regeln" title={`Regeln für ${child.name}`} size="sm" variant="secondary"><RulesForm child={child} categories={categories} catalog={catalog} /></Drawer>
             <Drawer label="Freischalten" title={`Für ${child.name} freischalten`} size="sm" disabled={!categories.some((category) => category.devices.length > 0)}><ParentUnlockForm child={child} categories={categories.filter((category) => category.devices.length > 0)} catalog={catalog} /></Drawer>
