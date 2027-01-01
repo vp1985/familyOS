@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { addStarterRecipes, deleteDish, rateDish, rememberMeal, saveDish } from "@/lib/dishes";
+import { addStarterRecipes, deleteDish, rateDish, rememberMeal, saveDish, saveKitchenDevices } from "@/lib/dishes";
 import { deleteMealPlanEntry, saveMealPlanEntry } from "@/lib/meal-planner";
 
 export async function createMealPlanEntryAction(formData: FormData) {
@@ -56,4 +56,9 @@ export async function importDishAction(formData: FormData) {
   const dishId = await saveDish(formData);
   revalidatePath("/app/meals", "layout");
   redirect(`/app/meals/recipes/${dishId}`);
+}
+
+export async function saveKitchenDevicesAction(formData: FormData) {
+  await saveKitchenDevices(formData);
+  revalidatePath("/app/meals", "layout");
 }

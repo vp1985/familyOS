@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { DEFAULT_SERVINGS, dishKey, isQuick, parseDish } from "@/lib/dish-input";
+import { DEFAULT_SERVINGS, dishKey, isQuick, kitchenDevices, parseDish } from "@/lib/dish-input";
 import { parseRating } from "@/lib/dish-ratings";
 import { canRateForMember } from "@/lib/family-access-policy";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
@@ -72,6 +72,14 @@ export async function rateDish(dishId: string, familyMemberId: string, formData:
   const key = { dishId: dish.id, familyMemberId: member.id };
   if (rating === 0) await db.dishRating.deleteMany({ where: key });
   else await db.dishRating.upsert({ where: { dishId_familyMemberId: key }, create: { ...key, rating }, update: { rating } });
+}
+
+/** Angehakte Geräte sind an. Die Anleitungen ausgeschalteter Geräte bleiben gespeichert. */
+export async function saveKitchenDevices(formData: FormData) {
+  const context = await requireFamilyAdmin();
+  const enabled = formData.getAll("device");
+  const disabledDevices = kitchenDevices.map(({ key }) => key).filter((key) => !enabled.includes(key));
+  await db.family.update({ where: { id: context.family.id }, data: { disabledDevices } });
 }
 
 /** Liest ein Rezept aus dem Internet als Vorschlag für das Formular. Gespeichert wird hier nichts. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dishCategories, matchesDishSearch, parseCategories } from "@/lib/dish-categories";
-import { dishKey, isQuick, parseDish, parseServings, scaleIngredients, textLines } from "@/lib/dish-input";
+import { dishKey, isQuick, parseDish, parseServings, recipeOptions, scaleIngredients, textLines } from "@/lib/dish-input";
 import { isPopular, parseRating, ratingSummary } from "@/lib/dish-ratings";
 import { canRateForMember } from "@/lib/family-access-policy";
 import { parseShoppingLines } from "@/lib/shopping-format";
@@ -96,4 +96,16 @@ test("Bewertungen: Eingabe, Zusammenfassung, beliebt", () => {
 test("wer für wen bewerten darf", () => {
   assert.ok(canRateForMember("owner", null, "a") && canRateForMember("admin", "b", "a") && canRateForMember("child", "a", "a"));
   assert.ok(!canRateForMember("child", "b", "a") && !canRateForMember("child", null, "a") && !canRateForMember("viewer", "a", "a"));
+});
+
+test("ausgeschaltete Küchengeräte", () => {
+  const keys = (dish: Parameters<typeof recipeOptions>[0], disabled: string[]) => {
+    const { usable, missing } = recipeOptions(dish, disabled);
+    return [usable.map(({ key }) => key), missing.map(({ key }) => key)];
+  };
+  assert.deepEqual(keys({ steps: "a", thermomixSteps: "b" }, []), [["standard", "thermomix"], []]);
+  assert.deepEqual(keys({ steps: "a", thermomixSteps: "b" }, ["thermomix"]), [["standard"], []]);
+  assert.deepEqual(keys({ thermomixSteps: "b", airfryerSteps: "c" }, ["thermomix"]), [["airfryer"], []]);
+  assert.deepEqual(keys({ thermomixSteps: "b" }, ["thermomix"]), [[], ["thermomix"]]);
+  assert.deepEqual(keys({}, ["thermomix"]), [[], []]);
 });
