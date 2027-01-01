@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { dishCategories, matchesDishSearch, parseCategories } from "@/lib/dish-categories";
 import { dishKey, isQuick, parseDish, parseServings, scaleIngredients, textLines } from "@/lib/dish-input";
 import { parseShoppingLines } from "@/lib/shopping-format";
 import { starterRecipes } from "@/lib/starter-recipes";
@@ -10,7 +11,7 @@ test("gleiche Gerichte haben denselben Schlüssel", () => {
 });
 
 test("parseDish räumt auf", () => {
-  const empty = { ingredients: null, note: null, minutes: null, link: null, steps: null, thermomixSteps: null, airfryerSteps: null };
+  const empty = { ingredients: null, note: null, minutes: null, link: null, categories: [], steps: null, thermomixSteps: null, airfryerSteps: null };
   assert.deepEqual(parseDish({ name: " Pizza ", ingredients: " Teig\r\nKäse ", note: "  ", servings: "4", minutes: "", link: "" }), { ...empty, name: "Pizza", nameKey: "pizza", ingredients: "Teig\nKäse", servings: 4 });
   assert.deepEqual(parseDish({ name: "Suppe", servings: "2", minutes: "25", link: "https://example.org/suppe", steps: "Kochen." }), { ...empty, name: "Suppe", nameKey: "suppe", servings: 2, minutes: 25, link: "https://example.org/suppe", steps: "Kochen." });
 });
@@ -58,4 +59,26 @@ test("Vorschläge sind vollständig, eindeutig und umrechenbar", () => {
     assert.equal(parseShoppingLines(recipe.ingredients).length, textLines(recipe.ingredients).length, recipe.name);
     for (const line of parseShoppingLines(recipe.ingredients)) assert.ok(line.quantity, `${recipe.name}: ${line.name}`);
   }
+});
+
+test("Kategorien: nur bekannte, jede einmal", () => {
+  assert.deepEqual(parseCategories(["meat", "x", "pasta", "meat", null]), ["pasta", "meat"]);
+  assert.deepEqual(parseDish({ name: "Pizza", servings: "4", categories: ["oven", "<b>"] })?.categories, ["oven"]);
+});
+
+test("Suche findet Name, Zutaten und Kategorie", () => {
+  const dish = { name: "Hähnchen-Curry", ingredients: "300 g Reis\n400 ml Soße", categories: ["meat"] };
+  for (const query of ["", "  ", "curry", "HÄHNCHEN", "hahnchen", "reis curry", "sosse", "fleisch"]) assert.ok(matchesDishSearch(dish, query), query);
+  for (const query of ["nudeln", "curry nudeln", "fleischlos"]) assert.ok(!matchesDishSearch(dish, query), query);
+});
+
+test("Vorschläge haben passende Kategorien", () => {
+  for (const { name, categories, ingredients } of starterRecipes) {
+    assert.deepEqual(parseCategories(categories), categories, name);
+    const kinds = categories.filter((key) => ["meat", "fish", "meatless"].includes(key));
+    assert.equal(kinds.length, 1, name);
+    const hasMeatOrFish = /(?<!ge)hack|speck|schinken|würst|salami|hähnchen|schwein|rinder|fisch|lachs/i.test(ingredients);
+    assert.equal(hasMeatOrFish, kinds[0] !== "meatless", name);
+  }
+  assert.equal(new Set(dishCategories.map(({ key }) => key)).size, dishCategories.length);
 });
