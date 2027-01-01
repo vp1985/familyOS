@@ -73,9 +73,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <p className="text-xs font-semibold text-slate-700">{eventTimeLabel(event, day)}</p>
       <p className="font-semibold break-words text-slate-950">{event.title}</p>
       <p className="text-xs break-words text-slate-700">{event.member ? <MemberName member={event.member} fallback="" /> : "Familie"}{event.location ? ` · ${event.location}` : ""}</p>
-      {event.description ? <p className={`mt-1 text-xs break-words whitespace-pre-line text-slate-600 ${view === "day" ? "" : "line-clamp-4"}`}>{event.description}</p> : null}
+      {event.description ? <p className={`mt-1 text-xs break-words whitespace-pre-line text-slate-700 ${view === "day" ? "" : "line-clamp-4"}`}>{event.description}</p> : null}
       {event.series ? <p className="mt-1 text-xs text-slate-700">🔁 {frequencyLabel(event.series.frequency)}</p> : null}
-      {event.source ? <p className="mt-1 text-xs text-slate-500">aus {event.source.name}</p> : null}
+      {event.source ? <p className="mt-1 text-xs text-slate-700">aus {event.source.name}</p> : null}
       {canManage && event.planningEvent ? <Link href={`/app/planning/${event.planningEvent.id}`} className="mt-1 block text-xs font-semibold text-emerald-700 hover:underline">Zugehörige Planung öffnen</Link> : null}
       {canManage && !event.sourceId && !event.planningEvent ? (
         <Drawer label="Bearbeiten" title="Termin bearbeiten" variant="ghost" size="sm" className="-ml-2 min-h-7 px-2">
