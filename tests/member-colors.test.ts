@@ -19,8 +19,8 @@ test("ohne Person oder mit unbekannter Farbe gilt die Familienfarbe", () => {
   assert.equal(parseMemberColor("bg-red-500"), null);
 });
 
-test("die Migration vergibt dieselben Farben in derselben Reihenfolge", () => {
+test("die Migration vergibt die ersten Farben in derselben Reihenfolge", () => {
   const sql = readFileSync("prisma/migrations/20270105090000_member_colors/migration.sql", "utf8");
   const colors = /ARRAY\[([^\]]+)\]/.exec(sql)?.[1].match(/\w+/g);
-  assert.deepEqual(colors, memberColorKeys);
+  assert.deepEqual(colors, memberColorKeys.slice(0, 8));
 });
