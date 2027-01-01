@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { addWallDays, fromWallTime, startOfWallDay, wallNow } from "@/lib/local-time";
-import { sendPush, type PushSender } from "@/lib/push";
+import { reachableUser, sendPush, type PushSender } from "@/lib/push";
 
 /** Terminerinnerungen. Läuft alle fünf Minuten über `npm run reminders:send`; mehrfaches Ausführen erinnert nicht doppelt. */
 
@@ -49,7 +49,7 @@ export async function sendDueEventReminders(now = new Date(), send?: PushSender,
       AND: [scope],
       childAccountEnabled: true,
       OR: [{ role: { in: ["owner", "admin"] } }, { role: "child", member: { archivedAt: null } }],
-      user: { NOT: { mutedPushKinds: { has: "events" } }, sessions: { some: { expiresAt: { gt: new Date() }, pushDevice: { isNot: null } } } },
+      user: reachableUser("events"),
     },
     select: { familyId: true, role: true, familyMemberId: true, user: { select: { id: true, reminderMinutes: true } } },
   });

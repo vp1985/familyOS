@@ -1,5 +1,5 @@
 #!/bin/sh
-# Alle 5 Minuten: an Termine erinnern und Trainings aus VeraVital holen. Alle 15 Minuten: vergessene Zeitmessungen beenden und fällige Kalender abgleichen.
+# Alle 5 Minuten: an Termine und Geburtstage erinnern und Trainings aus VeraVital holen. Alle 15 Minuten: vergessene Zeitmessungen beenden und fällige Kalender abgleichen.
 trap 'exit 0' TERM INT
 run=0
 while true; do

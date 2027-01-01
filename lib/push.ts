@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 
 /** Versand an die Push-Dienste der Browser. Inhalte sind bis zum Gerät verschlüsselt. */
 
-export const pushKinds = ["events", "work", "tasks", "unlocks"] as const;
+export const pushKinds = ["events", "birthdays", "work", "tasks", "unlocks"] as const;
 export type PushKind = (typeof pushKinds)[number];
 export type PushMessage = { title: string; body: string; url: string; tag: string };
 export type PushSender = (device: { endpoint: string; p256dh: string; auth: string }, payload: string, ttlSeconds: number) => Promise<unknown>;
@@ -30,6 +30,11 @@ const subscriptionSchema = z.object({
 export function parsePushSubscription(input: unknown) {
   const parsed = subscriptionSchema.safeParse(input);
   return parsed.success ? { endpoint: parsed.data.endpoint, ...parsed.data.keys } : null;
+}
+
+/** Wer diese Art nicht abgewählt hat und ein angemeldetes Gerät mit Mitteilungen besitzt. */
+export function reachableUser(kind: PushKind): Prisma.UserWhereInput {
+  return { NOT: { mutedPushKinds: { has: kind } }, sessions: { some: { expiresAt: { gt: new Date() }, pushDevice: { isNot: null } } } };
 }
 
 export async function getPushKey() {
