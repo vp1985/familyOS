@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { PageHeader } from "@/components/ui/page";
-import { MAX_SERVINGS, parseServings, recipeDevices, scaleIngredients, textLines } from "@/lib/dish-input";
+import { MAX_SERVINGS, parseServings, recipeDevices, recipeOptions, scaleIngredients, textLines } from "@/lib/dish-input";
 import { getRecipe } from "@/lib/dishes";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,8 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   if (!dish) notFound();
 
   const servings = parseServings(query.portionen) ?? dish.servings;
-  const devices = recipeDevices.filter(({ key, field }) => key === "standard" ? dish.steps || (!dish.thermomixSteps && !dish.airfryerSteps) : dish[field]);
+  const { usable, missing } = recipeOptions(dish, context.family.disabledDevices);
+  const devices = usable.length > 0 ? usable : [recipeDevices[0]];
   const device = devices.find(({ key }) => key === query.geraet) ?? devices[0];
   const href = (portions: number, key: string = device.key) => `/app/meals/recipes/${dish.id}?portionen=${portions}&geraet=${key}`;
   const ingredients = textLines(scaleIngredients(dish.ingredients ?? "", dish.servings, servings));
@@ -51,6 +52,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
       ) : null}
       {dish.note ? <p className="rounded-2xl bg-white p-3 text-sm break-words whitespace-pre-line text-slate-700 ring-1 ring-slate-200">{dish.note}</p> : null}
       <RecipeCooker key={`${device.key}-${servings}`} ingredients={ingredients} steps={textLines(dish[device.field])}>
+        {missing.length > 0 ? <p className="mb-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950">Dieses Rezept hat nur eine Anleitung für {missing.map(({ label }) => label).join(" und ")}. {missing.length > 1 ? "Beide Geräte sind" : "Das Gerät ist"} gerade ausgeschaltet.</p> : null}
         {servings !== dish.servings ? <p className="mb-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950">Die Zutaten sind umgerechnet. Zeiten gelten weiter für {dish.servings} Portionen.{device.key === "thermomix" ? " Achte auf die Höchstmarke im Mixtopf und koche große Mengen in zwei Durchgängen." : device.key === "airfryer" ? " Gare große Mengen in mehreren Durchgängen, damit nichts übereinanderliegt." : ""}</p> : null}
         {device.key === "thermomix" ? <p className="mb-3 text-sm text-slate-600">Angaben für TM5, TM6 und TM7. Der TM31 erreicht keine 120 °C, dort stattdessen Varoma wählen.</p> : null}
         {device.key === "airfryer" ? <p className="mb-3 text-sm text-slate-600">Zeiten sind Richtwerte, jedes Gerät gart etwas anders.</p> : null}

@@ -418,6 +418,8 @@ model Family {
   breakfastTime              String                    @default("07:00")
   lunchTime                  String                    @default("12:30")
   dinnerTime                 String                    @default("18:00")
+  /// Ausgeschaltete Küchengeräte, Schlüssel aus recipeDevices.
+  disabledDevices            String[]                  @default([])
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
   users                      FamilyUser[]

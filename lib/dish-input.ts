@@ -14,6 +14,18 @@ export const recipeDevices = [
 
 export type RecipeDevice = (typeof recipeDevices)[number]["key"];
 
+/** Geräte, die sich ausschalten lassen. Normal kochen geht immer. */
+export const kitchenDevices = recipeDevices.filter(({ key }) => key !== "standard");
+
+type DeviceSteps = { steps?: string | null; thermomixSteps?: string | null; airfryerSteps?: string | null };
+
+/** Zubereitungen, die gerade gehen, und die Geräte, ohne die das Rezept nicht geht. */
+export function recipeOptions(dish: DeviceSteps, disabled: readonly string[]) {
+  const written = recipeDevices.filter(({ field }) => dish[field]);
+  const usable = written.filter(({ key }) => !disabled.includes(key));
+  return { usable, missing: usable.length === 0 ? written : [] };
+}
+
 /** Browser schicken jeden Zeilenumbruch als zwei Zeichen, im Formular zählt er als eins. */
 const optionalText = (max: number) => z.string().transform((value) => value.replace(/\r\n?/g, "\n").trim()).pipe(z.string().max(max)).optional().transform((value) => value || null);
 
