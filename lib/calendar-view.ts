@@ -72,3 +72,22 @@ export function formatViewTitle(view: CalendarView, date: Date) {
   const { start, end } = getViewPeriod(view, date);
   return `${view === "week" ? `KW ${weekNumber(start)} · ` : ""}${formatWallDate(start)} – ${formatWallDate(addWallDays(end, -1))}`;
 }
+
+/** Ausgeblendete Personen je Gerät, mit Punkten getrennt. */
+export const calendarHiddenCookie = "familyos_calendar_hidden";
+/** Steht im Cookie für Termine der ganzen Familie. */
+export const wholeFamilyKey = "family";
+
+/** Nur bekannte Personen zählen. Sonst bliebe etwas ausgeblendet, das sich nicht mehr einblenden lässt. */
+export function parseHiddenPeople(value: string | undefined, memberIds: string[]) {
+  const hidden = new Set(value?.split("."));
+  return [wholeFamilyKey, ...memberIds].filter((key) => hidden.has(key));
+}
+
+/** Ein direkt geöffneter Termin bleibt sichtbar, auch wenn seine Person ausgeblendet ist. */
+export function hideEventsOf<E extends { id: string; familyMemberId: string | null }, D extends { events: E[] }>(days: D[], hidden: string[], openEventId?: string) {
+  return days.map((day) => {
+    const events = day.events.filter((event) => event.id === openEventId || !hidden.includes(event.familyMemberId ?? wholeFamilyKey));
+    return { ...day, events, hiddenCount: day.events.length - events.length };
+  });
+}

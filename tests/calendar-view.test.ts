@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarViews, formatViewTitle, getViewPeriod, getVisibleRange, isWeekend, parseCalendarDate, parseCalendarView, shiftView, weekNumber } from "@/lib/calendar-view";
+import { hideEventsOf, parseHiddenPeople, calendarViews, formatViewTitle, getViewPeriod, getVisibleRange, isWeekend, parseCalendarDate, parseCalendarView, shiftView, weekNumber } from "@/lib/calendar-view";
 
 const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
 const keys = ({ start, end }: { start: Date; end: Date }) => [start, end].map((date) => date.toISOString().slice(0, 10));
@@ -46,4 +46,18 @@ test("Wochenende und Titel", () => {
 test("Kalenderwochen folgen ISO 8601, auch am Jahreswechsel", () => {
   const expected = { "2024-12-29": 52, "2024-12-30": 1, "2025-12-29": 1, "2026-01-01": 1, "2026-12-31": 53, "2027-01-03": 53, "2027-01-04": 1, "2027-12-31": 52, "2028-01-02": 52, "2028-01-03": 1, "2028-02-29": 9 };
   assert.deepEqual(Object.fromEntries(Object.keys(expected).map((key) => [key, weekNumber(day(key))])), expected);
+});
+
+test("ausgeblendet wird nur, wer sich auch wieder einblenden lässt", () => {
+  assert.deepEqual(parseHiddenPeople("mika.family.fremd", ["mika", "lina"]), ["family", "mika"]);
+  for (const value of [undefined, "", "fremd"]) assert.deepEqual(parseHiddenPeople(value, ["mika"]), []);
+});
+
+test("Termine ausgeblendeter Personen fehlen, ein direkt geöffneter bleibt", () => {
+  const event = (id: string, familyMemberId: string | null) => ({ id, familyMemberId });
+  const days = [{ key: "a", events: [event("1", "mika"), event("2", null), event("3", "lina"), event("4", "archiviert")] }, { key: "b", events: [event("5", "mika")] }];
+  const shown = (...args: [string[], string?]) => hideEventsOf(days, ...args).map(({ events, hiddenCount }) => [events.map(({ id }) => id).join(""), hiddenCount]);
+  assert.deepEqual(shown([]), [["1234", 0], ["5", 0]]);
+  assert.deepEqual(shown(["mika", "family"]), [["34", 2], ["", 1]]);
+  assert.deepEqual(shown(["mika"], "5"), [["234", 1], ["5", 0]]);
 });

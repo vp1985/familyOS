@@ -3,6 +3,7 @@ import Link from "next/link";
 import { createCalendarEventAction, createCalendarSourceAction, deleteCalendarEventAction, deleteCalendarSourceAction, deleteFollowingCalendarEventsAction, syncCalendarSourceAction, updateCalendarEventAction } from "@/app/app/calendar/actions";
 import { MonthGrid, YearGrid } from "@/components/calendar/calendar-grids";
 import { BirthdaysDrawer } from "@/components/calendar/birthdays-drawer";
+import { PeopleFilter } from "@/components/calendar/people-filter";
 import { ViewSwitch } from "@/components/calendar/view-switch";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
@@ -13,13 +14,14 @@ import { dayTone, PeriodNav, schoolStripe, WeekGrid } from "@/components/ui/week
 import { MemberName } from "@/components/ui/member-icon";
 import { eventTimeLabel, formatTime, getCalendarPageData } from "@/lib/calendar";
 import { calendarFrequencies, frequencyLabel } from "@/lib/calendar-recurrence";
-import { calendarViewCookie, calendarViews, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
+import { calendarHiddenCookie, calendarViewCookie, calendarViews, formatViewTitle, getViewPeriod, hideEventsOf, parseCalendarView, parseHiddenPeople, shiftView, wholeFamilyKey } from "@/lib/calendar-view";
 import { addWallDays, formatInstant } from "@/lib/local-time";
 import { colorOf } from "@/lib/member-colors";
 
 type CalendarData = Awaited<ReturnType<typeof getCalendarPageData>>;
 type CalendarEvent = CalendarData["days"][number]["events"][number];
 
+const hiddenLabel = (count: number) => count === 1 ? "1 Termin ausgeblendet" : `${count} Termine ausgeblendet`;
 const dateKey = (date: Date) => date.toISOString().slice(0, 10);
 
 function EventForm({ members, event, date, action }: { members: CalendarData["members"]; event?: CalendarEvent; date: string; action: (formData: FormData) => Promise<void> }) {
@@ -61,9 +63,12 @@ function EventForm({ members, event, date, action }: { members: CalendarData["me
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ view?: string; date?: string; week?: string; event?: string }> }) {
   const params = await searchParams;
   // Links auf einen bestimmten Termin zeigen die Woche, sonst gilt die zuletzt gewählte Ansicht.
-  const view = parseCalendarView(params.view) ?? (params.event ? null : parseCalendarView((await cookies()).get(calendarViewCookie)?.value)) ?? "week";
-  const { context, members, sources, birthdays, date, days, todayKey } = await getCalendarPageData(view, params.date ?? params.week);
+  const cookieStore = await cookies();
+  const view = parseCalendarView(params.view) ?? (params.event ? null : parseCalendarView(cookieStore.get(calendarViewCookie)?.value)) ?? "week";
+  const { context, members, sources, birthdays, date, days: allDays, todayKey } = await getCalendarPageData(view, params.date ?? params.week);
   const { canManage } = context;
+  const hidden = parseHiddenPeople(cookieStore.get(calendarHiddenCookie)?.value, members.map((member) => member.id));
+  const days = hideEventsOf(allDays, hidden, params.event);
   const period = getViewPeriod(view, date);
   const showsToday = todayKey >= dateKey(period.start) && todayKey < dateKey(period.end);
   const defaultDate = showsToday ? todayKey : dateKey(date);
@@ -130,10 +135,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </div>
 
       {members.length > 0 ? (
-        <ul aria-label="Farben" className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-700">
-          {[null, ...members].map((member) => <li key={member?.id ?? "family"} className="flex items-center gap-1.5"><span aria-hidden="true" className={`size-2.5 rounded-full ${colorOf(member).dot}`} />{member?.name ?? "Ganze Familie"}</li>)}
-          {days.some((day) => day.school) ? <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-1 w-4 rounded-full bg-sky-500" />Schulferien</li> : null}
-        </ul>
+        <PeopleFilter people={[null, ...members].map((member) => ({ key: member?.id ?? wholeFamilyKey, name: member?.name ?? "Ganze Familie", dot: colorOf(member).dot }))} hidden={hidden} cookie={calendarHiddenCookie}>
+          {days.some((day) => day.school) ? <span className="flex items-center gap-1.5 px-2"><span aria-hidden="true" className="h-1 w-4 rounded-full bg-sky-500" />Schulferien</span> : null}
+        </PeopleFilter>
       ) : null}
 
       {view === "year" ? <YearGrid days={days} todayKey={todayKey} /> : null}
@@ -144,7 +148,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           days={days}
           todayKey={todayKey}
           dayClassName="lg:min-h-[calc(100dvh-14.5rem)]"
-          renderDay={(index) => days[index].events.length === 0 ? <p className="px-1 text-xs text-slate-500">frei</p> : days[index].events.map((event) => renderEvent(event, days[index].date))}
+          renderDay={(index) => days[index].events.length === 0 ? <p className="px-1 text-xs text-slate-500">{days[index].hiddenCount > 0 ? hiddenLabel(days[index].hiddenCount) : "frei"}</p> : days[index].events.map((event) => renderEvent(event, days[index].date))}
         />
       ) : null}
       {view === "day" ? (
@@ -152,7 +156,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           {days[0].holiday ? <p className="font-semibold text-rose-800">{days[0].holiday}</p> : null}
           {days[0].school ? <p className="font-semibold text-sky-800">{days[0].school.name}</p> : null}
           {days[0].birthdays.map(({ id, title }) => <p key={id} className="font-semibold text-fuchsia-900">🎂 {title}</p>)}
-          {days[0].events.length === 0 ? <p className="text-sm text-slate-500">Keine Termine an diesem Tag.</p> : days[0].events.map((event) => renderEvent(event, days[0].date))}
+          {days[0].events.length === 0 ? <p className="text-sm text-slate-500">{days[0].hiddenCount > 0 ? `${hiddenLabel(days[0].hiddenCount)}.` : "Keine Termine an diesem Tag."}</p> : days[0].events.map((event) => renderEvent(event, days[0].date))}
         </section>
       ) : null}
     </div>
