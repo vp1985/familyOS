@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { deleteDish, rememberMeal, saveDish } from "@/lib/dishes";
 import { deleteMealPlanEntry, saveMealPlanEntry } from "@/lib/meal-planner";
 
 export async function createMealPlanEntryAction(formData: FormData) {
@@ -18,4 +19,24 @@ export async function deleteMealPlanEntryAction(entryId: string) {
 export async function updateMealPlanEntryAction(entryId: string, formData: FormData) {
   await saveMealPlanEntry(formData, entryId);
   revalidatePath("/app", "layout");
+}
+
+export async function createDishAction(formData: FormData) {
+  await saveDish(formData);
+  revalidatePath("/app/meals");
+}
+
+export async function updateDishAction(dishId: string, formData: FormData) {
+  await saveDish(formData, dishId);
+  revalidatePath("/app/meals");
+}
+
+export async function deleteDishAction(dishId: string) {
+  await deleteDish(dishId);
+  revalidatePath("/app/meals");
+}
+
+export async function rememberMealAction(mealPlanEntryId: string) {
+  await rememberMeal(mealPlanEntryId);
+  revalidatePath("/app/meals");
 }

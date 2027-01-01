@@ -2,11 +2,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withHolidays } from "@/lib/holidays";
+import { getDishes } from "@/lib/dishes";
 import { requireOneChanged } from "@/lib/owned-record";
 import { eventsBetween, formatDayLabel, getWeekRange, groupEventsByDay } from "@/lib/calendar";
 import { getViewPeriod, parseCalendarDate } from "@/lib/calendar-view";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
-import { wallNow } from "@/lib/local-time";
+import { startOfWallDay, wallNow } from "@/lib/local-time";
 import { findCookConflicts } from "@/lib/meal-conflicts";
 
 export { formatDayLabel, getWeekRange };
@@ -151,7 +152,7 @@ export async function getMealPlannerPageData(view: MealView, dateParam?: string)
   const period = getViewPeriod(view, date);
   const familyId = context.family.id;
 
-  const [members, plans, events] = await Promise.all([
+  const [members, plans, events, dishes] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.mealPlanEntry.findMany({
       where: { familyId, plannedDate: { gte: period.start, lt: period.end } },
@@ -163,6 +164,8 @@ export async function getMealPlannerPageData(view: MealView, dateParam?: string)
       select: { id: true, title: true, startsAt: true, endsAt: true, allDay: true, familyMemberId: true, member: { select: { name: true, color: true } } },
       orderBy: { startsAt: "asc" },
     }),
+    // Nur Eltern planen und brauchen die Vorlagen.
+    context.canManage ? getDishes(familyId, startOfWallDay(wallNow())) : Promise.resolve([]),
   ]);
 
   const dayCount = view === "fourweeks" ? 28 : 7;
@@ -172,7 +175,7 @@ export async function getMealPlannerPageData(view: MealView, dateParam?: string)
     plans: day.plans.map((plan) => ({ ...plan, conflicts: findCookConflicts(plan, eventDays[index].events, context.family) })),
     events: eventDays[index].events,
   }));
-  return { context, members, date, period, days: withHolidays(days, context.family.holidayState) };
+  return { context, members, dishes, date, days: withHolidays(days, context.family.holidayState) };
 }
 
 export async function saveMealPlanEntry(formData: FormData, entryId?: string) {
