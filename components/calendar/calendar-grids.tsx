@@ -1,8 +1,9 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { dayTone, schoolStripe } from "@/components/ui/week-nav";
 import { eventTimeLabel, type CalendarEventLike } from "@/lib/calendar";
 import { colorOf } from "@/lib/member-colors";
-import { isWeekend } from "@/lib/calendar-view";
+import { isWeekend, weekNumber } from "@/lib/calendar-view";
 import type { SchoolHoliday } from "@/lib/school-holidays";
 import { cn } from "@/lib/utils";
 
@@ -15,9 +16,18 @@ const countLabel = (count: number) => count === 0 ? "keine Termine" : count === 
 const longDate = (date: Date) => new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" }).format(date);
 const dayLabel = ({ date, holiday, school, events }: Day) => [longDate(date), holiday, school?.name, countLabel(events.length)].filter(Boolean).join(", ");
 
-function WeekdayRow() {
+/** Eine schmale Spalte für die Kalenderwoche, dann die sieben Tage. */
+const weekColumns = "grid grid-cols-[1.25rem_repeat(7,minmax(0,1fr))] gap-1";
+
+function WeekLink({ day, className }: { day: Day; className?: string }) {
+  const week = weekNumber(day.date);
+  return <Link href={`/app/calendar?view=week&date=${day.key}`} prefetch={false} aria-label={`Kalenderwoche ${week}`} className={cn("col-start-1 rounded-md text-center text-xs text-slate-500 tabular-nums hover:bg-slate-200 hover:text-emerald-700", className)}>{week}</Link>;
+}
+
+function WeekdayRow({ className }: { className?: string }) {
   return (
-    <div aria-hidden="true" className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-500 lg:gap-2">
+    <div aria-hidden="true" className={cn(weekColumns, "text-center text-xs font-semibold text-slate-500", className)}>
+      <span>KW</span>
       {weekdays.map((day) => <span key={day}>{day}</span>)}
     </div>
   );
@@ -29,14 +39,16 @@ export function MonthGrid({ days, todayKey, month }: { days: Day[]; todayKey: st
   const visible = weeks <= 4 ? 5 : 3;
   return (
     <div className="grid gap-1 lg:gap-2">
-      <WeekdayRow />
-      <div className="grid grid-cols-7 gap-1 lg:gap-2" style={{ "--weeks": weeks } as React.CSSProperties}>
+      <WeekdayRow className="lg:gap-2" />
+      <div className={cn(weekColumns, "lg:gap-2")} style={{ "--weeks": weeks } as React.CSSProperties}>
         {days.map((day) => {
           const { key, date, holiday, school, events } = day;
           const outside = month !== undefined && date.getUTCMonth() !== month;
           const label = outside || date.getUTCDate() === 1 || (month === undefined && key === days[0].key) ? `${date.getUTCDate()}.${date.getUTCMonth() + 1}.` : date.getUTCDate();
           return (
-            <section key={key} className={cn("relative min-h-14 min-w-0 rounded-xl border p-1 lg:min-h-[calc((100dvh-18.5rem)/var(--weeks))] lg:p-1.5", dayTone(date, holiday), school && schoolStripe, outside && "opacity-50", key === todayKey && "border-emerald-400 opacity-100 ring-1 ring-emerald-400")}>
+            <Fragment key={key}>
+            {date.getUTCDay() === 1 ? <WeekLink day={day} className="pt-1.5 lg:pt-2" /> : null}
+            <section className={cn("relative min-h-14 min-w-0 rounded-xl border p-1 lg:min-h-[calc((100dvh-18.5rem)/var(--weeks))] lg:p-1.5", dayTone(date, holiday), school && schoolStripe, outside && "opacity-50", key === todayKey && "border-emerald-400 opacity-100 ring-1 ring-emerald-400")}>
               <Link href={dayHref(key)} prefetch={false} aria-label={dayLabel(day)} className={cn("block rounded-md text-center text-sm font-semibold text-slate-950 after:absolute after:inset-0 hover:text-emerald-700 lg:px-1 lg:text-left lg:text-sm lg:after:hidden", typeof label === "string" && "text-xs leading-5", key === todayKey && "text-emerald-700")}>{label}</Link>
               {holiday ? <p title={holiday} className="hidden truncate px-1 text-xs font-semibold text-rose-800 lg:block">{holiday}</p> : null}
               {school && (school.from === key || date.getUTCDay() === 1) ? <p title={school.name} className="hidden truncate px-1 text-xs font-semibold text-sky-800 lg:block">{school.name}</p> : null}
@@ -52,6 +64,7 @@ export function MonthGrid({ days, todayKey, month }: { days: Day[]; todayKey: st
                 {events.length > visible ? <Link href={dayHref(key)} prefetch={false} className="px-1.5 text-xs font-semibold text-slate-600 hover:underline">+{events.length - visible} weitere</Link> : null}
               </div>
             </section>
+            </Fragment>
           );
         })}
       </div>
@@ -71,18 +84,18 @@ export function YearGrid({ days, todayKey }: { days: Day[]; todayKey: string }) 
               <Link href={`/app/calendar?view=month&date=${first.key}`} prefetch={false} className="text-slate-950 hover:text-emerald-700">{new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "UTC" }).format(first.date)}</Link>
             </h3>
             <WeekdayRow />
-            <div className="mt-1 grid grid-cols-7 gap-1">
+            <div className={cn(weekColumns, "mt-1")}>
               {monthDays.map((day, index) => {
                 const { key, date, holiday, school, events } = day;
                 return (
-
+                <Fragment key={key}>
+                {index === 0 || date.getUTCDay() === 1 ? <WeekLink day={day} className="pt-1" /> : null}
                 <Link
-                  key={key}
                   href={dayHref(key)}
                   prefetch={false}
                   aria-label={dayLabel(day)}
                   title={[holiday, school?.name, ...events.map((event) => event.title)].filter(Boolean).join(", ") || undefined}
-                  style={index === 0 ? { gridColumnStart: ((date.getUTCDay() + 6) % 7) + 1 } : undefined}
+                  style={index === 0 ? { gridColumnStart: ((date.getUTCDay() + 6) % 7) + 2 } : undefined}
                   className={cn("relative grid h-10 justify-center rounded-lg border border-transparent pt-1 text-xs text-slate-800 hover:ring-2 hover:ring-emerald-300 lg:h-8 lg:pt-1", dayTone(date, holiday), school && "shadow-[inset_0_3px_0_var(--color-sky-500)]", events.length === 0 && !holiday && !isWeekend(date) && "border-transparent", events.length > 0 && "border-slate-400 font-bold text-slate-950", key === todayKey && "ring-2 ring-emerald-500")}
                 >
                   {date.getUTCDate()}
@@ -90,6 +103,7 @@ export function YearGrid({ days, todayKey }: { days: Day[]; todayKey: string }) 
                     {[...new Set(events.map((event) => colorOf(event.member).dot))].slice(0, 4).map((dot) => <span key={dot} className={cn("size-1.5 rounded-full", dot)} />)}
                   </span>
                 </Link>
+                </Fragment>
                 );
               })}
             </div>

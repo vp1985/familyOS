@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarViews, formatViewTitle, getViewPeriod, getVisibleRange, isWeekend, parseCalendarDate, parseCalendarView, shiftView } from "@/lib/calendar-view";
+import { calendarViews, formatViewTitle, getViewPeriod, getVisibleRange, isWeekend, parseCalendarDate, parseCalendarView, shiftView, weekNumber } from "@/lib/calendar-view";
 
 const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
 const keys = ({ start, end }: { start: Date; end: Date }) => [start, end].map((date) => date.toISOString().slice(0, 10));
@@ -39,5 +39,11 @@ test("ungültige Angaben werden verworfen", () => {
 test("Wochenende und Titel", () => {
   assert.deepEqual(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"].map((key) => isWeekend(day(key))), [false, true, true, false]);
   assert.equal(formatViewTitle("month", day("2027-03-05")), "März 2027");
-  assert.equal(formatViewTitle("day", day("2026-12-31")), "Donnerstag, 31. Dezember 2026");
+  assert.equal(formatViewTitle("day", day("2026-12-31")), "Donnerstag, 31. Dezember 2026 · KW 53");
+  assert.equal(formatViewTitle("week", day("2027-01-06")), "KW 1 · 04.01.2027 – 10.01.2027");
+});
+
+test("Kalenderwochen folgen ISO 8601, auch am Jahreswechsel", () => {
+  const expected = { "2024-12-29": 52, "2024-12-30": 1, "2025-12-29": 1, "2026-01-01": 1, "2026-12-31": 53, "2027-01-03": 53, "2027-01-04": 1, "2027-12-31": 52, "2028-01-02": 52, "2028-01-03": 1, "2028-02-29": 9 };
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((key) => [key, weekNumber(day(key))])), expected);
 });

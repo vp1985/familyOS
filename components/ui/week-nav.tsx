@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { isWeekend } from "@/lib/calendar-view";
+import { isWeekend, weekNumber } from "@/lib/calendar-view";
 import type { SchoolHoliday } from "@/lib/school-holidays";
 import { cn } from "@/lib/utils";
 import { addWallDays, formatWallDate } from "@/lib/local-time";
@@ -12,7 +12,7 @@ export function WeekNav({ path, week }: { path: string; week: { start: Date; end
       <Button asChild size="sm" variant="secondary"><Link href={href(-7)} aria-label="Vorherige Woche">←</Link></Button>
       <Button asChild size="sm" variant="secondary"><Link href={path}>Heute</Link></Button>
       <Button asChild size="sm" variant="secondary"><Link href={href(7)} aria-label="Nächste Woche">→</Link></Button>
-      <span className="text-sm font-semibold text-slate-700">{formatWallDate(week.start)} – {formatWallDate(addWallDays(week.end, -1))}</span>
+      <span className="text-sm font-semibold text-slate-700">KW {weekNumber(week.start)} · {formatWallDate(week.start)} – {formatWallDate(addWallDays(week.end, -1))}</span>
     </nav>
   );
 }
