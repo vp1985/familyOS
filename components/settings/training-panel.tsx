@@ -6,7 +6,7 @@ import { Badge, Panel, Row } from "@/components/ui/page";
 import { formatInstant } from "@/lib/local-time";
 import type { getTrainingSettings } from "@/lib/trainings";
 
-const errors: Record<string, string> = {
+export const trainingErrors: Record<string, string> = {
   key: "VeraVital nimmt den Schlüssel nicht mehr an. Bitte neu verbinden.",
   offline: "VeraVital war zuletzt nicht erreichbar. FamilyOS versucht es weiter.",
   format: "VeraVital hat unverständlich geantwortet. Vermutlich passen die Versionen nicht zusammen.",
@@ -15,11 +15,11 @@ const errors: Record<string, string> = {
 export function TrainingPanel({ link, members }: NonNullable<Awaited<ReturnType<typeof getTrainingSettings>>>) {
   return (
     <Panel title="Training aus VeraVital">
-      <p className="text-sm text-slate-600">Zeigt Eltern, wer diese Woche trainiert hat, und kann Aufgaben wie „Sport machen“ als erledigt melden. FamilyOS bekommt nur Name, Zeitpunkt und Dauer.</p>
+      <p className="text-sm text-slate-600">Zeigt Eltern, wer diese Woche trainiert hat, und kann Aufgaben wie „Sport machen“ als erledigt melden. Der Trainingskalender zeigt Übungen, Sätze und Gewichte, speichert sie aber nicht. Kinder sehen nur ihr eigenes Training.</p>
       {link ? <>
         <Row
           title="Verbunden"
-          detail={link.lastError ? errors[link.lastError] ?? errors.offline : link.lastSyncedAt ? `Zuletzt abgeglichen: ${formatInstant(link.lastSyncedAt)}` : "Noch nicht abgeglichen"}
+          detail={link.lastError ? trainingErrors[link.lastError] ?? trainingErrors.offline : link.lastSyncedAt ? `Zuletzt abgeglichen: ${formatInstant(link.lastSyncedAt)}` : "Noch nicht abgeglichen"}
           end={<><Badge tone={link.lastError ? "red" : "green"}>{link.lastError ? "Problem" : "aktuell"}</Badge><form action={disconnectTrainingsAction}><ConfirmButton question="Verbindung zu VeraVital trennen? Die Trainings verschwinden aus FamilyOS.">Trennen</ConfirmButton></form></>}
         />
         <form action={saveTrainingPeopleAction} className="grid gap-3">

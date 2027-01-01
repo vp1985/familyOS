@@ -1,6 +1,6 @@
 import { canSeeArea, type FamilyAccessRole } from "@/lib/family-access-policy";
 
-export type NavItem = { href: string; label: string; icon: string; requiresRenovation?: boolean; requiresUnlock?: boolean };
+export type NavItem = { href: string; label: string; icon: string; requiresRenovation?: boolean; requiresUnlock?: boolean; requiresTraining?: boolean };
 export type NavGroup = { title: string; items: NavItem[] };
 
 const groups: NavGroup[] = [
@@ -13,6 +13,7 @@ const groups: NavGroup[] = [
       { href: "/app/checklists", label: "Listen", icon: "🎒" },
       { href: "/app/meals", label: "Essen", icon: "🍽️" },
       { href: "/app/shopping", label: "Einkauf", icon: "🛒" },
+      { href: "/app/training", label: "Training", icon: "🏋️", requiresTraining: true },
     ],
   },
   {
@@ -58,12 +59,12 @@ const mobilePrimary: Record<FamilyAccessRole, string[]> = {
   child: ["/app/kids", "/app/calendar", "/app/meals", "/app/rewards"],
 };
 
-export function navGroupsForRole(role: FamilyAccessRole, modules: { renovation: boolean; unlock: boolean }): NavGroup[] {
+export function navGroupsForRole(role: FamilyAccessRole, modules: { renovation: boolean; unlock: boolean; training: boolean }): NavGroup[] {
   return groups
     .map((group) => ({
       ...group,
       items: group.items
-        .filter((item) => canSeeArea(role, item.href) && (!item.requiresRenovation || modules.renovation) && (!item.requiresUnlock || modules.unlock))
+        .filter((item) => canSeeArea(role, item.href) && (!item.requiresRenovation || modules.renovation) && (!item.requiresUnlock || modules.unlock) && (!item.requiresTraining || modules.training))
         .map((item) => (role === "child" && item.href === "/app/kids" ? { ...item, label: "Mein Tag" } : item)),
     }))
     .filter((group) => group.items.length > 0);

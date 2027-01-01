@@ -173,7 +173,7 @@ async function ParentDashboard() {
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
 
         {trainings.length > 0 ? (
-          <Panel title="Training diese Woche">
+          <Panel title="Training diese Woche" action={<MoreLink href="/app/training" />}>
             {trainings.map((person) => <Row key={person.id} title={`${person.icon ?? "👤"} ${person.name}`} end={trainingLabel(person)} />)}
           </Panel>
         ) : null}

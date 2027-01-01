@@ -118,7 +118,7 @@ Umrechnung und Formatierung stehen in `lib/local-time.ts`.
 
 ## Trainings aus VeraVital
 
-Zeigt, wer diese Woche trainiert hat, und meldet Aufgaben wie „Sport machen“ als erledigt. Einrichten und Schnittstelle: [docs/veravital.md](docs/veravital.md)
+Zeigt, wer diese Woche trainiert hat, dazu einen Trainingskalender mit Übungen, Sätzen und Gewichten, und meldet Aufgaben wie „Sport machen“ als erledigt. Einrichten und Schnittstelle: [docs/veravital.md](docs/veravital.md)
 
 ## Kalender abgleichen
 
