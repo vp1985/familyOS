@@ -6,6 +6,7 @@ import { getBackupStatus } from "@/lib/backup-status";
 import { eventTimeLabel } from "@/lib/calendar";
 import { formatActivityLine, getCaregiverDashboardData, getDashboardData } from "@/lib/dashboard";
 import { requireFamilyContext } from "@/lib/family-context";
+import { getNextHolidays } from "@/lib/holidays";
 import { formatInstant, startOfWallDay, wallNow } from "@/lib/local-time";
 import { formatCents } from "@/lib/money";
 import { trainingLabel } from "@/lib/trainings";
@@ -22,10 +23,13 @@ function MoreLink({ href, children = "Alle" }: { href: string; children?: React.
 
 type EventItem = { id: string; title: string; memberName: string; startsAt: Date; endsAt?: Date | null; allDay?: boolean };
 
-function EventsPanel({ events }: { events: EventItem[] }) {
+function EventsPanel({ events, holidayState }: { events: EventItem[]; holidayState: string | null }) {
   const dayStart = startOfWallDay(wallNow());
+  const holidays = getNextHolidays(holidayState, dayStart);
   return (
     <Panel title="Termine heute" action={<MoreLink href="/app/calendar">Kalender</MoreLink>}>
+      {holidays.today ? <Row className="bg-rose-50" title={holidays.today} detail="Heute ist Feiertag" /> : null}
+      {holidays.tomorrow ? <Row className="bg-rose-50" title={holidays.tomorrow} detail="Morgen ist Feiertag" /> : null}
       {events.length === 0 ? <Hint>Heute steht nichts mehr an.</Hint> : null}
       {events.map((event) => <Row key={event.id} title={event.title} detail={event.memberName} end={<Badge>{eventTimeLabel(event, dayStart)}</Badge>} />)}
     </Panel>
@@ -98,7 +102,7 @@ async function CaregiverDashboard() {
           {tasks.length === 0 ? <Hint>Alles erledigt.</Hint> : null}
           {tasks.map((task) => <Row key={task.id} title={task.titleSnapshot} detail={`${task.member.icon ?? ""} ${task.member.name}`} end={<DoneButton occurrenceId={task.id} />} />)}
         </Panel>
-        <EventsPanel events={events.map((event) => ({ ...event, memberName: event.member?.name ?? "Familie" }))} />
+        <EventsPanel events={events.map((event) => ({ ...event, memberName: event.member?.name ?? "Familie" }))} holidayState={context.family.holidayState} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
       </div>
     </div>
@@ -159,7 +163,7 @@ async function ParentDashboard() {
           </Panel>
         ) : null}
 
-        <EventsPanel events={agenda.upcomingEvents} />
+        <EventsPanel events={agenda.upcomingEvents} holidayState={context.family.holidayState} />
         <MealsPanel meals={meals} shoppingCount={shoppingCount} />
 
         {trainings.length > 0 ? (

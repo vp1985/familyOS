@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
-import { FormField } from "@/components/ui/form-field";
+import { FormField, SelectField } from "@/components/ui/form-field";
 import { Badge, PageHeader, Panel, Row } from "@/components/ui/page";
 import { TrainingPanel } from "@/components/settings/training-panel";
 import { UnlockBridgePanel } from "@/components/settings/unlock-bridge";
 import { deleteBoardDeviceAction, disconnectUnlockBridgeAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
 import { getBackupStatus } from "@/lib/backup-status";
 import { getBoardDevices } from "@/lib/board";
-import { updateFamilyBadgeVisibilityAction, updateModuleSettingsAction } from "@/lib/family-access";
+import { updateFamilyBadgeVisibilityAction, updateHolidayStateAction, updateModuleSettingsAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { holidayStates } from "@/lib/holidays";
 import { formatInstant } from "@/lib/local-time";
 import { getTrainingSettings } from "@/lib/trainings";
 import { gatewayConfig } from "@/lib/unlock-gateway";
@@ -46,6 +47,15 @@ export default async function SettingsPage() {
         <Panel title="Badges">
           <form action={updateFamilyBadgeVisibilityAction} className="grid gap-3">
             <Option name="showPositiveBadgesToFamily" checked={family.showPositiveBadgesToFamily} title="Badges unter Geschwistern zeigen">Ist das aus, sehen nur Eltern und das jeweilige Kind den Badge.</Option>
+            <Button type="submit" className="justify-self-start">Speichern</Button>
+          </form>
+        </Panel>
+        <Panel title="Feiertage">
+          <form action={updateHolidayStateAction} className="grid gap-3">
+            <SelectField label="Bundesland" name="holidayState" defaultValue={family.holidayState ?? ""} hint="Zeigt gesetzliche Feiertage in Kalender, Essensplan, Startseite und Familientafel.">
+              <option value="">Keine Feiertage anzeigen</option>
+              {Object.entries(holidayStates).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </SelectField>
             <Button type="submit" className="justify-self-start">Speichern</Button>
           </form>
         </Panel>

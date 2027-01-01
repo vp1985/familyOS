@@ -8,6 +8,7 @@ import { hashPassword, normalizeEmail, verifyPassword } from "@/lib/auth-utils";
 import { gatewayConfig, sendAppLimits } from "@/lib/unlock-gateway";
 import { saveUnlockModules } from "@/lib/unlock-modules";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { parseHolidayState } from "@/lib/holidays";
 
 const childAccountInputSchema = z.object({
   familyMemberId: z.string().trim().min(1),
@@ -247,6 +248,15 @@ export async function childLoginAction(formData: FormData) {
   clearLoginAttempts(throttleKey);
   await createSession(childLink.userId);
   redirect("/app/kids");
+}
+
+export async function updateHolidayStateAction(formData: FormData) {
+  "use server";
+
+  const context = await requireFamilyAdmin();
+  await db.family.update({ where: { id: context.family.id }, data: { holidayState: parseHolidayState(formData.get("holidayState")) } });
+  revalidatePath("/app", "layout");
+  redirect("/app/settings?saved=1");
 }
 
 export async function updateFamilyBadgeVisibilityAction(formData: FormData) {

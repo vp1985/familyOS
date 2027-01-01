@@ -8,7 +8,7 @@ Technik: Next.js (App Router, Server Actions), React, TypeScript, Tailwind CSS, 
 
 | Gruppe | Bereiche |
 |---|---|
-| Alltag | Start, Kalender (mit wiederkehrenden Terminen und iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan, gemeinsame Einkaufsliste |
+| Alltag | Start, Kalender (mit wiederkehrenden Terminen, Feiertagen je Bundesland und iCal-Feeds), Aufgaben mit Serien und Belohnungen, Listen, Essensplan, gemeinsame Einkaufsliste |
 | Kinder | Kinder-Modus, Medienzeit, Regeln, Folgen, Punkte, Belohnungen und Badges |
 | Geld | Kinderkonten, Arbeitskonto, Haushaltsbudget, Projekte mit geteilten Ausgaben |
 | Gemeinsames Gerät | Familientafel unter `/tafel`: heutige Termine und Aufgaben je Person, Essen, Einkaufsliste |

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { withHolidays } from "@/lib/holidays";
 import { requireOneChanged } from "@/lib/owned-record";
 import { formatDayLabel, getWeekRange, parseWeekParam } from "@/lib/calendar";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
@@ -142,7 +143,7 @@ export async function getMealPlannerPageData(weekParam?: string) {
     }),
   ]);
 
-  return { context, members, week, days: groupMealPlansByDay(plans, week.start) };
+  return { context, members, week, days: withHolidays(groupMealPlansByDay(plans, week.start), context.family.holidayState) };
 }
 
 export async function saveMealPlanEntry(formData: FormData, entryId?: string) {

@@ -149,7 +149,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         />
       ) : null}
       {view === "day" ? (
-        <section className={`grid max-w-3xl content-start gap-2 rounded-3xl border p-4 shadow-sm lg:rounded-2xl ${dayTone(days[0].date)}`}>
+        <section className={`grid max-w-3xl content-start gap-2 rounded-3xl border p-4 shadow-sm lg:rounded-2xl ${dayTone(days[0].date, days[0].holiday)}`}>
+          {days[0].holiday ? <p className="font-semibold text-rose-800">{days[0].holiday}</p> : null}
           {days[0].events.length === 0 ? <p className="text-sm text-slate-500">Keine Termine an diesem Tag.</p> : days[0].events.map((event) => renderEvent(event, days[0].date))}
         </section>
       ) : null}

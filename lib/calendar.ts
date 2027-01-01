@@ -6,6 +6,7 @@ import { parseIcsCalendarEvents, type ImportedCalendarEvent } from "@/lib/ics";
 import { parseCalendarFrequency } from "@/lib/calendar-recurrence";
 import { createEvents, deleteFollowing, turnIntoSeries, updateFollowing } from "@/lib/calendar-series";
 import { getVisibleRange, parseCalendarDate, type CalendarView } from "@/lib/calendar-view";
+import { withHolidays } from "@/lib/holidays";
 import { addWallDays, startOfWallDay, wallNow } from "@/lib/local-time";
 import { fetchPublicText } from "@/lib/safe-fetch";
 
@@ -262,7 +263,7 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
     sources,
     date,
     todayKey: dayKey(wallNow()),
-    days: groupEventsByDay(events, range.start, Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000)),
+    days: withHolidays(groupEventsByDay(events, range.start, Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000)), context.family.holidayState),
   };
 }
 
