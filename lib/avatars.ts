@@ -30,7 +30,6 @@ export const skinColors = [
   { key: "light", label: "Hell", hex: "#f8d6b8", tone: "🏻" },
   { key: "medium", label: "Mittel", hex: "#e0ac7e", tone: "🏽" },
   { key: "brown", label: "Braun", hex: "#b0703f", tone: "🏾" },
-  { key: "dark", label: "Dunkel", hex: "#5c3a28", tone: "🏿" },
 ] as const;
 
 export type HairStyle = (typeof hairStyles)[number]["key"];
