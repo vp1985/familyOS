@@ -20,7 +20,7 @@ export default async function NewTaskPage({ searchParams }: { searchParams: Prom
     <form action={createTaskTemplateAction} className="space-y-5">
       <PageHeader eyebrow="Aufgaben" title="Aufgabe anlegen" description={referenceMinutes ? `Aus deinem Probelauf mit ${referenceMinutes} Minuten. Passe die Dauer für das Kind an.` : undefined} actions={<Button type="submit">Aufgabe speichern</Button>} />
       {referenceRun ? <input type="hidden" name="referenceRunId" value={referenceRun.id} /> : null}
-      <TaskFormFields members={members} showUnlock={showUnlock} showTraining={showTraining} defaults={{ title: referenceRun?.title, description: referenceRun?.note, expectedChildDurationMinutes: referenceMinutes, subtasks: referenceRun?.steps }} />
+      <TaskFormFields members={members} showUnlock={showUnlock} showTraining={showTraining} holidayState={family.holidayState} defaults={{ title: referenceRun?.title, description: referenceRun?.note, expectedChildDurationMinutes: referenceMinutes, subtasks: referenceRun?.steps }} />
       <Button type="submit" className="w-full lg:hidden">Aufgabe speichern</Button>
     </form>
   );

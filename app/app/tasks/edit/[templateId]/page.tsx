@@ -26,7 +26,7 @@ export default async function EditTaskPage({ params }: { params: Promise<{ templ
       />
       <TaskFormFields
         members={members}
-        showUnlock={showUnlock} showTraining={showTraining}
+        showUnlock={showUnlock} showTraining={showTraining} holidayState={family.holidayState}
         defaults={{
           ...fields,
           startDate: start?.toISOString().slice(0, 10) ?? todayKey(),
