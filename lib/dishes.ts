@@ -2,16 +2,19 @@ import { Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { DEFAULT_SERVINGS, dishKey, isQuick, parseDish } from "@/lib/dish-input";
+import { parseRating } from "@/lib/dish-ratings";
+import { canRateForMember } from "@/lib/family-access-policy";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
 import { startOfWallDay, wallNow } from "@/lib/local-time";
 import { requireOneChanged } from "@/lib/owned-record";
 import { STARTER_SERVINGS, starterRecipes } from "@/lib/starter-recipes";
 
 const recipesPath = "/app/meals/recipes";
+const activeRatings = { where: { familyMember: { archivedAt: null } }, select: { familyMemberId: true, rating: true } };
 
 /** Schnelle Gerichte zuerst, sonst nach dem Alphabet. */
 export async function getDishes(familyId: string) {
-  const dishes = await db.dish.findMany({ where: { familyId }, select: { id: true, name: true, nameKey: true, ingredients: true, note: true, servings: true, minutes: true } });
+  const dishes = await db.dish.findMany({ where: { familyId }, select: { id: true, name: true, nameKey: true, ingredients: true, note: true, servings: true, minutes: true, ratings: activeRatings } });
   return dishes.sort((a, b) => Number(isQuick(b)) - Number(isQuick(a)) || a.name.localeCompare(b.name, "de"));
 }
 
@@ -20,7 +23,7 @@ export async function getRecipesPageData() {
   const context = await requireEverydayContext();
   const familyId = context.family.id;
   const [dishes, plans] = await Promise.all([
-    db.dish.findMany({ where: { familyId }, orderBy: { name: "asc" } }),
+    db.dish.findMany({ where: { familyId }, orderBy: { name: "asc" }, include: { ratings: activeRatings } }),
     db.mealPlanEntry.groupBy({ by: ["dishName"], where: { familyId, plannedDate: { lte: startOfWallDay(wallNow()) } }, _max: { plannedDate: true } }),
   ]);
   const lastByKey = new Map<string, Date>();
@@ -39,8 +42,34 @@ export async function getRecipesPageData() {
 
 export async function getRecipe(dishId: string) {
   const context = await requireEverydayContext();
-  const dish = await db.dish.findFirst({ where: { id: dishId, familyId: context.family.id } });
-  return { context, dish };
+  const [dish, members] = await Promise.all([
+    db.dish.findFirst({ where: { id: dishId, familyId: context.family.id }, include: { ratings: activeRatings } }),
+    db.familyMember.findMany({ where: { familyId: context.family.id, archivedAt: null }, orderBy: [{ role: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, icon: true, role: true } }),
+  ]);
+  return {
+    context,
+    dish,
+    members: members.map((member) => ({
+      ...member,
+      rating: dish?.ratings.find(({ familyMemberId }) => familyMemberId === member.id)?.rating ?? null,
+      canRate: canRateForMember(context.role, context.familyMemberId, member.id),
+    })),
+  };
+}
+
+export async function rateDish(dishId: string, familyMemberId: string, formData: FormData) {
+  const context = await requireEverydayContext();
+  const familyId = context.family.id;
+  if (!canRateForMember(context.role, context.familyMemberId, familyMemberId)) redirect("/app/no-access");
+  const rating = parseRating(formData.get("rating"));
+  const [dish, member] = await Promise.all([
+    db.dish.findFirst({ where: { id: dishId, familyId }, select: { id: true } }),
+    db.familyMember.findFirst({ where: { id: familyMemberId, familyId, archivedAt: null }, select: { id: true } }),
+  ]);
+  if (!dish || !member || rating === null) redirect(`${recipesPath}?error=not-found`);
+  const key = { dishId: dish.id, familyMemberId: member.id };
+  if (rating === 0) await db.dishRating.deleteMany({ where: key });
+  else await db.dishRating.upsert({ where: { dishId_familyMemberId: key }, create: { ...key, rating }, update: { rating } });
 }
 
 export async function saveDish(formData: FormData, dishId?: string) {

@@ -3,8 +3,9 @@
 import { useRef } from "react";
 import { FormField, SelectField } from "@/components/ui/form-field";
 import { isQuick, MAX_SERVINGS, parseServings, scaleIngredients } from "@/lib/dish-input";
+import { ratingSummary } from "@/lib/dish-ratings";
 
-type Dish = { id: string; name: string; ingredients: string | null; note: string | null; servings: number; minutes: number | null };
+type Dish = { id: string; name: string; ingredients: string | null; note: string | null; servings: number; minutes: number | null; ratings: { rating: number }[] };
 
 const normalize = (text: string | null) => (text ?? "").replace(/\r\n?/g, "\n");
 
@@ -45,7 +46,7 @@ export function DishPicker({ dishes, servings, ingredients }: { dishes: Dish[]; 
         <option value="">Auswählen …</option>
         {groups.map((group) => group.dishes.length > 0 ? (
           <optgroup key={group.label} label={group.label}>
-            {group.dishes.map((dish) => <option key={dish.id} value={dish.id}>{dish.name}</option>)}
+            {group.dishes.map((dish) => <option key={dish.id} value={dish.id}>{[dish.name, ratingSummary(dish.ratings)].filter(Boolean).join("  ")}</option>)}
           </optgroup>
         ) : null)}
       </SelectField>

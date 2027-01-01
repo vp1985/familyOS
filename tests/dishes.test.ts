@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dishCategories, matchesDishSearch, parseCategories } from "@/lib/dish-categories";
 import { dishKey, isQuick, parseDish, parseServings, scaleIngredients, textLines } from "@/lib/dish-input";
+import { isPopular, parseRating, ratingSummary } from "@/lib/dish-ratings";
+import { canRateForMember } from "@/lib/family-access-policy";
 import { parseShoppingLines } from "@/lib/shopping-format";
 import { starterRecipes } from "@/lib/starter-recipes";
 
@@ -81,4 +83,17 @@ test("Vorschläge haben passende Kategorien", () => {
     assert.equal(hasMeatOrFish, kinds[0] !== "meatless", name);
   }
   assert.equal(new Set(dishCategories.map(({ key }) => key)).size, dishCategories.length);
+});
+
+test("Bewertungen: Eingabe, Zusammenfassung, beliebt", () => {
+  const rated = (...values: number[]) => values.map((rating) => ({ rating }));
+  assert.deepEqual(["0", "1", "3", "4", "-1", "1.5", "", null].map(parseRating), [0, 1, 3, null, null, null, null, null]);
+  assert.equal(ratingSummary(rated(1, 3, 3)), "😋 2 · 👎 1");
+  assert.equal(ratingSummary([]), "");
+  assert.deepEqual([rated(), rated(2), rated(3, 1), rated(3, 3, 1)].map(isPopular), [false, false, false, true]);
+});
+
+test("wer für wen bewerten darf", () => {
+  assert.ok(canRateForMember("owner", null, "a") && canRateForMember("admin", "b", "a") && canRateForMember("child", "a", "a"));
+  assert.ok(!canRateForMember("child", "b", "a") && !canRateForMember("child", null, "a") && !canRateForMember("viewer", "a", "a"));
 });

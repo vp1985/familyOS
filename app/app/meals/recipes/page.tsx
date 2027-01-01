@@ -46,7 +46,7 @@ export default async function RecipesPage() {
         ) : null}
       />
       {dishes.length === 0 ? <Hint>{context.canManage ? "Noch keine Rezepte. Übernimm ein paar Vorschläge oder lege ein eigenes an." : "Noch keine Rezepte."}</Hint> : (
-        <RecipeBrowser dishes={dishes.map(({ id, name, ingredients, minutes, categories, thermomixSteps, airfryerSteps, lastPlanned }) => ({ id, name, ingredients, minutes, categories, thermomixSteps, airfryerSteps, lastPlanned: lastPlanned && formatWallDate(lastPlanned) }))} />
+        <RecipeBrowser dishes={dishes.map(({ id, name, ingredients, minutes, categories, thermomixSteps, airfryerSteps, lastPlanned, ratings }) => ({ id, name, ingredients, minutes, categories, thermomixSteps, airfryerSteps, ratings, lastPlanned: lastPlanned && formatWallDate(lastPlanned) }))} />
       )}
     </div>
   );

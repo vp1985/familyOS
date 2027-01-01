@@ -71,6 +71,11 @@ export function canEditShoppingItem(role: FamilyAccessRole, userId: string, crea
   return isManagerRole(role) || userId === createdByUserId;
 }
 
+/** Gerichte bewerten: Kinder nur für sich, Eltern auch für andere, weil nicht jedes Kind einen Zugang hat. Betreuung gar nicht. */
+export function canRateForMember(role: FamilyAccessRole, ownMemberId: string | null, memberId: string): boolean {
+  return isManagerRole(role) || (role === "child" && ownMemberId === memberId);
+}
+
 /** Eltern-Zugänge verwaltet nur, wer die Familie angelegt hat; Betreuer-Zugänge verwalten alle Eltern. */
 export function canManageAccountRole(actor: FamilyAccessRole, target: FamilyAccessRole): boolean {
   if (actor === "owner") return target !== "owner";

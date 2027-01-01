@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { deleteDishAction, updateDishAction } from "@/app/app/meals/actions";
 import { RecipeCooker } from "@/components/meals/recipe-cooker";
+import { RecipeRatings } from "@/components/meals/recipe-ratings";
 import { RecipeForm } from "@/components/meals/recipe-form";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export default async function RecipePage({ params, searchParams }: { params: Promise<{ dishId: string }>; searchParams: Promise<{ portionen?: string; geraet?: string }> }) {
   const [{ dishId }, query] = await Promise.all([params, searchParams]);
-  const { context, dish } = await getRecipe(dishId);
+  const { context, dish, members } = await getRecipe(dishId);
   if (!dish) notFound();
 
   const servings = parseServings(query.portionen) ?? dish.servings;
@@ -54,6 +55,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
         {device.key === "thermomix" ? <p className="mb-3 text-sm text-slate-600">Angaben für TM5, TM6 und TM7. Der TM31 erreicht keine 120 °C, dort stattdessen Varoma wählen.</p> : null}
         {device.key === "airfryer" ? <p className="mb-3 text-sm text-slate-600">Zeiten sind Richtwerte, jedes Gerät gart etwas anders.</p> : null}
       </RecipeCooker>
+      <RecipeRatings dishId={dish.id} members={members} canManage={context.canManage} />
     </div>
   );
 }
