@@ -43,6 +43,8 @@ const errorMessages: Record<string, string> = {
   "no-ingredients": "Für dieses Gericht sind keine Zutaten hinterlegt.",
   "nothing-checked": "Es ist nichts abgehakt. Der Einkauf wurde vielleicht schon abgeschlossen.",
   "invalid-meal-times": "Bitte gib alle drei Essenszeiten an, in der Reihenfolge des Tages.",
+  "invalid-dish": "Bitte gib dem Gericht einen Namen mit 2 bis 120 Zeichen.",
+  "dish-exists": "Dieses Gericht gibt es schon bei euren Lieblingsgerichten.",
   "invalid-plan": "Bitte gib Gericht und Datum korrekt an.",
   "invalid-task": "Diese Aufgabe kann so nicht gespeichert oder geändert werden.",
   "task-in-use": "Diese Aufgabe ist bestätigt oder mit Zeiten bzw. Medienzeit verknüpft und bleibt deshalb erhalten.",
