@@ -74,6 +74,7 @@ const errorMessages: Record<string, string> = {
   "person-exists": "Diese Person gibt es schon. Wähle sie aus oder ergänze den Nachnamen.",
   "invalid-contact": "Bitte prüfe Name und Beziehung.",
   "invalid-preference": "Bitte gib die Vorliebe oder den Hinweis an.",
+  "own-gifts": "Geschenke für dich selbst planen die anderen.",
   "invalid-gift-list": "Bitte gib der Geschenkliste einen Titel.",
   "invalid-gift-idea": "Bitte prüfe Titel, Link und Preis der Geschenkidee.",
   "invalid-room": "Bitte prüfe Raumname und Maße.",

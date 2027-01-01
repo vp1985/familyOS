@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
+import { preferencesFor } from "@/lib/gift-privacy";
 import { parseEuroToCents } from "@/lib/money";
 import { outsideFamily } from "@/lib/people";
 
@@ -364,7 +365,7 @@ export async function getProjectDetail(projectId: string) {
       planningEvent: { select: { id: true } },
       participants: { include: { member: true }, orderBy: { createdAt: "asc" } },
       relationshipGuests: {
-        include: { contact: { include: { preferences: true } } },
+        include: { contact: { include: { preferences: { where: preferencesFor(context) } } } },
         orderBy: { createdAt: "asc" },
       },
       expenses: {
