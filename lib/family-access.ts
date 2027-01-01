@@ -9,6 +9,7 @@ import { gatewayConfig, sendAppLimits } from "@/lib/unlock-gateway";
 import { saveUnlockModules } from "@/lib/unlock-modules";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { parseHolidayState } from "@/lib/holidays";
+import { parseMealTimes } from "@/lib/meal-conflicts";
 import { changeHolidayState } from "@/lib/tasks";
 
 const childAccountInputSchema = z.object({
@@ -256,6 +257,17 @@ export async function updateHolidayStateAction(formData: FormData) {
 
   const context = await requireFamilyAdmin();
   await changeHolidayState(context.family.id, parseHolidayState(formData.get("holidayState")));
+  revalidatePath("/app", "layout");
+  redirect("/app/settings?saved=1");
+}
+
+export async function updateMealTimesAction(formData: FormData) {
+  "use server";
+
+  const context = await requireFamilyAdmin();
+  const times = parseMealTimes({ breakfastTime: formData.get("breakfastTime"), lunchTime: formData.get("lunchTime"), dinnerTime: formData.get("dinnerTime") });
+  if (!times) redirect("/app/settings?error=invalid-meal-times");
+  await db.family.update({ where: { id: context.family.id }, data: times });
   revalidatePath("/app", "layout");
   redirect("/app/settings?saved=1");
 }

@@ -1,18 +1,16 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { isWeekend, weekNumber } from "@/lib/calendar-view";
+import { isWeekend } from "@/lib/calendar-view";
 import type { SchoolHoliday } from "@/lib/school-holidays";
 import { cn } from "@/lib/utils";
-import { addWallDays, formatWallDate } from "@/lib/local-time";
 
-export function WeekNav({ path, week }: { path: string; week: { start: Date; end: Date } }) {
-  const href = (days: number) => `${path}?week=${addWallDays(week.start, days).toISOString().slice(0, 10)}`;
+export function PeriodNav({ previous, today, next, title }: { previous: string; today: string; next: string; title: string }) {
   return (
-    <nav aria-label="Woche wählen" className="flex flex-wrap items-center gap-2">
-      <Button asChild size="sm" variant="secondary"><Link href={href(-7)} aria-label="Vorherige Woche">←</Link></Button>
-      <Button asChild size="sm" variant="secondary"><Link href={path}>Heute</Link></Button>
-      <Button asChild size="sm" variant="secondary"><Link href={href(7)} aria-label="Nächste Woche">→</Link></Button>
-      <span className="text-sm font-semibold text-slate-700">KW {weekNumber(week.start)} · {formatWallDate(week.start)} – {formatWallDate(addWallDays(week.end, -1))}</span>
+    <nav aria-label="Zeitraum wählen" className="flex flex-wrap items-center gap-2">
+      <Button asChild size="sm" variant="secondary"><Link href={previous} aria-label="Zurück">←</Link></Button>
+      <Button asChild size="sm" variant="secondary"><Link href={today}>Heute</Link></Button>
+      <Button asChild size="sm" variant="secondary"><Link href={next} aria-label="Weiter">→</Link></Button>
+      <span className="text-sm font-semibold text-slate-700">{title}</span>
     </nav>
   );
 }

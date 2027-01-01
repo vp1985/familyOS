@@ -40,11 +40,11 @@ function EventsPanel({ events, holidayState }: { events: EventItem[]; holidaySta
   );
 }
 
-function MealsPanel({ meals, shoppingCount }: { meals: Array<{ id: string; dishName: string; kind: string }>; shoppingCount: number }) {
+function MealsPanel({ meals, shoppingCount }: { meals: Array<{ id: string; dishName: string; detail: string }>; shoppingCount: number }) {
   return (
     <Panel title="Essen heute" action={<MoreLink href="/app/meals">Essensplan</MoreLink>}>
       {meals.length === 0 ? <Hint>Für heute ist nichts geplant.</Hint> : null}
-      {meals.map((meal) => <Row key={meal.id} title={meal.dishName} detail={meal.kind} />)}
+      {meals.map((meal) => <Row key={meal.id} title={meal.dishName} detail={meal.detail} />)}
       <Row title="🛒 Einkaufsliste" detail={shoppingCount === 0 ? "nichts offen" : `${shoppingCount} offen`} end={<MoreLink href="/app/shopping">Öffnen</MoreLink>} />
     </Panel>
   );

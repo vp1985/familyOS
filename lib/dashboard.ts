@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireEverydayContext, requireFamilyAdmin, requireFamilyAdminOrChild } from "@/lib/family-context";
 import { addWallDays, endOfWallDay, startOfWallDay, wallNow } from "@/lib/local-time";
-import { mealKindLabel } from "@/lib/meal-planner";
+import { mealDetail } from "@/lib/meal-planner";
 import { refreshTaskSeries } from "@/lib/tasks";
 import { getNextSchool } from "@/lib/timetable";
 import { countOpenWorkReviews } from "@/lib/work-account";
@@ -412,8 +412,9 @@ async function getTodayMeals(familyId: string, now: Date) {
   const meals = await db.mealPlanEntry.findMany({
     where: { familyId, plannedDate: { gte: start, lt: addWallDays(start, 1) } },
     orderBy: { mealKind: "asc" },
+    include: { member: { select: { name: true } }, cook: { select: { name: true } } },
   });
-  return meals.map((meal) => ({ id: meal.id, dishName: meal.dishName, kind: mealKindLabel(meal.mealKind) }));
+  return meals.map((meal) => ({ id: meal.id, dishName: meal.dishName, detail: mealDetail(meal) }));
 }
 
 /** Startseite für Betreuer: nur der heutige Alltag, ohne Geld, Punkte und Folgen. */

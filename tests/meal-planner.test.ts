@@ -16,6 +16,7 @@ test("parseMealPlanInput normalizes dish, day, meal kind and VeraVital visibilit
       note: "  vegetarisch  ",
       ingredients: " 500 g Nudeln\nTomaten ",
       familyMemberId: " mia ",
+      cookMemberId: " alex ",
       visibleInNutrition: "on",
     }),
     {
@@ -25,6 +26,7 @@ test("parseMealPlanInput normalizes dish, day, meal kind and VeraVital visibilit
       note: "vegetarisch",
       ingredients: "500 g Nudeln\nTomaten",
       familyMemberId: "mia",
+      cookMemberId: "alex",
       visibleInNutrition: true,
       sourceApp: "familyos",
     },
@@ -37,6 +39,7 @@ test("parseMealPlanInput normalizes dish, day, meal kind and VeraVital visibilit
     note: "",
     ingredients: "",
     familyMemberId: null,
+    cookMemberId: null,
     visibleInNutrition: true,
     sourceApp: "familyos",
   });
