@@ -558,14 +558,15 @@ model FamilyMember {
   assignedChecklists     ChecklistInstance[]   @relation("ChecklistAssignedMember")
   planningMemberships    PlanningMember[]
   planningDocuments      PlanningDocument[]    @relation("PlanningDocumentResponsible")
-  mealPlanEntries        MealPlanEntry[]           @relation("MealEater")
-  cookedMeals            MealPlanEntry[]           @relation("MealCook")
+  mealPlanEntries        MealPlanEntry[]       @relation("MealEater")
+  cookedMeals            MealPlanEntry[]       @relation("MealCook")
   schoolDays             SchoolDay[]
   relationshipContacts   RelationshipContact[] @relation("RelationshipContactRelatedMember")
   taskTimeEntries        TaskTimeEntry[]       @relation("TaskTimeEntryChild")
   workAccountEntries     WorkAccountEntry[]    @relation("WorkAccountEntryChild")
   workPayoutRequests     WorkPayoutRequest[]   @relation("WorkPayoutRequestChild")
   trainings              Training[]
+  dishRatings            DishRating[]
 
   @@unique([familyId, trainingPersonId])
   @@index([familyId])
@@ -611,11 +612,25 @@ model Dish {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  family    Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  createdBy User   @relation(fields: [createdByUserId], references: [id])
+  family    Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdBy User         @relation(fields: [createdByUserId], references: [id])
+  ratings   DishRating[]
 
   @@unique([familyId, nameKey])
   @@index([createdByUserId])
+}
+
+/// Eine Bewertung je Person: 3 lecker, 2 geht so, 1 mag ich nicht.
+model DishRating {
+  dishId         String
+  familyMemberId String
+  rating         Int
+
+  dish         Dish         @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  familyMember FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Cascade)
+
+  @@id([dishId, familyMemberId])
+  @@index([familyMemberId])
 }
 
 model MealPlanEntry {

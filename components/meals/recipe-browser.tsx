@@ -8,11 +8,13 @@ import { FormField, SelectField } from "@/components/ui/form-field";
 import { Hint } from "@/components/ui/page";
 import { dishCategories, matchesDishSearch } from "@/lib/dish-categories";
 import { isQuick } from "@/lib/dish-input";
+import { isPopular, ratingSummary } from "@/lib/dish-ratings";
 import { cn } from "@/lib/utils";
 
-type Recipe = { id: string; name: string; ingredients: string | null; minutes: number | null; categories: string[]; thermomixSteps: string | null; airfryerSteps: string | null; lastPlanned: string | null };
+type Recipe = { id: string; name: string; ingredients: string | null; minutes: number | null; categories: string[]; thermomixSteps: string | null; airfryerSteps: string | null; lastPlanned: string | null; ratings: { rating: number }[] };
 
 const features = [
+  { key: "beliebt", label: "😋 Beliebt", matches: (dish: Recipe) => isPopular(dish.ratings) },
   { key: "schnell", label: "⚡ Schnell", matches: (dish: Recipe) => isQuick(dish) },
   { key: "thermomix", label: "Thermomix", matches: (dish: Recipe) => Boolean(dish.thermomixSteps) },
   { key: "airfryer", label: "Airfryer", matches: (dish: Recipe) => Boolean(dish.airfryerSteps) },
@@ -58,6 +60,7 @@ export function RecipeBrowser({ dishes }: { dishes: Recipe[] }) {
             <Link href={`/app/meals/recipes/${dish.id}`} prefetch={false} className="grid h-full content-start gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:border-emerald-400">
               <strong className="break-words text-slate-950">{dish.name}</strong>
               <span className="flex flex-wrap gap-1.5"><RecipeBadges dish={dish} /></span>
+              {dish.ratings.length > 0 ? <span className="text-sm text-slate-700">{ratingSummary(dish.ratings)}</span> : null}
               {dish.lastPlanned ? <span className="text-xs text-slate-600">zuletzt {dish.lastPlanned}</span> : null}
             </Link>
           </li>
