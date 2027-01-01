@@ -3,8 +3,11 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withHolidays } from "@/lib/holidays";
 import { requireOneChanged } from "@/lib/owned-record";
-import { formatDayLabel, getWeekRange, parseWeekParam } from "@/lib/calendar";
+import { eventsBetween, formatDayLabel, getWeekRange, groupEventsByDay } from "@/lib/calendar";
+import { getViewPeriod, parseCalendarDate } from "@/lib/calendar-view";
 import { requireEverydayContext, requireFamilyAdmin } from "@/lib/family-context";
+import { wallNow } from "@/lib/local-time";
+import { findCookConflicts } from "@/lib/meal-conflicts";
 
 export { formatDayLabel, getWeekRange };
 
@@ -33,6 +36,7 @@ const mealPlanInputSchema = z.object({
   note: z.string().trim().optional(),
   ingredients: z.string().trim().max(2000).optional(),
   familyMemberId: z.string().trim().optional(),
+  cookMemberId: z.string().trim().optional(),
   visibleInNutrition: z.string().optional(),
 });
 
@@ -61,6 +65,7 @@ export function parseMealPlanInput(input: {
   note?: string;
   ingredients?: string;
   familyMemberId?: string;
+  cookMemberId?: string;
   visibleInNutrition?: string;
 }) {
   const parsed = mealPlanInputSchema.safeParse(input);
@@ -75,7 +80,8 @@ export function parseMealPlanInput(input: {
     mealKind: (parsed.data.mealKind || "UNSPECIFIED") as MealKind,
     note: parsed.data.note ?? "",
     ingredients: parsed.data.ingredients ?? "",
-    familyMemberId: parsed.data.familyMemberId?.trim() || null,
+    familyMemberId: parsed.data.familyMemberId || null,
+    cookMemberId: parsed.data.cookMemberId || null,
     visibleInNutrition: parsed.data.visibleInNutrition !== "off",
     sourceApp: "familyos" as const,
   };
@@ -96,8 +102,13 @@ export function mealKindLabel(kind: MealKind | string) {
   return mealKindLabels[(kind as MealKind) in mealKindLabels ? (kind as MealKind) : "UNSPECIFIED"];
 }
 
-export function groupMealPlansByDay<T extends MealPlanLike>(plans: T[], weekStart: Date) {
-  return Array.from({ length: 7 }).map((_, index) => {
+/** Kurzfassung für Startseite und Tafel, z. B. „Abendessen · für Mia · Alex kocht“. */
+export function mealDetail(meal: { mealKind: string; member: { name: string } | null; cook: { name: string } | null }) {
+  return [mealKindLabel(meal.mealKind), meal.member && `für ${meal.member.name}`, meal.cook && `${meal.cook.name} kocht`].filter(Boolean).join(" · ");
+}
+
+export function groupMealPlansByDay<T extends MealPlanLike>(plans: T[], weekStart: Date, dayCount = 7) {
+  return Array.from({ length: dayCount }).map((_, index) => {
     const date = new Date(weekStart);
     date.setUTCDate(weekStart.getUTCDate() + index);
     const key = dayKey(date);
@@ -130,20 +141,38 @@ export function buildNutritionDishSuggestions(plans: Array<{ dishName: string; p
   return Array.from(byName.values()).sort((a, b) => b.lastPlannedDate.getTime() - a.lastPlannedDate.getTime() || a.dishName.localeCompare(b.dishName, "de"));
 }
 
-export async function getMealPlannerPageData(weekParam?: string) {
-  const context = await requireEverydayContext();
-  const week = parseWeekParam(weekParam);
+export type MealView = "week" | "fourweeks";
 
-  const [members, plans] = await Promise.all([
+export const parseMealView = (value?: string): MealView | null => value === "week" || value === "fourweeks" ? value : null;
+
+export async function getMealPlannerPageData(view: MealView, dateParam?: string) {
+  const context = await requireEverydayContext();
+  const date = parseCalendarDate(dateParam) ?? wallNow();
+  const period = getViewPeriod(view, date);
+  const familyId = context.family.id;
+
+  const [members, plans, events] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.mealPlanEntry.findMany({
-      where: { familyId: context.family.id, plannedDate: { gte: week.start, lt: week.end } },
-      include: { member: true },
+      where: { familyId, plannedDate: { gte: period.start, lt: period.end } },
+      include: { member: true, cook: { select: { name: true } } },
       orderBy: [{ plannedDate: "asc" }, { mealKind: "asc" }, { createdAt: "asc" }],
+    }),
+    db.calendarEvent.findMany({
+      where: { familyId, ...eventsBetween(period) },
+      select: { id: true, title: true, startsAt: true, endsAt: true, allDay: true, familyMemberId: true, member: { select: { name: true, color: true } } },
+      orderBy: { startsAt: "asc" },
     }),
   ]);
 
-  return { context, members, week, days: withHolidays(groupMealPlansByDay(plans, week.start), context.family.holidayState) };
+  const dayCount = view === "fourweeks" ? 28 : 7;
+  const eventDays = groupEventsByDay(events, period.start, dayCount);
+  const days = groupMealPlansByDay(plans, period.start, dayCount).map((day, index) => ({
+    ...day,
+    plans: day.plans.map((plan) => ({ ...plan, conflicts: findCookConflicts(plan, eventDays[index].events, context.family) })),
+    events: eventDays[index].events,
+  }));
+  return { context, members, date, period, days: withHolidays(days, context.family.holidayState) };
 }
 
 export async function saveMealPlanEntry(formData: FormData, entryId?: string) {
@@ -155,18 +184,21 @@ export async function saveMealPlanEntry(formData: FormData, entryId?: string) {
     note: formData.get("note")?.toString(),
     ingredients: formData.get("ingredients")?.toString(),
     familyMemberId: formData.get("familyMemberId")?.toString(),
+    cookMemberId: formData.get("cookMemberId")?.toString(),
     visibleInNutrition: formData.get("visibleInNutrition")?.toString() ?? "off",
   });
 
   if (isInvalidInput(parsed)) redirect("/app/meals?error=invalid-plan");
 
-  if (parsed.familyMemberId) {
-    const member = await db.familyMember.findFirst({ where: { archivedAt: null, id: parsed.familyMemberId, familyId: context.family.id } });
-    if (!member) redirect("/app/meals?error=invalid-member");
+  const memberIds = [...new Set([parsed.familyMemberId, parsed.cookMemberId].filter((id) => id !== null))];
+  if (memberIds.length > 0) {
+    const found = await db.familyMember.count({ where: { archivedAt: null, id: { in: memberIds }, familyId: context.family.id } });
+    if (found !== memberIds.length) redirect("/app/meals?error=invalid-member");
   }
 
   const data = {
     familyMemberId: parsed.familyMemberId,
+    cookMemberId: parsed.cookMemberId,
     dishName: parsed.dishName,
     plannedDate: parsed.plannedDate,
     mealKind: parsed.mealKind,

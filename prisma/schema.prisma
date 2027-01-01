@@ -413,6 +413,10 @@ model Family {
   unlockPhoneEnabled         Boolean                   @default(false)
   /// Bundesland für die gesetzlichen Feiertage, z. B. BY. Leer = keine anzeigen.
   holidayState               String?
+  /// Essenszeiten als HH:MM, für den Hinweis auf Termine beim Kochen.
+  breakfastTime              String                    @default("07:00")
+  lunchTime                  String                    @default("12:30")
+  dinnerTime                 String                    @default("18:00")
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
   users                      FamilyUser[]
@@ -552,7 +556,8 @@ model FamilyMember {
   assignedChecklists     ChecklistInstance[]   @relation("ChecklistAssignedMember")
   planningMemberships    PlanningMember[]
   planningDocuments      PlanningDocument[]    @relation("PlanningDocumentResponsible")
-  mealPlanEntries        MealPlanEntry[]
+  mealPlanEntries        MealPlanEntry[]           @relation("MealEater")
+  cookedMeals            MealPlanEntry[]           @relation("MealCook")
   schoolDays             SchoolDay[]
   relationshipContacts   RelationshipContact[] @relation("RelationshipContactRelatedMember")
   taskTimeEntries        TaskTimeEntry[]       @relation("TaskTimeEntryChild")
@@ -586,6 +591,8 @@ model MealPlanEntry {
   id                  String    @id @default(cuid())
   familyId            String
   familyMemberId      String?
+  /// Wer kocht. `familyMemberId` sagt dagegen, für wen das Essen ist.
+  cookMemberId        String?
   dishName            String
   plannedDate         DateTime
   mealKind            MealKind  @default(UNSPECIFIED)
@@ -599,12 +606,14 @@ model MealPlanEntry {
   updatedAt           DateTime  @updatedAt
 
   family        Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  member        FamilyMember?  @relation(fields: [familyMemberId], references: [id], onDelete: SetNull)
+  member        FamilyMember?  @relation("MealEater", fields: [familyMemberId], references: [id], onDelete: SetNull)
+  cook          FamilyMember?  @relation("MealCook", fields: [cookMemberId], references: [id], onDelete: SetNull)
   createdBy     User           @relation("MealPlanEntryCreatedBy", fields: [createdByUserId], references: [id])
   shoppingItems ShoppingItem[]
 
   @@index([familyId, plannedDate])
   @@index([familyMemberId, plannedDate])
+  @@index([cookMemberId])
   @@index([createdByUserId])
   @@index([visibleInNutrition])
 }

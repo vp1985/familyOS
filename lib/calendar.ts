@@ -182,12 +182,6 @@ export function getWeekRange(referenceDate = new Date()) {
   return { start, end };
 }
 
-/** Liest ?week=YYYY-MM-DD; ohne oder mit ungültigem Wert gilt die aktuelle Woche. */
-export function parseWeekParam(value?: string) {
-  const date = value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseUtcDateTime(value) : null;
-  return getWeekRange(date ?? wallNow());
-}
-
 export function eventCoversDay(event: CalendarEventLike, dayStart: Date) {
   const dayEnd = addWallDays(dayStart, 1);
   if (event.startsAt >= dayEnd) return false;
@@ -235,6 +229,9 @@ export function groupEventsByDay<T extends CalendarEventLike>(events: T[], start
   });
 }
 
+/** Termine, die den Zeitraum berühren, auch wenn sie vorher begonnen haben. */
+export const eventsBetween = ({ start, end }: { start: Date; end: Date }) => ({ startsAt: { lt: end }, OR: [{ startsAt: { gte: start } }, { endsAt: { gt: start } }] });
+
 export async function getCalendarPageData(view: CalendarView, dateParam?: string) {
   const context = await requireEverydayContext();
   const date = parseCalendarDate(dateParam) ?? startOfWallDay(wallNow());
@@ -243,11 +240,7 @@ export async function getCalendarPageData(view: CalendarView, dateParam?: string
   const [members, events, sources] = await Promise.all([
     db.familyMember.findMany({ where: { archivedAt: null, familyId: context.family.id }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
     db.calendarEvent.findMany({
-      where: {
-        familyId: context.family.id,
-        startsAt: { lt: range.end },
-        OR: [{ startsAt: { gte: range.start } }, { endsAt: { gt: range.start } }],
-      },
+      where: { familyId: context.family.id, ...eventsBetween(range) },
       include: { member: true, source: { select: { name: true } }, series: { select: { frequency: true, until: true } }, planningEvent: { select: { id: true } } },
       orderBy: { startsAt: "asc" },
     }),

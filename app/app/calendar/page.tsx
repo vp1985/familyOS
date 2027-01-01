@@ -8,10 +8,10 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Drawer } from "@/components/ui/drawer";
 import { FormField, MemberSelect, SelectField, TextareaField } from "@/components/ui/form-field";
 import { Hint, PageHeader } from "@/components/ui/page";
-import { dayTone, schoolStripe, WeekGrid } from "@/components/ui/week-nav";
+import { dayTone, PeriodNav, schoolStripe, WeekGrid } from "@/components/ui/week-nav";
 import { eventTimeLabel, formatTime, getCalendarPageData } from "@/lib/calendar";
 import { calendarFrequencies, frequencyLabel } from "@/lib/calendar-recurrence";
-import { calendarViewCookie, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
+import { calendarViewCookie, calendarViews, formatViewTitle, getViewPeriod, parseCalendarView, shiftView } from "@/lib/calendar-view";
 import { addWallDays, formatInstant } from "@/lib/local-time";
 import { colorOf } from "@/lib/member-colors";
 
@@ -122,13 +122,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Zeitraum wählen" className="flex flex-wrap items-center gap-2">
-          <Button asChild size="sm" variant="secondary"><Link href={href(dateKey(shiftView(view, date, -1)))} aria-label="Zurück">←</Link></Button>
-          <Button asChild size="sm" variant="secondary"><Link href={href(todayKey)}>Heute</Link></Button>
-          <Button asChild size="sm" variant="secondary"><Link href={href(dateKey(shiftView(view, date, 1)))} aria-label="Weiter">→</Link></Button>
-          <span className="text-sm font-semibold text-slate-700">{formatViewTitle(view, date)}</span>
-        </nav>
-        <ViewSwitch view={view} date={defaultDate} />
+        <PeriodNav previous={href(dateKey(shiftView(view, date, -1)))} today={href(todayKey)} next={href(dateKey(shiftView(view, date, 1)))} title={formatViewTitle(view, date)} />
+        <ViewSwitch views={calendarViews} view={view} href={Object.fromEntries(calendarViews.map(({ key }) => [key, `/app/calendar?view=${key}&date=${defaultDate}`]))} cookie={calendarViewCookie} className="grid-cols-[1fr_1fr_1.4fr_1fr_1fr]" />
       </div>
 
       {members.length > 0 ? (

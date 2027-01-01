@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { getNextHolidays } from "@/lib/holidays";
 import { addWallDays, endOfWallDay, formatDue, fromWallTime, startOfWallDay, wallNow } from "@/lib/local-time";
-import { mealKindLabel } from "@/lib/meal-planner";
+import { mealDetail } from "@/lib/meal-planner";
 import { requireOneChanged } from "@/lib/owned-record";
 import { setFamilyShoppingItemChecked } from "@/lib/shopping";
 import { getSchoolHolidayNotice } from "@/lib/school-holidays";
@@ -81,7 +81,7 @@ export async function getBoardData(familyId: string, instant = new Date()) {
       orderBy: [{ allDay: "desc" }, { startsAt: "asc" }],
       select: { id: true, title: true, startsAt: true, endsAt: true, allDay: true, familyMemberId: true, member: { select: { name: true, archivedAt: true } } },
     }),
-    db.mealPlanEntry.findMany({ where: { familyId, plannedDate: { gte: today, lt: end } }, orderBy: [{ plannedDate: "asc" }, { mealKind: "asc" }], select: { id: true, dishName: true, mealKind: true, plannedDate: true, member: { select: { name: true } } } }),
+    db.mealPlanEntry.findMany({ where: { familyId, plannedDate: { gte: today, lt: end } }, orderBy: [{ plannedDate: "asc" }, { mealKind: "asc" }], select: { id: true, dishName: true, mealKind: true, plannedDate: true, member: { select: { name: true } }, cook: { select: { name: true } } } }),
     db.shoppingItem.findMany({ where: { familyId, checkedAt: null }, orderBy: [{ createdAt: "asc" }, { name: "asc" }], take: SHOPPING_LIMIT, select: { id: true, name: true, quantity: true } }),
     db.shoppingItem.count({ where: { familyId, checkedAt: null } }),
   ]);
@@ -98,7 +98,7 @@ export async function getBoardData(familyId: string, instant = new Date()) {
   const schoolEntry = school ? [{ id: "school", title: school.title, time: school.detail, person: null }] : [];
   const mealsOf = (day: Date) => meals
     .filter((meal) => startOfWallDay(meal.plannedDate).getTime() === day.getTime())
-    .map((meal) => ({ id: meal.id, title: meal.dishName, detail: [mealKindLabel(meal.mealKind), meal.member?.name].filter(Boolean).join(" · ") }));
+    .map((meal) => ({ id: meal.id, title: meal.dishName, detail: mealDetail(meal) }));
 
   return {
     serverId,

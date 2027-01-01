@@ -8,7 +8,7 @@ import { UnlockBridgePanel } from "@/components/settings/unlock-bridge";
 import { deleteBoardDeviceAction, disconnectUnlockBridgeAction, releaseBoardDeviceAction } from "@/app/app/settings/actions";
 import { getBackupStatus } from "@/lib/backup-status";
 import { getBoardDevices } from "@/lib/board";
-import { updateFamilyBadgeVisibilityAction, updateHolidayStateAction, updateModuleSettingsAction } from "@/lib/family-access";
+import { updateFamilyBadgeVisibilityAction, updateHolidayStateAction, updateMealTimesAction, updateModuleSettingsAction } from "@/lib/family-access";
 import { requireFamilyAdmin } from "@/lib/family-context";
 import { holidayStates } from "@/lib/holidays";
 import { formatInstant } from "@/lib/local-time";
@@ -56,6 +56,17 @@ export default async function SettingsPage() {
               <option value="">Keine Feiertage anzeigen</option>
               {Object.entries(holidayStates).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </SelectField>
+            <Button type="submit" className="justify-self-start">Speichern</Button>
+          </form>
+        </Panel>
+        <Panel title="Essenszeiten">
+          <form action={updateMealTimesAction} className="grid gap-3">
+            <p className="text-sm text-slate-600">Der Essensplan warnt, wenn die kochende Person in der Stunde davor oder beim Essen einen Termin hat.</p>
+            <div className="grid grid-cols-3 gap-3">
+              <FormField label="Frühstück" name="breakfastTime" type="time" defaultValue={family.breakfastTime} required />
+              <FormField label="Mittag" name="lunchTime" type="time" defaultValue={family.lunchTime} required />
+              <FormField label="Abendessen" name="dinnerTime" type="time" defaultValue={family.dinnerTime} required />
+            </div>
             <Button type="submit" className="justify-self-start">Speichern</Button>
           </form>
         </Panel>
