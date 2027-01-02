@@ -327,7 +327,8 @@ model User {
   email                           String                    @unique
   name                            String
   passwordHash                    String
-  mutedPushKinds                  String[]                  @default([])
+  /// Geburtstage sind abgewählt, bis jemand sie selbst einschaltet.
+  mutedPushKinds                  String[]                  @default(["birthdays"])
   reminderMinutes                 Int                       @default(60)
   createdAt                       DateTime                  @default(now())
   updatedAt                       DateTime                  @updatedAt
