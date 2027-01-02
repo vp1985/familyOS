@@ -12,7 +12,7 @@ import { savePushKindsAction } from "./actions";
 const kindTexts: Record<"parent" | "child", { kind: PushKind; title: string; detail: string }[]> = {
   parent: [
     { kind: "events", title: "Termine", detail: "Alle Termine der Familie. Ganztägige am Abend davor um 18 Uhr." },
-    { kind: "birthdays", title: "Geburtstage", detail: "Eine Woche vorher mit Sprung zur Geschenkliste und am Tag selbst, jeweils um 8 Uhr." },
+    { kind: "birthdays", title: "Geburtstage", detail: "Anfangs aus. Eine Woche vorher mit Sprung zur Geschenkliste und am Tag selbst, jeweils um 8 Uhr." },
     { kind: "work", title: "Zeiten und Auszahlungen", detail: "Ein Kind wartet auf eine Freigabe." },
     { kind: "tasks", title: "Erledigte Aufgaben", detail: "Eine Aufgabe ist abgehakt und wartet auf Bestätigung." },
     { kind: "unlocks", title: "Freischaltungen", detail: "Ein Kind hat sich etwas freigeschaltet, mit den gemeldeten Aufgaben." },

@@ -31,7 +31,7 @@ before(async () => {
   await db.familyMember.create({ data: { id: id("p-mika"), familyId: id("fam1"), name: "Mika", role: "child", birthday: new Date("2018-03-12") } });
   for (const [name, role] of Object.entries(people)) {
     await db.user.create({ data: {
-      id: id(name), name, email: `${id(name)}@example.test`, passwordHash: "x",
+      id: id(name), name, email: `${id(name)}@example.test`, passwordHash: "x", mutedPushKinds: [],
       familyUsers: { create: { familyId: id(name === "fremd" ? "fam2" : "fam1"), role, familyMemberId: role === "child" ? id(`p-${name}`) : null } },
       sessions: { create: { id: id(`s-${name}`), tokenHash: id(name), expiresAt: new Date(Date.now() + 600_000) } },
     } });
@@ -71,6 +71,14 @@ test("eine Woche vorher und am Tag selbst, nur die Eltern der Familie", { skip }
 test("an den eigenen Geburtstag wird niemand erinnert", { skip }, async () => {
   await db.familyMember.create({ data: { id: id("p-alex"), familyId: id("fam1"), name: "Alex", role: "parent", birthday: new Date("1985-07-20"), userAccounts: { connect: { familyId_userId: { familyId: id("fam1"), userId: id("alex") } } } } });
   for (const time of ["2027-07-13T08:00", "2027-07-20T08:00"]) assert.deepEqual((await run(time)).got, ["bo: 🎂 Alex wird 42"], time);
+});
+
+test("ohne eigenes Einschalten kommt keine Erinnerung", { skip }, async () => {
+  const neu = await db.user.create({ data: { id: id("neu"), name: "Neu", email: `${id("neu")}@example.test`, passwordHash: "x" } });
+  assert.deepEqual(neu.mutedPushKinds, ["birthdays"]);
+  await db.user.update({ where: { id: id("bo") }, data: { mutedPushKinds: neu.mutedPushKinds } });
+  assert.deepEqual((await run("2027-03-29T08:00")).got, ["alex: 🎂 Oma"]);
+  await db.user.update({ where: { id: id("bo") }, data: { mutedPushKinds: [] } });
 });
 
 test("nur zwischen 8 und 22 Uhr, auch über die Sommerzeit hinweg", { skip }, async () => {
